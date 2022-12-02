@@ -1,0 +1,19 @@
+const applyStyles = iframe => {
+	let styles = {
+		fontColor : "black",
+		backgroundColor : "rgba(111, 10, 41, 0.873)",
+		// fontGoogleName : "Sofia",
+		fontSize : "20px",
+		hideIcons : false,
+		inputBackgroundColor : "rgba(51, 6, 19, 0.873)",
+		inputFontColor : "white",
+		// height : "700px",
+		memberListFontColor : "#ff00dd",
+		memberListBackgroundColor : "rgba(51, 6, 19, 0.873)"
+		
+	}
+	
+	setTimeout(() => {
+		iframe.contentWindow.postMessage(JSON.stringify(styles), "*");	
+}, 100);
+}

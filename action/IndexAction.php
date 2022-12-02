@@ -26,6 +26,8 @@
                 else {
                     // Pour voir les informations retournées : var_dump($result);exit;
                     $key = $result->key;
+                    $chatURL = "https://magix.apps-de-cours.com/server/#/chat/$key";
+                    $_SESSION["chatURL"] = $chatURL;
                     header("Location: menu.php");
                 }
 
