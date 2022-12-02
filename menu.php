@@ -13,10 +13,11 @@
     <div id="menu-container">
         <div id="menubox">
             <h3 class="boxTitle"> Menu: </h3>
-            <button type="button" class="menuButton">Play</button>
+            <a href="play.php"><button type="button" class="menuButton">Play</button></a>
             <button type="button" class="menuButton">Training</button>
+            <button type="button" class="menuButton">Edit Deck</button>
             <button type="button" class="menuButton">Card Stats</button>
-            <button type="button" class="menuButton">Logout</button>
+            <a href="logout.php"><button type="button" class="menuButton">Logout</button></a>
         </div>
         
         <iframe style="width:700px;height:240px;" onload="applyStyles(this)"

@@ -24,7 +24,7 @@
             }
 
             if ($_SESSION["visibility"] < $this->pageVisibility) {
-				
+				header("Location: index.php");
             }
 
             // Design pattern (une solution reconnue pour un problème courant)

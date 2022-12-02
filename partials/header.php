@@ -6,5 +6,6 @@
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <title>Magix</title>
         <link rel="stylesheet" href="css/global.css">
+        <link rel="icon" type="image/x-icon" href="images/logo.ico">
         <script src="javascript/javascript.js"></script>
     </head>
