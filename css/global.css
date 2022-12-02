@@ -1,9 +1,122 @@
+@font-face {
+    font-family: 'belwemedium';
+    src: url('belwe_medium-webfont.woff2') format('woff2'),
+         url('belwe_medium-webfont.woff') format('woff');
+    font-weight: normal;
+    font-style: normal;
+
+}
+
+*{
+    margin: 0;
+    padding: 0;
+    font-family: 'belwemedium';
+}
+
 body{
     display:flex;
     align-items: center;
     justify-content: center;
+    min-height: 100vh;
+    flex-direction: column;
+}
+
+form{
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-direction: column;
+}
+
+form > div{
+    padding: 0.1vh;
+    margin: 0.1vh;
+}
+
+.boxTitle{
+    margin-bottom: 0.8vh;
+}
+
+.error-message{
+    color: red; 
+}
+
+.menuButton{
+    width: 20vh;
+             
+    background-image: linear-gradient(to right, #6b0229 0%, #61045F  51%, #520114  100%);
+        margin: 10px;
+        padding: 15px 45px;
+        text-align: center;
+        text-transform: uppercase;
+        font-weight: bold;
+        transition: 0.5s;
+        background-size: 200% auto;
+        color: rgb(0, 0, 0);            
+        box-shadow: 0 0 20px rgb(0, 0, 0);
+        border-radius: 10px;
+        display: block;
+     
+}
+
+.menuButton:hover {
+    background-position: right center; 
+    color: #fff;
+    text-decoration: none;
+}
+
+#loginbody{
+    background-image: url('../images/loginwallpaper.jpg');
+    background-repeat: no-repeat;
+    background-size: cover;
 }
 
 #login{
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-direction: column;
+    margin-bottom: 30vh;
+    border: 0.8vh solid  rgba(17, 17, 17, 0.784);
+    border-radius: 3vh;
+    background-color: rgba(255, 205, 40, 0.873);
+    padding: 2vh;
     
 }
+
+#title{
+    font-size: 10vh;
+    color:rgb(255, 205, 40);
+    text-shadow: 0px 0px 30px #2fde32;
+    -webkit-text-stroke: 0.1vh rgb(46, 46, 46); 
+}
+
+#subtitle{
+    font-size: 4vh;
+    font-style: italic;
+    color:rgb(111, 0, 11);
+    text-shadow: 0px 0px 30px #66ff00;
+    -webkit-text-stroke: 0.05vh rgb(2, 2, 2); 
+    margin-bottom: 20vh;
+    
+}
+
+#menubody{
+    background-image: url('../images/menuwallpaper.jpg');
+    background-repeat: no-repeat;
+    background-size: cover;
+}
+
+#menubox{
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-direction: column;
+    margin-bottom: 30vh;
+    border: 0.8vh solid  rgba(15, 15, 15, 0.99);
+    border-radius: 3vh;
+    background-color: rgba(111, 10, 41, 0.873);
+    padding: 2vh;
+    box-shadow: 0px 0px 5vh #2fde32;
+}
+
