@@ -17,3 +17,23 @@ const applyStyles = iframe => {
 		iframe.contentWindow.postMessage(JSON.stringify(styles), "*");	
 }, 100);
 }
+
+
+const startPvp = () => {
+	let formData = new FormData();
+	formData.append("type", "PVP");
+	fetch("ajax.php", {
+		method : "post",
+		body : formData
+	})
+	.then(response => response.json())
+	.then(response => {
+		console.log(response);
+		if(response == "CREATED_PVP"){
+			window.location.href = "game.php";
+		}
+		else{
+			console.log(response);
+		}
+	})
+}
