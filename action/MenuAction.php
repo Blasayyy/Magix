@@ -13,9 +13,11 @@
             if(!empty($_SESSION["chatURL"])){
                 $chatURL = $_SESSION["chatURL"];
             }
+
+            $key = $_SESSION["key"];
             
             
 
-            return compact("chatURL");
+            return compact("chatURL", "key");
         }
     }

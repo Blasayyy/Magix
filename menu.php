@@ -13,7 +13,7 @@
     <div id="menu-container">
         <div id="menubox">
             <h3 class="boxTitle"> Menu: </h3>
-            <a href="play.php"><button type="button" class="menuButton">Play</button></a>
+            <button type="button" class="menuButton" onclick="startPvp()">Play</button>
             <button type="button" class="menuButton">Training</button>
             <button type="button" class="menuButton">Edit Deck</button>
             <button type="button" class="menuButton">Card Stats</button>
