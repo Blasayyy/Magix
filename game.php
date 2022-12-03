@@ -1,0 +1,19 @@
+<?php
+    require_once("action/GameAction.php");
+
+    $action = new GameAction();
+    $data = $action->execute();
+
+    require_once("partials/header.php");
+?>
+
+<body id="gamebody">
+    <div class="game-container">
+        <div id="enemy-cards"></div>
+        <div id="enemy-hero"></div>
+        <div id="enemy-board"></div>
+        <div id="friendly-board"></div>
+        <div id="friendly-hero"></div>
+        <div id="friendly-cards"></div>
+    </div>
+</body>

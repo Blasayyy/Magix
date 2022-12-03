@@ -78,6 +78,13 @@ a:active { text-decoration: none; }
     text-decoration: none;
 }
 
+.game-container {
+    display:flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+}
+
 #loginbody{
     background-image: url('../images/loginwallpaper.jpg');
     background-repeat: no-repeat;
@@ -141,4 +148,59 @@ a:active { text-decoration: none; }
     justify-content: center;
     margin-bottom: 10vh;
 }
+
+#gamebody{
+    background-image: url('../images/gameboard.jpg');
+    background-repeat: no-repeat;
+    background-size: 100% 100%;
+}
+
+#enemy-cards{
+    border: 1px solid black;
+    width: 50vh;
+    height: 17vh;
+    margin-top: -3vh;
+    margin-right: 8vh;
+}
+
+#enemy-hero{
+    border: 1px solid black;
+    width: 15vh;
+    height: 16vh;
+    margin-top: -3vh;
+    margin-right: 8vh;
+}
+
+#enemy-board{
+    border: 1px solid black;
+    width: 100vh;
+    height: 17vh;
+    margin-right: 8vh;
+    margin-top: 1vh;
+}
+
+#friendly-cards{
+    border: 1px solid black;
+    width: 50vh;
+    height: 17vh;
+    margin-right: 8vh;
+    margin-bottom: 2vh;
+}
+
+#friendly-hero{
+    border: 1px solid black;
+    width: 15vh;
+    height: 16vh;
+    margin-bottom: -1vh;
+    margin-right: 8vh;
+}
+
+#friendly-board{
+    border: 1px solid black;
+    width: 100vh;
+    height: 17vh;
+    margin-right: 8vh;
+    margin-bottom: 2vh;
+}
+
 
