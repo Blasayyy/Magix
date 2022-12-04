@@ -1,7 +1,9 @@
 let initialParamsSet = false;
 let currentHandSizeEnemy = -1;
 let currentHandSizeFriendly = -1;
+let currentBoardSizeFriendly = -1;
 let currentHand = [];
+let currentBoard = [];
 let currentEnergy = 0;
 let currentBoardSize = 0;
 
@@ -32,7 +34,10 @@ const state = () => {
         currentEnergy = data["mp"];
         currentBoardSize = data["board"].length;
         displayEnemyCards(data["opponent"]["handSize"]);
-        displayFriendlyHand(data["hand"])
+        displayFriendlyHand(data["hand"]);
+        displayFriendlyBoard(data["board"][1]);
+        setCardFaces(data);
+        setMana(data);
         if(!initialParamsSet){
             setHeroPortraits(data);
             initialParamsSet = true;
@@ -67,7 +72,7 @@ const displayFriendlyHand = (hand) => {
             container.removeChild(container.lastChild);
         }
         for(let i = 0; i < numCards; i++){
-            let cardDiv = createCardDiv(i);
+            let cardDiv = createCardDiv(i, "hand");
             if(numCards >= 7){
                 cardDiv.style.margin = "0vh -2vh 0 -2vh";
             }
@@ -78,11 +83,35 @@ const displayFriendlyHand = (hand) => {
     }
 }
 
-const createCardDiv = id =>{
+const displayFriendlyBoard = (board) => {
+    if(board != undefined){
+        let container = document.getElementById("friendly-board");
+        let numCards = board.length;
+        if(currentBoardSizeFriendly != numCards){
+            while(container.firstChild){
+                container.removeChild(container.lastChild);
+                console.log("removed child");
+            }
+            for(let i = 0; i < numCards; i++){
+                let cardDiv = createCardDiv(i, "fboard");
+                container.appendChild(cardDiv);
+            }
+            currentBoardSizeFriendly = numCards;
+        }
+    }
+}
+
+const createCardDiv = (id, location) =>{
     //creation de la carte
     let cardDiv = document.createElement("div");
     cardDiv.className = "card";
-    cardDiv.id = id;
+    if(location == "fboard"){
+        cardDiv.id = "P" + id;
+    }
+    else if(location == "hand"){
+        cardDiv.id = id;
+    }
+    
     cardDiv.setAttribute('draggable', true);
     cardDiv.addEventListener('dragstart', dragStart);
 
@@ -102,6 +131,34 @@ const createCardDiv = id =>{
         cardName.innerHTML = "Autre";
     }
     cardDiv.appendChild(cardName);
+
+    //creation de la description
+    let cardDesc = document.createElement("div");
+    cardDesc.className = "card-desc";
+    for(let i = 0; i < currentHand[id]["mechanics"].length; i++){
+        let ability = document.createElement("div");
+        ability.className = "card-ability";
+        ability.innerHTML = currentHand[id]["mechanics"][i];
+        cardDesc.appendChild(ability);
+    }
+    cardDiv.appendChild(cardDesc);
+
+    //creation du attack power et hp
+    let statsDiv = document.createElement("div");
+    statsDiv.className = "stats-div";
+    //atk
+    let cardAttack = document.createElement("div");
+    cardAttack.className = "card-attack";
+    cardAttack.innerHTML = currentHand[id]["atk"];
+    statsDiv.appendChild(cardAttack);
+    //hp
+    let cardHp = document.createElement("div");
+    cardHp.className = "card-hp";
+    cardHp.innerHTML = currentHand[id]["hp"];
+    statsDiv.appendChild(cardHp);
+
+    cardDiv.appendChild(statsDiv);
+    
 
     return cardDiv;
 }
@@ -141,6 +198,31 @@ const setHeroPortraits = data =>{
     enemyPortrait.style.backgroundImage = "url("+ enemyPortraitImage + ")";
     friendlyPortrait.style.backgroundImage = "url(" + friendlyPortraitImage + ")";
     
+}
+
+const setCardFaces = data =>{
+    let img = "";
+    let hand = document.getElementById("friendly-cards");
+    for(let i = 0; i < hand.childElementCount; i++){
+        let card = document.getElementById(i);
+        
+        switch(data["hand"][i]["mechanics"][0]){
+            case 'Taunt': img = "images/alaincard.png"; break;
+            default : img = "images/basecard.png";
+        }
+
+        if(card != undefined){
+            card.style.backgroundImage = "url(" + img + ")";
+        }
+    }  
+}
+
+const setMana = data =>{
+    let container = document.getElementById("friendly-mana");
+    container.innerHTML = data["mp"];
+
+    let container2 = document.getElementById("enemy-mana");
+    container2.innerHTML = data["opponent"]["mp"];
 }
 
 const surrender = () => {
@@ -219,6 +301,7 @@ const dragDrop = event =>{
             playCard(id);
             event.target.appendChild(draggable);    
             draggable.style.margin = "0vh";
+            draggable.id = "P" + currentBoardSize;
         }
         else{
             let errorMessage = "Not enough space on the board!";
@@ -229,5 +312,4 @@ const dragDrop = event =>{
     }
     draggable.style.opacity = "100";
     event.target.style.boxShadow = "0px 0px 0px yellow";
-   
 }

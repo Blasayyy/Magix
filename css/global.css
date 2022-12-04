@@ -97,7 +97,7 @@ a:active { text-decoration: none; }
 .card{
     display: flex;
     flex-direction: column;
-    background-image: url('../images/alaincard.png');
+    background-image: url('../images/basecard.png');
     background-size:100% 100%;
     background-repeat: no-repeat;
     height: 90%;
@@ -136,6 +136,64 @@ a:active { text-decoration: none; }
     font-size: 2.2vh;
 }
 
+.card-desc{
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    width: 58%;
+    min-height: 28%;
+    margin-left: 2.7vh;
+    margin-top: 1vh;
+}
+
+.card:hover .card-desc{
+    margin-left: 3.9vh;
+}
+
+.card-ability{
+    justify-content: center;
+    text-align: center;
+    font-size: 0.9vh;
+}
+
+.card:hover .card-ability{
+    font-size: 1.2vh;
+}
+
+.stats-div{
+    display: flex;
+    flex-direction: row;
+    justify-content: space-between;
+}
+
+.card-attack{
+    color:white;
+    font-style: bold;
+    font-size: 2.3vh;
+    margin-left: 1vh;
+    margin-top: -2vh;
+    -webkit-text-stroke: 0.1vh black;
+}
+
+.card:hover .card-attack{
+    font-size: 3.2vh;
+    margin-left: 1.6vh;
+}
+
+.card-hp{
+    color:white;
+    font-style: bold;
+    font-size: 2.3vh;
+    margin-right: 0.6vh;
+    margin-top: -2vh;
+    -webkit-text-stroke: 0.1vh black;
+}
+
+.card:hover .card-hp{
+    font-size: 3.2vh;
+    margin-right: 1vh;
+}
+
 #loginbody{
     background-image: url('../images/loginwallpaper.jpg');
     background-repeat: no-repeat;
@@ -152,7 +210,6 @@ a:active { text-decoration: none; }
     border-radius: 3vh;
     background-color: rgba(255, 205, 40, 0.873);
     padding: 2vh;
-    
 }
 
 #title{
@@ -310,3 +367,22 @@ a:active { text-decoration: none; }
     box-shadow: 0px 0px 15px yellow;
 }
 
+#friendly-mana{
+    position: fixed;
+    top: 87.5vh;
+    right: 75vh;
+    color: white;
+    text-shadow: 0px 0px 1px yellow;
+    font-weight: bold;
+    font-size:2vh;
+}
+
+#enemy-mana{
+    position: fixed;
+    top: 7vh;
+    right: 78vh;
+    color: white;
+    text-shadow: 0px 0px 1px yellow;
+    font-weight: bold;
+    font-size:2vh;
+}

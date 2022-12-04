@@ -28,7 +28,6 @@ const startPvp = () => {
 	})
 	.then(response => response.json())
 	.then(response => {
-		console.log(response);
 		if(response == "CREATED_PVP"){
 			window.location.href = "game.php";
 		}
