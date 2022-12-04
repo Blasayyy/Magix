@@ -92,7 +92,16 @@ const createCardDiv = id =>{
     manaCost.className = "mana-cost";
     cardDiv.appendChild(manaCost);
 
-    
+    //creation du nom
+    let cardName = document.createElement("div");
+    cardName.className = "card-name";
+    if(currentHand[id]["mechanics"][0] == "Taunt"){
+        cardName.innerHTML = "Alain";
+    }
+    else{
+        cardName.innerHTML = "Autre";
+    }
+    cardDiv.appendChild(cardName);
 
     return cardDiv;
 }
