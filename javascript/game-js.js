@@ -117,3 +117,15 @@ const surrender = () => {
 	})
 }
 
+const endTurn = () => {
+    let formData = new FormData();
+	formData.append("type", "END_TURN");
+	fetch("ajax-game.php", {
+		method : "post",
+		body : formData
+	})
+	.then(response => response.json())
+	.then(response => {
+		console.log("ended turn");
+	})
+}
