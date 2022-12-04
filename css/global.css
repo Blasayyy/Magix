@@ -297,7 +297,7 @@ a:active { text-decoration: none; }
     display:flex;
     align-items: center;
     justify-content: center;
-    border: 1px solid black;
+    border: 0px solid black;
     width: 80vh;
     height: 17vh;
     margin-right: 32vh;

@@ -5,7 +5,8 @@ let currentBoardSizeFriendly = -1;
 let currentHand = [];
 let currentBoard = [];
 let currentEnergy = 0;
-let currentBoardSize = 0;
+let currentBoardSize = -1;
+let listFriendlyCardsOnBoard = [];
 
 
 window.addEventListener("load", () => {
@@ -35,7 +36,7 @@ const state = () => {
         currentBoardSize = data["board"].length;
         displayEnemyCards(data["opponent"]["handSize"]);
         displayFriendlyHand(data["hand"]);
-        displayFriendlyBoard(data["board"][1]);
+        displayBoard(data["board"]);
         setCardFaces(data);
         setMana(data);
         if(!initialParamsSet){
@@ -83,21 +84,25 @@ const displayFriendlyHand = (hand) => {
     }
 }
 
-const displayFriendlyBoard = (board) => {
+const displayBoard = (board) => {
     if(board != undefined){
         let container = document.getElementById("friendly-board");
         let numCards = board.length;
-        if(currentBoardSizeFriendly != numCards){
-            while(container.firstChild){
-                container.removeChild(container.lastChild);
-                console.log("removed child");
-            }
-            for(let i = 0; i < numCards; i++){
-                let cardDiv = createCardDiv(i, "fboard");
-                container.appendChild(cardDiv);
-            }
-            currentBoardSizeFriendly = numCards;
+        console.log(listFriendlyCardsOnBoard);
+        while(container.firstChild){
+            container.removeChild(container.lastChild);
+            console.log("removed child");
         }
+        for(let i = 0; i < numCards; i++){
+            for(let j = 0; j < listFriendlyCardsOnBoard.length; j++){
+                if(board[i]["uid"] == listFriendlyCardsOnBoard[j]){
+                    let cardDiv = createCardDiv(i, "fboard");
+                    container.appendChild(cardDiv);
+                }
+            }
+        }
+        currentBoardSize = numCards;
+        
     }
 }
 
@@ -253,10 +258,7 @@ const endTurn = () => {
 
 const playCard = (cardID) => {
     let formData = new FormData();
-    console.log(currentHand);
-    console.log(cardID);
     cardID = currentHand[cardID]["uid"];
-    console.log(cardID);
 	formData.append("type", "PLAY");
     formData.append("uid", cardID);
 	fetch("ajax-game.php", {
@@ -265,8 +267,6 @@ const playCard = (cardID) => {
 	})
 	.then(response => response.json())
 	.then(response => {
-		console.log("played " + cardID);
-        console.log("response: " + response);
         return response;
 	})
 }
@@ -299,9 +299,12 @@ const dragDrop = event =>{
     if(currentHand[id]["cost"] <= currentEnergy){
         if(currentBoardSize < 7){
             playCard(id);
-            event.target.appendChild(draggable);    
+            let cardUID = currentHand[id]["uid"];
+            listFriendlyCardsOnBoard.push(cardUID);
+            event.target.appendChild(draggable);
             draggable.style.margin = "0vh";
-            draggable.id = "P" + currentBoardSize;
+            draggable.id = "T" + currentBoardSize;
+
         }
         else{
             let errorMessage = "Not enough space on the board!";
