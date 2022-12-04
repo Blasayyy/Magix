@@ -95,6 +95,8 @@ a:active { text-decoration: none; }
 }
 
 .card{
+    display: flex;
+    flex-direction: column;
     background-image: url('../images/alaincard.png');
     background-size:100% 100%;
     background-repeat: no-repeat;
@@ -108,6 +110,11 @@ a:active { text-decoration: none; }
     z-index: 100;
 }
 
+.mana-cost{
+    color:white;
+    font-style: bold;
+
+}
 
 #loginbody{
     background-image: url('../images/loginwallpaper.jpg');
@@ -232,7 +239,12 @@ a:active { text-decoration: none; }
 }
 
 #friendly-board{
-    border: 1px solid black;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    border: 0px solid black;
+    border-radius: 10px;
     width: 100vh;
     height: 17vh;
     margin-right: 8vh;
@@ -249,6 +261,7 @@ a:active { text-decoration: none; }
     background-color: rgb(128, 0, 49);
     color: white;
     text-shadow: 0px 0px 1px yellow;
+    font-size: 1.5vh;
 }
 
 #surrender-button:hover{
@@ -269,7 +282,7 @@ a:active { text-decoration: none; }
     color: black;
     text-shadow: 0px 0px 1px yellow;
     font-weight: bold;
-    font-size: large;
+    font-size:2vh;
 }
 
 #end-turn-button:hover{

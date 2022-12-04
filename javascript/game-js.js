@@ -1,12 +1,21 @@
 let initialParamsSet = false;
 let currentHandSizeEnemy = -1;
 let currentHandSizeFriendly = -1;
+let currentHand = [];
+let currentEnergy = 0;
+let currentBoardSize = 0;
 
 
 window.addEventListener("load", () => {
     if(document.URL.indexOf("game.php") >= 0){
         setTimeout(state, 1000); // Appel initial (attendre 1 seconde)
         
+
+        let friendlyBoard = document.getElementById("friendly-board");
+        friendlyBoard.addEventListener("dragenter", dragEnter);
+        friendlyBoard.addEventListener("dragover", dragOver);
+        friendlyBoard.addEventListener("dragleave", dragLeave);
+        friendlyBoard.addEventListener("drop", dragDrop);
     }
 
 });
@@ -19,6 +28,9 @@ const state = () => {
 .then(data => {
     console.log(data); // contient les cartes/état du jeu.
     if(data != "WAITING" && data!= "INVALID_KEY" && data!= "LAST_GAME_LOST"){
+        currentHand = data["hand"];
+        currentEnergy = data["mp"];
+        currentBoardSize = data["board"].length;
         displayEnemyCards(data["opponent"]["handSize"]);
         displayFriendlyHand(data["hand"])
         if(!initialParamsSet){
@@ -55,8 +67,7 @@ const displayFriendlyHand = (hand) => {
             container.removeChild(container.lastChild);
         }
         for(let i = 0; i < numCards; i++){
-            let cardDiv = document.createElement("div");
-            cardDiv.className = "card";
+            let cardDiv = createCardDiv(i);
             if(numCards >= 7){
                 cardDiv.style.margin = "0vh -2vh 0 -2vh";
             }
@@ -65,6 +76,25 @@ const displayFriendlyHand = (hand) => {
         }
         currentHandSizeFriendly = numCards;
     }
+}
+
+const createCardDiv = id =>{
+    //creation de la carte
+    let cardDiv = document.createElement("div");
+    cardDiv.className = "card";
+    cardDiv.id = id;
+    cardDiv.setAttribute('draggable', true);
+    cardDiv.addEventListener('dragstart', dragStart);
+
+    //creation du mana cost
+    let manaCost = document.createElement("div");
+    manaCost.innerHTML = currentHand[id]["cost"];
+    manaCost.className = "mana-cost";
+    cardDiv.appendChild(manaCost);
+
+    
+
+    return cardDiv;
 }
 
 const setHeroPortraits = data =>{
@@ -76,7 +106,7 @@ const setHeroPortraits = data =>{
 
     switch(data["opponent"]["heroClass"]){
         case 'Rogue': enemyPortraitImage = "images/rogue.png"; break;
-        case 'DemonHunter': enemyPortraitImage = ".images/demonhunter.png"; break;
+        case 'DemonHunter': enemyPortraitImage = "images/demonhunter.png"; break;
         case 'Druid': enemyPortraitImage = "images/druid.png"; break;
         case 'Hunter': enemyPortraitImage = "images/hunter.png"; break;
         case 'Mage': enemyPortraitImage = "images/mage.png"; break;
@@ -128,4 +158,67 @@ const endTurn = () => {
 	.then(response => {
 		console.log("ended turn");
 	})
+}
+
+const playCard = (cardID) => {
+    let formData = new FormData();
+    console.log(currentHand);
+    console.log(cardID);
+    cardID = currentHand[cardID]["uid"];
+    console.log(cardID);
+	formData.append("type", "PLAY");
+    formData.append("uid", cardID);
+	fetch("ajax-game.php", {
+		method : "post",
+		body : formData
+	})
+	.then(response => response.json())
+	.then(response => {
+		console.log("played " + cardID);
+        console.log("response: " + response);
+        return response;
+	})
+}
+
+const dragStart = event => {
+    event.dataTransfer.setData('text/plain', event.target.id);
+    setTimeout(() => {
+        event.target.style.opacity="0";
+    }, 0);
+    
+}
+
+const dragEnter = event =>{
+    event.preventDefault();
+    event.target.style.boxShadow = "0px 0px 10px yellow";
+}
+
+const dragOver = event =>{
+    event.preventDefault();
+    event.target.style.boxShadow = "0px 0px 10px yellow";
+}
+
+const dragLeave = event =>{
+    event.target.style.boxShadow = "0px 0px 0px yellow";
+}
+
+const dragDrop = event =>{
+    const id = event.dataTransfer.getData('text/plain');
+    const draggable = document.getElementById(id);
+    if(currentHand[id]["cost"] <= currentEnergy){
+        if(currentBoardSize < 7){
+            playCard(id);
+            event.target.appendChild(draggable);    
+            draggable.style.margin = "0vh";
+        }
+        else{
+            let errorMessage = "Not enough space on the board!";
+        }
+    }
+    else{
+        let errorMessage = "Not enough Mana!";
+    }
+    draggable.style.opacity = "100";
+    event.target.style.boxShadow = "0px 0px 0px yellow";
+   
 }
