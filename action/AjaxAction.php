@@ -13,6 +13,7 @@
             $data["type"] = $_POST["type"];
         
             $result = parent::callAPI("games/auto-match", $data);
+			
         
             return compact("result");
 		}

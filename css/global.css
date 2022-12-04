@@ -89,10 +89,26 @@ a:active { text-decoration: none; }
     background-size:100% 100%;
     background-repeat: no-repeat;
     height: 90%;
-    width: 8vh;
+    width: 9vh;
     margin: 0.1vh;
     margin-top: 2vh;
 }
+
+.card{
+    background-image: url('../images/basecard.png');
+    background-size:100% 100%;
+    background-repeat: no-repeat;
+    height: 90%;
+    width: 12vh;
+    
+}
+
+.card:hover{
+    height: 130%;
+    width: 16.8vh;
+    z-index: 100;
+}
+
 
 #loginbody{
     background-image: url('../images/loginwallpaper.jpg');
@@ -169,16 +185,15 @@ a:active { text-decoration: none; }
     flex-direction: row;
     justify-content: center;
     align-items: center;
-    border: 1px solid black;
-    width: 50vh;
+    width: 60vh;
     height: 17vh;
     margin-top: -3vh;
-    margin-right: 8vh;
+    margin-right: 16vh;
     
 }
 
 #enemy-hero{
-    background-image: url('../images/warrior.png');
+    background-image: url('');
     background-size: 100% 100%;
     background-repeat: no-repeat;
     width: 17vh;
@@ -197,16 +212,18 @@ a:active { text-decoration: none; }
 
 #friendly-cards{
     display:flex;
+    align-items: center;
+    justify-content: center;
     border: 1px solid black;
-    width: 50vh;
+    width: 80vh;
     height: 17vh;
-    margin-right: 8vh;
+    margin-right: 32vh;
     margin-bottom: 2vh;
     
 }
 
 #friendly-hero{
-    background-image: url('../images/shaman.png');
+    background-image: url('');
     background-size: 100% 100%;
     background-repeat: no-repeat;
     width: 17vh;
@@ -221,6 +238,23 @@ a:active { text-decoration: none; }
     height: 17vh;
     margin-right: 8vh;
     margin-bottom: 2vh;
+}
+
+#surrender-button{
+    position: fixed;
+    top: 90vh;
+    left: 10vh;
+    padding: 0.5vh;
+    border: 2px solid black;
+    border-radius: 4px;
+    background-color: rgb(128, 0, 49);
+    color: white;
+    text-shadow: 0px 0px 1px yellow;
+}
+
+#surrender-button:hover{
+    text-shadow: 0px 0px 5px yellow;
+    box-shadow: 0px 0px 10px yellow;
 }
 
 

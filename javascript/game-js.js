@@ -1,5 +1,6 @@
 let initialParamsSet = false;
 let currentHandSizeEnemy = -1;
+let currentHandSizeFriendly = -1;
 
 
 window.addEventListener("load", () => {
@@ -19,6 +20,7 @@ const state = () => {
     console.log(data); // contient les cartes/état du jeu.
     if(data != "WAITING" && data!= "INVALID_KEY" && data!= "LAST_GAME_LOST"){
         displayEnemyCards(data["opponent"]["handSize"]);
+        displayFriendlyHand(data["hand"])
         if(!initialParamsSet){
             setHeroPortraits(data);
             initialParamsSet = true;
@@ -42,6 +44,26 @@ const displayEnemyCards = numCards => {
             container.appendChild(cardDiv);
         }
         currentHandSizeEnemy = numCards;
+    }
+}
+
+const displayFriendlyHand = (hand) => {
+    let container = document.getElementById("friendly-cards");
+    let numCards = hand.length;
+    if(currentHandSizeFriendly != numCards){
+        while(container.firstChild){
+            container.removeChild(container.lastChild);
+        }
+        for(let i = 0; i < numCards; i++){
+            let cardDiv = document.createElement("div");
+            cardDiv.className = "card";
+            if(numCards >= 7){
+                cardDiv.style.margin = "0vh -2vh 0 -2vh";
+            }
+            container.appendChild(cardDiv);
+
+        }
+        currentHandSizeFriendly = numCards;
     }
 }
 
@@ -81,3 +103,17 @@ const setHeroPortraits = data =>{
     friendlyPortrait.style.backgroundImage = "url(" + friendlyPortraitImage + ")";
     
 }
+
+const surrender = () => {
+    let formData = new FormData();
+	formData.append("type", "SURRENDER");
+	fetch("ajax-game.php", {
+		method : "post",
+		body : formData
+	})
+	.then(response => response.json())
+	.then(response => {
+		window.location.href = "menu.php";
+	})
+}
+

@@ -18,4 +18,5 @@
 
         </div>
     </div>
+    <button type="button" id="surrender-button" onclick="surrender()")>Surrender </button>
 </body>
