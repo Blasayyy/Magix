@@ -14,6 +14,8 @@
         <div id="enemy-board"></div>
         <div id="friendly-board"></div>
         <div id="friendly-hero"></div>
-        <div id="friendly-cards"></div>
+        <div id="friendly-cards">
+
+        </div>
     </div>
 </body>

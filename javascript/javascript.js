@@ -37,3 +37,22 @@ const startPvp = () => {
 		}
 	})
 }
+
+const startTraining = () => {
+	let formData = new FormData();
+	formData.append("type", "TRAINING");
+	fetch("ajax.php", {
+		method : "post",
+		body : formData
+	})
+	.then(response => response.json())
+	.then(response => {
+		console.log(response);
+		if(response == "JOINED_TRAINING"){
+			window.location.href = "game.php";
+		}
+		else{
+			console.log(response);
+		}
+	})
+}

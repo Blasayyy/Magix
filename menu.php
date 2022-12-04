@@ -14,7 +14,7 @@
         <div id="menubox">
             <h3 class="boxTitle"> Menu: </h3>
             <button type="button" class="menuButton" onclick="startPvp()">Play</button>
-            <button type="button" class="menuButton">Training</button>
+            <button type="button" class="menuButton" onclick="startTraining()">Training</button>
             <button type="button" class="menuButton">Edit Deck</button>
             <button type="button" class="menuButton">Card Stats</button>
             <a href="logout.php"><button type="button" class="menuButton">Logout</button></a>

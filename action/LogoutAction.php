@@ -15,6 +15,10 @@
                 $_SESSION["visibility"] = CommonAction::$VISIBILITY_PUBLIC;
                 header("Location: menu.php");
             }
+            else if($result == "INVALID_KEY"){
+                $_SESSION["visibility"] = CommonAction::$VISIBILITY_PUBLIC;
+                header("Location: menu.php");
+            }
             
         }
     }
