@@ -1,11 +1,11 @@
-let gameIsConnect = false;
+let initialParamsSet = false;
 let currentHandSizeEnemy = -1;
+
 
 window.addEventListener("load", () => {
     if(document.URL.indexOf("game.php") >= 0){
         setTimeout(state, 1000); // Appel initial (attendre 1 seconde)
         
-        console.log("game is loaded");
     }
 
 });
@@ -17,9 +17,13 @@ const state = () => {
 .then(response => response.json())
 .then(data => {
     console.log(data); // contient les cartes/état du jeu.
-    if(data != "WAITING"){
-        let enemyHandSize = data["opponent"]["handSize"];
-        displayEnemyCards(enemyHandSize);
+    if(data != "WAITING" && data!= "INVALID_KEY" && data!= "LAST_GAME_LOST"){
+        displayEnemyCards(data["opponent"]["handSize"]);
+        if(!initialParamsSet){
+            setHeroPortraits(data);
+            initialParamsSet = true;
+        }
+        gameIsConnect = true;
     }
     setTimeout(state, 1000); // Attendre 1 seconde avant de relancer l’appel
     })
@@ -39,6 +43,41 @@ const displayEnemyCards = numCards => {
         }
         currentHandSizeEnemy = numCards;
     }
-    
+}
+
+const setHeroPortraits = data =>{
+    let enemyPortrait = document.getElementById("enemy-hero");
+    let friendlyPortrait = document.getElementById("friendly-hero");
+
+    let enemyPortraitImage = "";
+    let friendlyPortraitImage = "";
+
+    switch(data["opponent"]["heroClass"]){
+        case 'Rogue': enemyPortraitImage = "images/rogue.png"; break;
+        case 'DemonHunter': enemyPortraitImage = ".images/demonhunter.png"; break;
+        case 'Druid': enemyPortraitImage = "images/druid.png"; break;
+        case 'Hunter': enemyPortraitImage = "images/hunter.png"; break;
+        case 'Mage': enemyPortraitImage = "images/mage.png"; break;
+        case 'Paladin': enemyPortraitImage = "images/paladin.png"; break;
+        case 'Priest': enemyPortraitImage = "images/priest.png"; break;
+        case 'Shaman': enemyPortraitImage = "images/shaman.png"; break;
+        case 'Warlock': enemyPortraitImage = "images/warlock.png"; break;
+        case 'Warrior': enemyPortraitImage = "images/warrior.png"; break;
+    }
+    switch(data["heroClass"]){
+        case 'Rogue': friendlyPortraitImage = "images/rogue.png"; break;
+        case 'DemonHunter': friendlyPortraitImage = "images/demonhunter.png"; break;
+        case 'Druid': friendlyPortraitImage = "images/druid.png"; break;
+        case 'Hunter': friendlyPortraitImage = "images/hunter.png"; break;
+        case 'Mage': friendlyPortraitImage = "images/mage.png"; break;
+        case 'Paladin': friendlyPortraitImage = "images/paladin.png"; break;
+        case 'Priest': friendlyPortraitImage = "images/priest.png"; break;
+        case 'Shaman': friendlyPortraitImage = "images/shaman.png"; break;
+        case 'Warlock': friendlyPortraitImage = "images/warlock.png"; break;
+        case 'Warrior': friendlyPortraitImage = "images/warrior.png"; break;
+    }
+
+    enemyPortrait.style.backgroundImage = "url("+ enemyPortraitImage + ")";
+    friendlyPortrait.style.backgroundImage = "url(" + friendlyPortraitImage + ")";
     
 }
