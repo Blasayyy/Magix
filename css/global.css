@@ -95,12 +95,11 @@ a:active { text-decoration: none; }
 }
 
 .card{
-    background-image: url('../images/basecard.png');
+    background-image: url('../images/alaincard.png');
     background-size:100% 100%;
     background-repeat: no-repeat;
     height: 90%;
     width: 12vh;
-    
 }
 
 .card:hover{
