@@ -290,7 +290,11 @@ const createCardDivBoard = (id, location, board, hasTaunt) =>{
     if(hasTaunt && isYourTurn){
         cardDiv.style.boxShadow = ("0px 0px 10px yellow");
     }
-    
+
+    if(getCardFromUID(id)["mechanics"][0] == "Stealth"){
+        cardDiv.style.boxShadow = ("0px 0px 20px black");
+        cardDiv.style.borderRadius = "20px";
+    }
 
     cardDiv.appendChild(statsDiv);
     
@@ -602,6 +606,7 @@ const dragDrop = event =>{
                         if(enemyHasTaunt){
                             console.log("enemy has taunt detected");
                             for(let i = 0; i < getCardFromUID(enemyId)["mechanics"].length; i++){
+                                console.log(getCardFromUID(enemyId));
                                 if(getCardFromUID(enemyId)["mechanics"][i] == "Taunt"){
                                     attack(id, enemyId);
                                     console.log("attacking card " + enemyId + " with card " + id + " (taunting target)");
