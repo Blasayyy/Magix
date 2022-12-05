@@ -37,11 +37,12 @@ const state = () => {
         currentBoard = data["board"];
         displayEnemyCards(data["opponent"]["handSize"]);
         displayFriendlyHand(data["hand"]);
-        displayBoard(data["board"]);
+        displayBoard(data["board"], data["opponent"]["board"]);
         setCardFaces(data);
         setMana(data);
         setTurn(data);
         setTimeLeft(data);
+        setHP(data);
         if(!initialParamsSet){
             setHeroPortraits(data);
             initialParamsSet = true;
@@ -87,12 +88,13 @@ const displayFriendlyHand = (hand) => {
     }
 }
 
-const displayBoard = (board) => {
+const displayBoard = (board, enemyBoard) => {
     if(board != undefined){
         let container = document.getElementById("friendly-board");
         let container2 = document.getElementById("enemy-board");
         let numCards = board.length;
-
+        let numCardsEnemy = enemyBoard.length;
+        console.log(numCardsEnemy);
         //friendly board
         while(container.firstChild){
             container.removeChild(container.lastChild);
@@ -106,11 +108,17 @@ const displayBoard = (board) => {
                 let cardDiv = createCardDivBoard(i, "fboard");
                 container.appendChild(cardDiv);
             }
-            else{
-                let cardDiv=createCardDivBoard(i, "eboard");
-                container2.appendChild(cardDiv);
-            }
+            // else{
+            //     let cardDiv=createCardDivBoard(i, "eboard");
+            //     container2.appendChild(cardDiv);
+            // }
         }
+        
+        for(let i = 0; i < numCardsEnemy; i++){
+            let cardDiv = createCardDivBoard(i, "eboard");
+            container2.appendChild(cardDiv);
+        }
+        
     }
 }
 
@@ -324,6 +332,14 @@ const setTimeLeft = data =>{
     let div = document.getElementById("time-remaining");
     let timeLeft = "Time left: " + data["remainingTurnTime"];
     div.innerHTML = timeLeft;
+}
+
+const setHP = data =>{
+    let hpfriendly = document.getElementById("friendly-hp");
+    let hpenemy = document.getElementById("enemy-hp");
+
+    hpfriendly.innerHTML = data["hp"];
+    hpenemy.innerHTML = data["opponent"]["hp"];
 }
 
 const surrender = () => {

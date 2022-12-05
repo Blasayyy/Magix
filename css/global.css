@@ -399,3 +399,31 @@ a:active { text-decoration: none; }
     font-weight: bold;
     font-size: 2vh;
 }
+
+#friendly-hp{
+    position: fixed;
+    top: 75vh;
+    right: 95vh;
+    background-image: url('../images/hpicon.png');
+    height: 5vh;
+    width: 5vh;
+    background-size: 100% 100%;
+    text-align: center;
+    line-height: 6vh;
+    font-size: 2vh;
+    color:white;
+}
+
+#enemy-hp{
+    position: fixed;
+    top: 20vh;
+    right: 95vh;
+    background-image: url('../images/hpicon.png');
+    height: 5vh;
+    width: 5vh;
+    background-size: 100% 100%;
+    text-align: center;
+    line-height: 6vh;
+    font-size: 2vh;
+    color:white;
+}

@@ -23,4 +23,6 @@
     <div id="friendly-mana"></div>
     <div id="enemy-mana"></div>
     <div id="time-remaining"></div>
+    <div id="friendly-hp"></div>
+    <div id="enemy-hp"></div>
 </body>
