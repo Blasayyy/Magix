@@ -25,5 +25,6 @@
     <div id="time-remaining"></div>
     <div id="friendly-hp"></div>
     <div id="enemy-hp"></div>
+    <div id="hero-power"></div>
     <div id="error-message"></div>
 </body>

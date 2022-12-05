@@ -102,12 +102,14 @@ a:active { text-decoration: none; }
     background-repeat: no-repeat;
     height: 90%;
     width: 12vh;
+    opacity: 1;
 }
 
 .card:hover{
     height: 130%;
     width: 16.8vh;
     z-index: 100;
+    
 }
 
 .mana-cost{
@@ -436,4 +438,19 @@ a:active { text-decoration: none; }
     font-size: 5vh;
     font-weight: bold;
     opacity: 0%;
+}
+
+#hero-power{
+    position:fixed;
+    background-image: url('../images/hpower.png');
+    height: 8vh;
+    width: 8vh;
+    background-size: 100% 100%;
+    top: 75vh;
+    right: 87vh;
+}
+
+#hero-power:hover{
+    border-radius: 40px;
+    box-shadow: 0px 0px 10px yellow;
 }

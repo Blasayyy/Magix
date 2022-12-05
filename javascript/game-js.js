@@ -59,6 +59,7 @@ const state = () => {
     })
 }
 
+
 const displayEnemyCards = numCards => {
     let container = document.getElementById("enemy-cards");
     if(currentHandSizeEnemy != numCards){
@@ -75,23 +76,24 @@ const displayEnemyCards = numCards => {
     }
 }
 
-const displayFriendlyHand = (hand) => {
+const displayFriendlyHand = hand => {
     let container = document.getElementById("friendly-cards");
     let numCards = hand.length;
-    if(currentHandSizeFriendly != numCards){
-        while(container.firstChild){
-            container.removeChild(container.lastChild);
-        }
-        for(let i = 0; i < numCards; i++){
-            let cardDiv = createCardDivHand(i, "hand");
-            if(numCards >= 7){
-                cardDiv.style.margin = "0vh -2vh 0 -2vh";
-            }
-            container.appendChild(cardDiv);
 
-        }
-        currentHandSizeFriendly = numCards;
+    while(container.firstChild){
+        container.removeChild(container.lastChild);
     }
+    for(let i = 0; i < numCards; i++){
+        let cardDiv = createCardDivHand(currentHand[i]["uid"], "hand");
+        if(numCards >= 7){
+            cardDiv.style.margin = "0vh -2vh 0 -2vh";
+        }
+        cardDiv.style.opacity = "1";
+        container.appendChild(cardDiv);
+
+    }
+    currentHandSizeFriendly = numCards;
+
 }
 
 const displayBoard = (board, enemyBoard) => {
@@ -106,52 +108,52 @@ const displayBoard = (board, enemyBoard) => {
         //friendly board
         while(container.firstChild){
             container.removeChild(container.lastChild);
+            console.log("removed child friednly");
         }
         //enemy board
         while(container2.firstChild){
             container2.removeChild(container2.lastChild);
+            console.log("removed child enemy");
         }
-        for(let i = 0; i < numCards; i++){
-            if(listFriendlyCardsOnBoard.includes(board[i]["uid"])){
-                let cardDiv = createCardDivBoard(i, "fboard", board);
-                container.appendChild(cardDiv);
-            }
-            // else{
-            //     let cardDiv=createCardDivBoard(i, "eboard");
-            //     container2.appendChild(cardDiv);
-            // }
+        for(let i = 0; i < currentBoard.length; i++){
+            let cardDiv = createCardDivBoard(currentBoard[i]["uid"], "fboard", board);
+            container.appendChild(cardDiv);
         }
 
-        for(let i = 0; i < numCardsEnemy; i++){
-            let enemyMechsLength = enemyBoard[i]["mechanics"].length;
+        for(let i = 0; i < currentBoardEnemy.length; i++){
+            let enemyMechsLength = currentBoardEnemy[i]["mechanics"].length;
                 for(let j = 0; j < enemyMechsLength; j++){
-                    if(enemyBoard[i]["mechanics"][j] == "Taunt"){
+                    if(currentBoardEnemy[i]["mechanics"][j] == "Taunt"){
                         tauntCount++;
                     }
                 }
         }
 
         if(tauntCount == 0){
-            for(let i = 0; i < numCardsEnemy; i++){
+            console.log("taunt count is 0");
+            for(let i = 0; i < currentBoardEnemy.length; i++){
                 let hasTaunt = true;
-                let cardDiv = createCardDivBoard(i, "eboard", enemyBoard, hasTaunt);
+                let cardDiv = createCardDivBoard(currentBoardEnemy[i]["uid"], "eboard", enemyBoard, hasTaunt);
                 container2.appendChild(cardDiv);
+                console.log("added enemy child1");
                 enemyHasTaunt = false;
             }
         }
         else{
+            console.log("taunt count is " + tauntCount);
             enemyHasTaunt = true;
-            for(let i = 0; i < numCardsEnemy; i++){
+            for(let i = 0; i < currentBoardEnemy.length; i++){
                 let hasTaunt = false;
-                let enemyMechsLength = enemyBoard[i]["mechanics"].length;
+                let enemyMechsLength = currentBoardEnemy[i]["mechanics"].length;
                     for(let j = 0; j < enemyMechsLength; j++){
-                        if(enemyBoard[i]["mechanics"][j] == "Taunt"){
+                        if(currentBoardEnemy[i]["mechanics"][j] == "Taunt"){
                             hasTaunt = true;
                             tauntCount++;
                         }
                     }
-                let cardDiv = createCardDivBoard(i, "eboard", enemyBoard, hasTaunt);
+                let cardDiv = createCardDivBoard(currentBoardEnemy[i]["uid"], "eboard", enemyBoard, hasTaunt);
                 container2.appendChild(cardDiv);
+                console.log("added enemy child2 ");
             }
             tauntCount = 0;
         }
@@ -163,28 +165,28 @@ const createCardDivHand = (id, location) =>{
     let cardDiv = document.createElement("div");
     cardDiv.className = "card";
     if(location == "fboard"){
-        cardDiv.id = "P" + id;
+        cardDiv.id = id;
     }
     else if(location == "hand"){
         cardDiv.id = id;
     }
     else if(location == "eboard"){
-        cardDiv.id = "E" + id;
+        cardDiv.id = id;
     }
     
     cardDiv.setAttribute('draggable', true);
     cardDiv.addEventListener('dragstart', dragStart);
 
     //creation du mana cost
-    let manaCost = document.createElement("div");
-    manaCost.innerHTML = currentHand[id]["cost"];
+    let manaCost = document.createElement("div"); 
+    manaCost.innerHTML = getCardFromUID(id)["cost"];
     manaCost.className = "mana-cost";
     cardDiv.appendChild(manaCost);
 
     //creation du nom
     let cardName = document.createElement("div");
     cardName.className = "card-name";
-    if(currentHand[id]["mechanics"][0] == "Taunt"){
+    if(getCardFromUID(id)["mechanics"][0] == "Taunt"){
         cardName.innerHTML = "Alain";
     }
     else{
@@ -195,10 +197,10 @@ const createCardDivHand = (id, location) =>{
     //creation de la description
     let cardDesc = document.createElement("div");
     cardDesc.className = "card-desc";
-    for(let i = 0; i < currentHand[id]["mechanics"].length; i++){
+    for(let i = 0; i < getCardFromUID(id)["mechanics"].length; i++){
         let ability = document.createElement("div");
         ability.className = "card-ability";
-        ability.innerHTML = currentHand[id]["mechanics"][i];
+        ability.innerHTML = getCardFromUID(id)["mechanics"][i];
         cardDesc.appendChild(ability);
     }
     cardDiv.appendChild(cardDesc);
@@ -209,12 +211,12 @@ const createCardDivHand = (id, location) =>{
     //atk
     let cardAttack = document.createElement("div");
     cardAttack.className = "card-attack";
-    cardAttack.innerHTML = currentHand[id]["atk"];
+    cardAttack.innerHTML = getCardFromUID(id)["atk"];
     statsDiv.appendChild(cardAttack);
     //hp
     let cardHp = document.createElement("div");
     cardHp.className = "card-hp";
-    cardHp.innerHTML = currentHand[id]["hp"];
+    cardHp.innerHTML = getCardFromUID(id)["hp"];
     statsDiv.appendChild(cardHp);
 
     cardDiv.appendChild(statsDiv);
@@ -229,8 +231,8 @@ const createCardDivBoard = (id, location, board, hasTaunt) =>{
     currentBoard = board;
     cardDiv.className = "card";
     if(location == "fboard"){
-        cardDiv.id = "P" + id;
-        if(board[id]["state"] != "SLEEP"){
+        cardDiv.id = id;
+        if(getCardFromUID(id)["state"] != "SLEEP"){
             cardDiv.setAttribute('draggable', true);
             cardDiv.addEventListener('dragstart', dragStart);
             if(isYourTurn){
@@ -240,23 +242,21 @@ const createCardDivBoard = (id, location, board, hasTaunt) =>{
         
     }
     else if(location == "eboard"){
-        currentBoardEnemyLink[board[id]["uid"]] = "E" + id;
-        currentBoardEnemyLink["E" + id] = board[id]["uid"]
-        cardDiv.id = "E" + id;
+        cardDiv.id = id;
         cardDiv.addEventListener('dragover', dragOver);
         cardDiv.addEventListener('drop', dragDrop);
     }
     
     //creation du mana cost
     let manaCost = document.createElement("div");
-    manaCost.innerHTML = currentBoard[id]["cost"];
+    manaCost.innerHTML = getCardFromUID(id)["cost"];
     manaCost.className = "mana-cost";
     cardDiv.appendChild(manaCost);
 
     //creation du nom
     let cardName = document.createElement("div");
     cardName.className = "card-name";
-    if(currentBoard[id]["mechanics"][0] == "Taunt"){
+    if(getCardFromUID(id)["mechanics"][0] == "Taunt"){
         cardName.innerHTML = "Alain";
     }
     else{
@@ -267,10 +267,10 @@ const createCardDivBoard = (id, location, board, hasTaunt) =>{
     //creation de la description
     let cardDesc = document.createElement("div");
     cardDesc.className = "card-desc";
-    for(let i = 0; i < currentBoard[id]["mechanics"].length; i++){
+    for(let i = 0; i < getCardFromUID(id)["mechanics"].length; i++){
         let ability = document.createElement("div");
         ability.className = "card-ability";
-        ability.innerHTML = currentBoard[id]["mechanics"][i];
+        ability.innerHTML = getCardFromUID(id)["mechanics"][i];
         cardDesc.appendChild(ability);
     }
     cardDiv.appendChild(cardDesc);
@@ -281,12 +281,12 @@ const createCardDivBoard = (id, location, board, hasTaunt) =>{
     //atk
     let cardAttack = document.createElement("div");
     cardAttack.className = "card-attack";
-    cardAttack.innerHTML = currentBoard[id]["atk"];
+    cardAttack.innerHTML = getCardFromUID(id)["atk"];
     statsDiv.appendChild(cardAttack);
     //hp
     let cardHp = document.createElement("div");
     cardHp.className = "card-hp";
-    cardHp.innerHTML = currentBoard[id]["hp"];
+    cardHp.innerHTML = getCardFromUID(id)["hp"];
     statsDiv.appendChild(cardHp);
 
     if(hasTaunt && isYourTurn){
@@ -298,6 +298,24 @@ const createCardDivBoard = (id, location, board, hasTaunt) =>{
     
 
     return cardDiv;
+}
+
+const getCardFromUID = uid =>{
+    for(let i = 0; i < currentBoard.length; i++){
+        if(currentBoard[i]["uid"] == uid){
+            return currentBoard[i];
+        }
+    }
+    for(let i = 0; i < currentBoardEnemy.length; i++){
+        if(currentBoardEnemy[i]["uid"] == uid){
+            return currentBoardEnemy[i];
+        }
+    }
+    for(let i = 0; i < currentHand.length; i++){
+        if(currentHand[i]["uid"] == uid){
+            return currentHand[i];
+        }
+    }
 }
 
 const setHeroPortraits = data =>{
@@ -346,18 +364,41 @@ const setHeroPortraits = data =>{
 const setCardFaces = data =>{
     let img = "";
     let hand = document.getElementById("friendly-cards");
-    for(let i = 0; i < hand.childElementCount; i++){
-        let card = document.getElementById(i);
+    for(let i = 0; i < currentHand.length; i++){
+        let card = document.getElementById(currentHand[i]["uid"]);
         
-        switch(data["hand"][i]["mechanics"][0]){
-            case 'Taunt': img = "images/alaincard.png"; break;
-            default : img = "images/basecard.png";
-        }
-
         if(card != undefined){
+            switch(getCardFromUID(card.id)["mechanics"][0]){
+                case 'Taunt': img = "images/alaincard.png"; break;
+                default : img = "images/basecard.png";
+            }
             card.style.backgroundImage = "url(" + img + ")";
         }
-    }  
+    }
+
+    for(let i = 0; i < currentBoard.length; i++){
+        let card = document.getElementById(currentBoard[i]["uid"]);
+
+        if(card != undefined){
+            switch(getCardFromUID(card.id)["mechanics"][0]){
+                case 'Taunt': img = "images/alaincard.png"; break;
+                default : img = "images/basecard.png";
+            }
+            card.style.backgroundImage = "url(" + img + ")";
+        }
+    }
+
+    for(let i = 0; i < currentBoardEnemy.length; i++){
+        let card = document.getElementById(currentBoardEnemy[i]["uid"]);
+
+        if(card != undefined){
+            switch(getCardFromUID(card.id)["mechanics"][0]){
+                case 'Taunt': img = "images/alaincard.png"; break;
+                default : img = "images/basecard.png";
+            }
+            card.style.backgroundImage = "url(" + img + ")";
+        }
+    }
 }
 
 const setMana = data =>{
@@ -430,7 +471,6 @@ const endTurn = () => {
 
 const playCard = (cardID) => {
     let formData = new FormData();
-    cardID = currentHand[cardID]["uid"];
 	formData.append("type", "PLAY");
     formData.append("uid", cardID);
 	fetch("ajax-game.php", {
@@ -445,15 +485,9 @@ const playCard = (cardID) => {
 
 const attack = (cardID, targetUID) =>{
     let formData = new FormData();
-    console.log(cardID);
-    actualID = cardID.charAt(1);
-    console.log(actualID);
-    let cardUID = currentBoard[actualID]["uid"];
-    console.log(currentBoard);
-    console.log("cardUID: " + cardUID);
-    console.log("targetUID: " + targetUID);
+    console.log("attacking " + targetUID + " with card " + cardID);
 	formData.append("type", "ATTACK");
-    formData.append("uid", cardUID);
+    formData.append("uid", cardID);
     formData.append("targetuid", targetUID);
 	fetch("ajax-game.php", {
 		method : "post",
@@ -470,6 +504,10 @@ const dragStart = event => {
     event.dataTransfer.setData('text/plain', event.target.id);
     setTimeout(() => {
         event.target.style.opacity="0";
+        let errorMessage = "none";
+        let node = document.getElementById("error-message");
+        node.innerHTML = errorMessage;
+        node.style.opacity = "0";
         
     }, 0);
     
@@ -490,24 +528,19 @@ const dragLeave = event =>{
 }
 
 const dragDrop = event =>{
-    let errorMessage = "none";
-    let node = document.getElementById("error-message");
-    node.innerHTML = errorMessage;
-    node.style.opacity = "0";
+    let errorMessage="none";
     const id = event.dataTransfer.getData('text/plain');
     const draggable = document.getElementById(id);
-    console.log(event.target.id);
+    console.log("dragging :" + id);
+    console.log("to: " + event.target.id);
     if(isYourTurn){
         if(event.target.id == "friendly-board"){
-            if(currentHand[id]["cost"] <= currentEnergy){
+            if(getCardFromUID(id)["cost"] <= currentEnergy){
                 if(currentBoardSize < 7){
                     playCard(id);
-                    let cardUID = currentHand[id]["uid"];
-                    listFriendlyCardsOnBoard.push(cardUID);
+                    listFriendlyCardsOnBoard.push(id);
                     event.target.appendChild(draggable);
                     draggable.style.margin = "0vh";
-                    draggable.id = "T" + currentBoardSize;
-                    
                 }
                 else{
                     errorMessage = "Not enough space on the board!";
@@ -517,48 +550,43 @@ const dragDrop = event =>{
                 errorMessage = "Not enough Mana!";
             }
         }
-        else if(event.target.id.includes("E")){
-            console.log("attempting to attack enemy card");
-            let enemyId = event.target.id.charAt(1);
-            console.log(enemyId);
-            console.log(currentBoardEnemy);
-            if(currentBoardEnemy[enemyId]["state"] != "STEALTH"){
-                if(enemyHasTaunt){
-                    console.log("enemy has taunt detected");
-                    console.log(currentBoardEnemy);
-                    let actualID = event.target.id.charAt(1);
-                    console.log(actualID);
-                    for(let i = 0; i < currentBoardEnemy[actualID]["mechanics"].length; i++){
-                        if(currentBoardEnemy[actualID]["mechanics"][i] == "Taunt"){
-                            console.log(currentBoardEnemyLink);
-                            attack(id, currentBoardEnemyLink[event.target.id]);
-                            console.log("attacking taunt card");
-                        }
-                        else{
-                            errorMessage = "Have to attack a taunting target";
-                        }
-                    }
-                }
-                else{
-                    console.log("attacking card");
-                    attack(id, currentBoardEnemyLink[event.target.id])
-                }
-            }
-            else{
-                errorMessage = "Can't attack a stealthed target";
-            }
-        }
         else if(event.target.id == "enemy-hero"){
             if(!enemyHasTaunt){
-                let actualID = id.charAt(1);
-                attack(actualID, 0);
+                attack(id, 0);
             }
             else{
                 errorMessage = "Have to attack a taunting target";
             }
         }
         else{
-            draggable.style.opacity = "100";
+            for(let i = 0; i < currentBoardEnemy.length; i++){
+                if(currentBoardEnemy[i]["uid"] == event.target.id){
+                    console.log("attempting to attack enemy card");
+                    let enemyId = event.target.id
+                    if(getCardFromUID(enemyId)["state"] != "STEALTH"){
+                        if(enemyHasTaunt){
+                            console.log("enemy has taunt detected");
+                            for(let i = 0; i < getCardFromUID(enemyId)["mechanics"].length; i++){
+                                if(getCardFromUID(enemyId)["mechanics"][i] == "Taunt"){
+                                    attack(id, enemyId);
+                                    console.log("attacking card " + enemyId + " with card " + id + " (taunting target)");
+                                    break;
+                                }
+                                else{
+                                    errorMessage = "Have to attack a taunting target";
+                                }
+                            }
+                        }
+                        else{
+                            
+                            attack(id, enemyId);
+                        }
+                    }
+                    else{
+                        errorMessage = "Can't attack a stealthed target";
+                    }
+                }
+            }
         }
     }
     else{
@@ -568,8 +596,8 @@ const dragDrop = event =>{
     if(errorMessage != "none"){
         let node = document.getElementById("error-message");
         node.innerHTML = errorMessage;
-        node.style.opacity = "100";
+        node.style.opacity = "1.0";
     }
-    draggable.style.opacity = "100";
+    draggable.style.opacity = "1.0";
     event.target.style.boxShadow = "0px 0px 0px yellow";
 }
