@@ -27,7 +27,7 @@ const startPvp = () => {
 	})
 	.then(response => response.json())
 	.then(response => {
-		if(response == "CREATED_PVP"){
+		if(response == "CREATED_PVP" || response == "JOINED_PVP"){
 			window.location.href = "game.php";
 		}
 		else{
@@ -53,4 +53,22 @@ const startTraining = () => {
 			console.log(response);
 		}
 	})
+}
+
+const setBackgroundEG = () =>{
+	fetch("ajax-endgame.php", {
+		method : "post",
+	})
+	.then(response => response.json())
+	.then(response => {
+		console.log(response);
+		let elem = document.getElementById("endgamebody");
+		if(response == "won"){
+			elem.style.backgroundImage = "url(/images/victory.jpg)";
+		}
+		else{
+			elem.style.backgroundImage = "url(/images/defeat.jpg)";
+		}
+	})
+	console.log("test");
 }
