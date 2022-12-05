@@ -19,12 +19,19 @@
         </div>
     </div>
     <button type="button" id="surrender-button" onclick="surrender()")>Surrender </button>
-    <button type="buton" id="end-turn-button" onclick="endTurn()")>End Turn </button>
+    <button type="button" id="end-turn-button" onclick="endTurn()")>End Turn </button>
+    <button type="button" id="chat-button" onclick="toggleChat()")>Chat </button>
     <div id="friendly-mana"></div>
     <div id="enemy-mana"></div>
     <div id="time-remaining"></div>
+    <div id="card-left-friendly"></div>
+    <div id="card-left-enemy"></div>
     <div id="friendly-hp"></div>
     <div id="enemy-hp"></div>
-    <div id="hero-power"></div>
+    <div id="hero-power" onclick="heroPower()"></div>
     <div id="error-message"></div>
+    <iframe id="chat-div" style="width:700px;height:240px;" onload="applyStyles(this)"
+        src = <?= $data["chatURL"] ?>>
+    </iframe>
+    
 </body>

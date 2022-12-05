@@ -9,6 +9,11 @@
         }
 
         protected function executeAction() {
-            
+            if(!empty($_SESSION["chatURL"])){
+                $chatURL = $_SESSION["chatURL"];
+            }
+
+
+            return compact("chatURL");
         }
     }

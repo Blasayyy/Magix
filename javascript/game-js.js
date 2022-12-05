@@ -1,6 +1,5 @@
 let initialParamsSet = false;
 let currentHandSizeEnemy = -1;
-let currentHandSizeFriendly = -1;
 let currentBoardSizeFriendly = -1;
 let currentHand = [];
 let currentBoard = [];
@@ -11,13 +10,15 @@ let currentBoardSize = -1;
 let listFriendlyCardsOnBoard = [];
 let isYourTurn = false;
 let enemyHasTaunt = false;
-
+let chatOn = false;
 
 
 window.addEventListener("load", () => {
     if(document.URL.indexOf("game.php") >= 0){
         setTimeout(state, 1000); // Appel initial (attendre 1 seconde)
-        
+
+        let elem = document.getElementById("chat-div");
+        elem.classList.add("hidden");
 
         let friendlyBoard = document.getElementById("friendly-board");
         friendlyBoard.addEventListener("dragenter", dragEnter);
@@ -46,6 +47,7 @@ const state = () => {
         displayBoard(data["board"], data["opponent"]["board"]);
         setCardFaces(data);
         setMana(data);
+        setCardsLeft(data);
         setTurn(data);
         setTimeLeft(data);
         setHP(data);
@@ -53,6 +55,7 @@ const state = () => {
             setHeroPortraits(data);
             initialParamsSet = true;
         }
+        
         gameIsConnect = true;
     }
     setTimeout(state, 1000); // Attendre 1 seconde avant de relancer l’appel
@@ -92,7 +95,6 @@ const displayFriendlyHand = hand => {
         container.appendChild(cardDiv);
 
     }
-    currentHandSizeFriendly = numCards;
 
 }
 
@@ -108,12 +110,10 @@ const displayBoard = (board, enemyBoard) => {
         //friendly board
         while(container.firstChild){
             container.removeChild(container.lastChild);
-            console.log("removed child friednly");
         }
         //enemy board
         while(container2.firstChild){
             container2.removeChild(container2.lastChild);
-            console.log("removed child enemy");
         }
         for(let i = 0; i < currentBoard.length; i++){
             let cardDiv = createCardDivBoard(currentBoard[i]["uid"], "fboard", board);
@@ -135,7 +135,6 @@ const displayBoard = (board, enemyBoard) => {
                 let hasTaunt = true;
                 let cardDiv = createCardDivBoard(currentBoardEnemy[i]["uid"], "eboard", enemyBoard, hasTaunt);
                 container2.appendChild(cardDiv);
-                console.log("added enemy child1");
                 enemyHasTaunt = false;
             }
         }
@@ -153,7 +152,6 @@ const displayBoard = (board, enemyBoard) => {
                     }
                 let cardDiv = createCardDivBoard(currentBoardEnemy[i]["uid"], "eboard", enemyBoard, hasTaunt);
                 container2.appendChild(cardDiv);
-                console.log("added enemy child2 ");
             }
             tauntCount = 0;
         }
@@ -406,7 +404,15 @@ const setMana = data =>{
     container.innerHTML = data["mp"];
 
     let container2 = document.getElementById("enemy-mana");
-    container2.innerHTML = data["opponent"]["mp"];
+    container2.innerHTML = data["opponent"]["mp"]; 
+}
+
+const setCardsLeft = data =>{
+    let container = document.getElementById("card-left-friendly");
+    let container2 = document.getElementById("card-left-enemy");
+
+    container.innerHTML = data["remainingCardsCount"];
+    container2.innerHTML = data["opponent"]["remainingCardsCount"];
 }
 
 const setTurn = data =>{
@@ -443,6 +449,19 @@ const setHP = data =>{
     hpenemy.innerHTML = data["opponent"]["hp"];
 }
 
+const toggleChat = () =>{
+    let elem = document.getElementById("chat-div");
+    elem.classList.add("hidden");
+    if(!chatOn){
+        elem.classList.remove("hidden");
+        chatOn = true;
+    }
+    else{
+        elem.classList.add("hidden");
+        chatOn = false;
+    }
+}
+
 const surrender = () => {
     let formData = new FormData();
 	formData.append("type", "SURRENDER");
@@ -465,8 +484,12 @@ const endTurn = () => {
 	})
 	.then(response => response.json())
 	.then(response => {
-		console.log("ended turn");
+        console.log(response);
+		return response;
 	})
+
+    let elem = document.getElementById("error-message");
+    elem.style.opacity = "0";
 }
 
 const playCard = (cardID) => {
@@ -483,9 +506,21 @@ const playCard = (cardID) => {
 	})
 }
 
+const heroPower = () =>{
+    let formData = new FormData();
+    formData.append("type", "HERO_POWER");
+    fetch("ajax-game.php", {
+		method : "post",
+		body : formData
+	})
+	.then(response => response.json())
+	.then(response => {
+        return response;
+	})
+}
+
 const attack = (cardID, targetUID) =>{
     let formData = new FormData();
-    console.log("attacking " + targetUID + " with card " + cardID);
 	formData.append("type", "ATTACK");
     formData.append("uid", cardID);
     formData.append("targetuid", targetUID);

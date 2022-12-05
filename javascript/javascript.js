@@ -10,7 +10,6 @@ const applyStyles = iframe => {
 		// height : "700px",
 		memberListFontColor : "#ff00dd",
 		memberListBackgroundColor : "rgba(51, 6, 19, 0.873)"
-		
 	}
 	
 	setTimeout(() => {

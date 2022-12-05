@@ -9,14 +9,29 @@
 
 		protected function executeAction() {
             $data = [];
-            $data["key"] = $_SESSION["key"];
             $data["type"] = $_POST["type"];
         
-			if(empty($_POST["uid"])){
+			if($_POST["type"] == "PLAY"){
+				$data["key"] = $_SESSION["key"];
+				$data["uid"] = $_POST["uid"];
 				$result = parent::callAPI("games/action", $data);
 			}
-			else{
+			else if($_POST["type"] == "ATTACK"){
+				$data["key"] = $_SESSION["key"];
 				$data["uid"] = $_POST["uid"];
+				$data["targetuid"] = $_POST["targetuid"];
+				$result = parent::callAPI("games/action", $data);
+			}
+			else if($_POST["type"] == "END_TURN"){
+				$data["key"] = $_SESSION["key"];
+				$result = parent::callAPI("games/action", $data);
+			}
+			else if($_POST["type"] == "HERO_POWER"){
+				$data["key"] = $_SESSION["key"];
+				$result = parent::callAPI("games/action", $data);
+			}
+			else if($_POST["type"] == "SURRENDER"){
+				$data["key"] = $_SESSION["key"];
 				$result = parent::callAPI("games/action", $data);
 			}
             
