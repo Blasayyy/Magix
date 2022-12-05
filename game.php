@@ -22,4 +22,5 @@
     <button type="buton" id="end-turn-button" onclick="endTurn()")>End Turn </button>
     <div id="friendly-mana"></div>
     <div id="enemy-mana"></div>
+    <div id="time-remaining"></div>
 </body>

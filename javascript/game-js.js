@@ -40,6 +40,8 @@ const state = () => {
         displayBoard(data["board"]);
         setCardFaces(data);
         setMana(data);
+        setTurn(data);
+        setTimeLeft(data);
         if(!initialParamsSet){
             setHeroPortraits(data);
             initialParamsSet = true;
@@ -108,9 +110,7 @@ const displayBoard = (board) => {
                 let cardDiv=createCardDivBoard(i, "eboard");
                 container2.appendChild(cardDiv);
             }
-            
         }
- 
     }
 }
 
@@ -300,6 +300,30 @@ const setMana = data =>{
 
     let container2 = document.getElementById("enemy-mana");
     container2.innerHTML = data["opponent"]["mp"];
+}
+
+const setTurn = data =>{
+    let container = document.getElementById("friendly-board");
+    let container2 = document.getElementById("enemy-board");
+    let endTurnButton = document.getElementById("end-turn-button");
+
+    if(data["yourTurn"] == true){
+        container.style.boxShadow = ("0px 0px 5px yellow");
+        container2.style.boxShadow = ("0px 0px 0px yellow");
+        endTurnButton.style.opacity = "100";
+    }
+    else{
+        container.style.boxShadow = ("0px 0px 0px yellow");
+        container2.style.boxShadow = ("0px 0px 5px yellow");
+        endTurnButton.style.opacity = "0";
+    }
+    
+}
+
+const setTimeLeft = data =>{
+    let div = document.getElementById("time-remaining");
+    let timeLeft = "Time left: " + data["remainingTurnTime"];
+    div.innerHTML = timeLeft;
 }
 
 const surrender = () => {
