@@ -427,3 +427,13 @@ a:active { text-decoration: none; }
     font-size: 2vh;
     color:white;
 }
+
+#error-message{
+    position: fixed;
+    top: 50%;
+    left: 30%;
+    color: red;
+    font-size: 5vh;
+    font-weight: bold;
+    opacity: 0%;
+}
