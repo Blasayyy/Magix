@@ -110,9 +110,7 @@ const displayBoard = (board, enemyBoard) => {
     if(board != undefined){
         let container = document.getElementById("friendly-board");
         let container2 = document.getElementById("enemy-board");
-        let numCards = board.length;
-        let numCardsEnemy = enemyBoard.length;
-        let currentBoardEnemyLink = [];
+
         //console.log(numCardsEnemy);
         //friendly board
         while(container.firstChild){
@@ -372,7 +370,7 @@ const setHeroPortraits = data =>{
 
 const setCardFaces = data =>{
     let img = "";
-    let hand = document.getElementById("friendly-cards");
+    currentBoard = data["board"];
     for(let i = 0; i < currentHand.length; i++){
         let card = document.getElementById(currentHand[i]["uid"]);
         
@@ -387,8 +385,10 @@ const setCardFaces = data =>{
 
     for(let i = 0; i < currentBoard.length; i++){
         let card = document.getElementById(currentBoard[i]["uid"]);
-
+        console.log(currentBoard);
+        console.log(card);
         if(card != undefined){
+            console.log(getCardFromUID(card.id)["mechanics"][0]);
             switch(getCardFromUID(card.id)["mechanics"][0]){
                 case 'Taunt': img = "images/alaincard.png"; break;
                 default : img = "images/basecard.png";
@@ -621,6 +621,9 @@ const dragDrop = event =>{
                                 if(getCardFromUID(enemyId)["mechanics"][i] == "Taunt"){
                                     attack(id, enemyId);
                                     console.log("attacking card " + enemyId + " with card " + id + " (taunting target)");
+                                    if(getCardFromUID(enemyId)["hp"] <= getCardFromUID(id)){
+                                        tauntCount--;
+                                    }
                                     break;
                                 }
                                 else{
