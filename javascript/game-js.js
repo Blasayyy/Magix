@@ -15,7 +15,10 @@ let chatOn = false;
 
 window.addEventListener("load", () => {
     if(document.URL.indexOf("game.php") >= 0){
-        setTimeout(state, 1000); // Appel initial (attendre 1 seconde)
+        if(document.URL.indexOf("game.php")){
+            setTimeout(state, 1000); // Appel initial (attendre 1 seconde)
+        }
+        
 
         let elem = document.getElementById("chat-div");
         elem.classList.add("hidden");
@@ -56,7 +59,11 @@ const state = () => {
             initialParamsSet = true;
         }
         
+        
         gameIsConnect = true;
+    }
+    else if(data == "LAST_GAME_LOST" || data == "LAST_GAME_WON"){
+        endGame();
     }
     setTimeout(state, 1000); // Attendre 1 seconde avant de relancer l’appel
     })
@@ -494,6 +501,10 @@ const endTurn = () => {
 
     let elem = document.getElementById("error-message");
     elem.style.opacity = "0";
+}
+
+const endGame = () =>{
+    window.location.href = "endgame.php";
 }
 
 const playCard = (cardID) => {
