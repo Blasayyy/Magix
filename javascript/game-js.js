@@ -34,6 +34,7 @@ const state = () => {
         currentHand = data["hand"];
         currentEnergy = data["mp"];
         currentBoardSize = data["board"].length;
+        currentBoard = data["board"];
         displayEnemyCards(data["opponent"]["handSize"]);
         displayFriendlyHand(data["hand"]);
         displayBoard(data["board"]);
@@ -73,7 +74,7 @@ const displayFriendlyHand = (hand) => {
             container.removeChild(container.lastChild);
         }
         for(let i = 0; i < numCards; i++){
-            let cardDiv = createCardDiv(i, "hand");
+            let cardDiv = createCardDivHand(i, "hand");
             if(numCards >= 7){
                 cardDiv.style.margin = "0vh -2vh 0 -2vh";
             }
@@ -87,26 +88,33 @@ const displayFriendlyHand = (hand) => {
 const displayBoard = (board) => {
     if(board != undefined){
         let container = document.getElementById("friendly-board");
+        let container2 = document.getElementById("enemy-board");
         let numCards = board.length;
-        console.log(listFriendlyCardsOnBoard);
+
+        //friendly board
         while(container.firstChild){
             container.removeChild(container.lastChild);
-            console.log("removed child");
+        }
+        //enemy board
+        while(container2.firstChild){
+            container2.removeChild(container2.lastChild);
         }
         for(let i = 0; i < numCards; i++){
-            for(let j = 0; j < listFriendlyCardsOnBoard.length; j++){
-                if(board[i]["uid"] == listFriendlyCardsOnBoard[j]){
-                    let cardDiv = createCardDiv(i, "fboard");
-                    container.appendChild(cardDiv);
-                }
+            if(listFriendlyCardsOnBoard.includes(board[i]["uid"])){
+                let cardDiv = createCardDivBoard(i, "fboard");
+                container.appendChild(cardDiv);
             }
+            else{
+                let cardDiv=createCardDivBoard(i, "eboard");
+                container2.appendChild(cardDiv);
+            }
+            
         }
-        currentBoardSize = numCards;
-        
+ 
     }
 }
 
-const createCardDiv = (id, location) =>{
+const createCardDivHand = (id, location) =>{
     //creation de la carte
     let cardDiv = document.createElement("div");
     cardDiv.className = "card";
@@ -115,6 +123,9 @@ const createCardDiv = (id, location) =>{
     }
     else if(location == "hand"){
         cardDiv.id = id;
+    }
+    else if(location == "eboard"){
+        cardDiv.id = "E" + id;
     }
     
     cardDiv.setAttribute('draggable', true);
@@ -160,6 +171,67 @@ const createCardDiv = (id, location) =>{
     let cardHp = document.createElement("div");
     cardHp.className = "card-hp";
     cardHp.innerHTML = currentHand[id]["hp"];
+    statsDiv.appendChild(cardHp);
+
+    cardDiv.appendChild(statsDiv);
+    
+
+    return cardDiv;
+}
+
+const createCardDivBoard = (id, location) =>{
+    //creation de la carte
+    let cardDiv = document.createElement("div");
+    cardDiv.className = "card";
+    if(location == "fboard"){
+        cardDiv.id = "P" + id;
+        cardDiv.setAttribute('draggable', true);
+        cardDiv.addEventListener('dragstart', dragStart);
+    }
+    else if(location == "eboard"){
+        cardDiv.id = "E" + id;
+    }
+    
+    //creation du mana cost
+    let manaCost = document.createElement("div");
+    manaCost.innerHTML = currentBoard[id]["cost"];
+    manaCost.className = "mana-cost";
+    cardDiv.appendChild(manaCost);
+
+    //creation du nom
+    let cardName = document.createElement("div");
+    cardName.className = "card-name";
+    if(currentBoard[id]["mechanics"][0] == "Taunt"){
+        cardName.innerHTML = "Alain";
+    }
+    else{
+        cardName.innerHTML = "Autre";
+    }
+    cardDiv.appendChild(cardName);
+
+    //creation de la description
+    let cardDesc = document.createElement("div");
+    cardDesc.className = "card-desc";
+    for(let i = 0; i < currentBoard[id]["mechanics"].length; i++){
+        let ability = document.createElement("div");
+        ability.className = "card-ability";
+        ability.innerHTML = currentBoard[id]["mechanics"][i];
+        cardDesc.appendChild(ability);
+    }
+    cardDiv.appendChild(cardDesc);
+
+    //creation du attack power et hp
+    let statsDiv = document.createElement("div");
+    statsDiv.className = "stats-div";
+    //atk
+    let cardAttack = document.createElement("div");
+    cardAttack.className = "card-attack";
+    cardAttack.innerHTML = currentBoard[id]["atk"];
+    statsDiv.appendChild(cardAttack);
+    //hp
+    let cardHp = document.createElement("div");
+    cardHp.className = "card-hp";
+    cardHp.innerHTML = currentBoard[id]["hp"];
     statsDiv.appendChild(cardHp);
 
     cardDiv.appendChild(statsDiv);

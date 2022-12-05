@@ -286,7 +286,10 @@ a:active { text-decoration: none; }
 }
 
 #enemy-board{
-    border: 1px solid black;
+    display:flex;
+    align-items: center;
+    justify-content: center;
+    border: 0px solid black;
     width: 100vh;
     height: 17vh;
     margin-right: 8vh;
