@@ -601,12 +601,7 @@ const dragDrop = event =>{
             }
         }
         else if(event.target.id == "enemy-hero"){
-            if(!enemyHasTaunt){
-                attack(id, 0);
-            }
-            else{
-                errorMessage = "Have to attack a taunting target";
-            }
+            attack(id, 0);
         }
         else{
             for(let i = 0; i < currentBoardEnemy.length; i++){
