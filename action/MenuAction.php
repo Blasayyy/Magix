@@ -9,15 +9,20 @@
 
         protected function executeAction() {
             $chatURL = "";
+            $deckURL = "";
 
             if(!empty($_SESSION["chatURL"])){
                 $chatURL = $_SESSION["chatURL"];
             }
+            if(!empty($_SESSION["deckURL"])){
+                $deckURL = $_SESSION["deckURL"];
+            }
+
 
             $key = $_SESSION["key"];
             
             
 
-            return compact("chatURL", "key");
+            return compact("chatURL", "key", "deckURL");
         }
     }

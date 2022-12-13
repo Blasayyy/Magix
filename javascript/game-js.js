@@ -614,27 +614,7 @@ const dragDrop = event =>{
                     console.log("attempting to attack enemy card");
                     let enemyId = event.target.id
                     if(getCardFromUID(enemyId)["state"] != "STEALTH"){
-                        if(enemyHasTaunt){
-                            console.log("enemy has taunt detected");
-                            for(let i = 0; i < getCardFromUID(enemyId)["mechanics"].length; i++){
-                                console.log(getCardFromUID(enemyId));
-                                if(getCardFromUID(enemyId)["mechanics"][i] == "Taunt"){
-                                    attack(id, enemyId);
-                                    console.log("attacking card " + enemyId + " with card " + id + " (taunting target)");
-                                    if(getCardFromUID(enemyId)["hp"] <= getCardFromUID(id)){
-                                        tauntCount--;
-                                    }
-                                    break;
-                                }
-                                else{
-                                    errorMessage = "Have to attack a taunting target";
-                                }
-                            }
-                        }
-                        else{
-                            
-                            attack(id, enemyId);
-                        }
+                        attack(id, enemyId);
                     }
                     else{
                         errorMessage = "Can't attack a stealthed target";

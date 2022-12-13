@@ -15,7 +15,7 @@
             <h3 class="boxTitle"> Menu: </h3>
             <button type="button" class="menuButton" onclick="startPvp()">Play</button>
             <button type="button" class="menuButton" onclick="startTraining()">Training</button>
-            <button type="button" class="menuButton">Edit Deck</button>
+            <a href="deck-builder.php"><button type="button" class="menuButton">Edit Deck</button></a>
             <button type="button" class="menuButton">Card Stats</button>
             <a href="logout.php"><button type="button" class="menuButton">Logout</button></a>
         </div>
