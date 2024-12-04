@@ -8,22 +8,25 @@
 ?>
 
 <body id="menubody">
-    <h1 id="title">Magix</h1>
-    <h2 id="subtitle">Totally not Hearthstone</h2>
+    <div id="titleContainer">
+        <h1 id="title">Magix</h1>
+        <h2 id="subtitle">Totally not Hearthstone</h2>
+    </div>
     <div id="menu-container">
         <div id="menubox">
-            <h3 class="boxTitle"> Menu: </h3>
-            <button type="button" class="menuButton" onclick="startPvp()">Play</button>
-            <button type="button" class="menuButton" onclick="startTraining()">Training</button>
-            <a href="deck-builder.php"><button type="button" class="menuButton">Edit Deck</button></a>
-            <button type="button" class="menuButton">Card Stats</button>
-            <a href="logout.php"><button type="button" class="menuButton">Logout</button></a>
+            <button type="button" class="menuButton" id="playButton" onclick="startPvp()">Play</button>
+            <button type="button" class="menuButton" id="trainingButton" onclick="startTraining()">Play vs AI</button>
+            <a href="deck-builder.php" id="editButton"><button type="button" class="menuButton" >Edit Deck</button></a>
+            <a href="logout.php" id="logoutButton"><button type="button" class="menuButton" >Logout</button></a>
         </div>
-        
-        <iframe style="width:700px;height:240px;" onload="applyStyles(this)"
-            src = <?= $data["chatURL"] ?>>
-        </iframe>
+        <div id="chatBoxContainer">
+            <iframe style="width:700px;height:240px;" 
+                src="https://magix.apps-de-cours.com/server/chat/<?= htmlspecialchars($data['key'] ?? 'missing-key') ?>">
+            </iframe>
+        </div>
+
     </div>
+
 
 </body>
 

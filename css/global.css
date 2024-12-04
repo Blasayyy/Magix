@@ -54,28 +54,37 @@ a:active { text-decoration: none; }
 }
 
 .menuButton{
-    width: 17.5vh;
-             
-    background-image: linear-gradient(to right, #6b0229 0%, #61045F  51%, #520114  100%);
+    width: 22.5vh;
     margin: 10px;
     padding: 15px 45px;
     text-align: center;
     text-transform: uppercase;
     font-weight: bold;
-    transition: 0.5s;
-    background-size: 300% auto;
-    color: rgb(0, 0, 0);            
-    box-shadow: 0 0 20px rgb(0, 0, 0);
-    border-radius: 10px;
+    transition: 0.5s;            
     display: block;
     min-width: 150px;
+    background-color: transparent;
+    border:none;
+    font-size: large;
+    color:rgba(53, 35, 35, 1);
 }
 
 .menuButton:hover {
     background-position: right; 
-    color: rgb(255, 255, 255);
-    text-decoration: none;
+    color: gold;
+    -webkit-animation: glow 1s ease-in-out infinite alternate;
+    -moz-animation: glow 1s ease-in-out infinite alternate;
+    animation: glow 1s ease-in-out infinite alternate;
 }
+
+@-webkit-keyframes glow {
+    from {
+      text-shadow: 0 0 10px #fff, 0 0 20px #fff, 0 0 30px #c2a545, 0 0 40px #e6b000, 0 0 50px #e6b000, 0 0 60px #e6b000, 0 0 70px #e6b000;
+    }
+    to {
+      text-shadow: 0 0 20px #fff, 0 0 30px #8ab7eb, 0 0 40px #44a7f8, 0 0 50px #115af8, 0 0 60px #115af8, 0 0 70px #115af8, 0 0 80px #115af8;
+    }
+  }
 
 .game-container {
     display:flex;
@@ -200,6 +209,35 @@ a:active { text-decoration: none; }
     margin-right: 1vh;
 }
 
+#playButton{
+    position:fixed;
+    top:32vh;
+    bottom:auto;
+    left:auto;
+    right:auto;
+}
+#trainingButton{
+    position:fixed;
+    top:40vh;
+    bottom:auto;
+    left:auto;
+    right:auto;
+}
+#editButton{
+    position:fixed;
+    top:48.5vh;
+    bottom:auto;
+    left:auto;
+    right:auto;
+}
+#logoutButton{
+    position:fixed;
+    top:57vh;
+    bottom:auto;
+    left:auto;
+    right:auto;
+}
+
 #loginbody{
     background-image: url('../images/loginwallpaper.jpg');
     background-repeat: no-repeat;
@@ -219,40 +257,42 @@ a:active { text-decoration: none; }
 }
 
 #title{
-    font-size: 10vh;
+    font-size: 140px;
     color:rgb(255, 205, 40);
     text-shadow: 0px 0px 30px #2fde32;
     -webkit-text-stroke: 0.1vh rgb(46, 46, 46); 
 }
 
 #subtitle{
-    font-size: 4vh;
+    font-size: 50px;
     font-style: italic;
     color:rgb(111, 0, 11);
     text-shadow: 0px 0px 30px #66ff00;
     -webkit-text-stroke: 0.05vh rgb(2, 2, 2); 
-    margin-bottom: 20vh;
+    margin-bottom: -3vh;
     
 }
 
 #menubody{
-    background-image: url('../images/menuwallpaper.jpg');
+    background-image: url('../images/menu.jpg');
     background-repeat: no-repeat;
-    background-size: cover;
+    background-size:100% auto;
+
 }
 
 #menubox{
+    position:fixed;
+    top:30vh;
+    bottom: auto;
+    left:auto;
+    right: auto;
     display: flex;
     justify-content: center;
     align-items: center;
     flex-direction: column;
     margin-left: 5vh;
     margin-right: 5vh;
-    border: 0.8vh solid  rgba(15, 15, 15, 0.99);
-    border-radius: 3vh;
-    background-color: rgba(111, 10, 41, 0.873);
     padding: 2vh;
-    box-shadow: 0px 0px 5vh #2fde32;
     min-width: 200px;
 }
 
@@ -261,6 +301,7 @@ a:active { text-decoration: none; }
     align-items: center;
     justify-content: center;
     margin-bottom: 10vh;
+    flex-direction: column;
 }
 
 #gamebody{
@@ -516,3 +557,23 @@ a:active { text-decoration: none; }
 #deck-body{
     background-color: black;
 }
+
+#chatBoxContainer{
+    position: fixed;
+    width: 700px;
+    height: 240px;
+    background-color: wheat;
+    padding: 10px;
+    left: auto;
+    right:auto;
+    bottom:1vh;
+}
+
+#titleContainer{
+    position:fixed;
+    left: auto;
+    right: auto;
+    top: 0px;
+    text-align: center;
+}
+

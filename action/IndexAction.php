@@ -32,6 +32,7 @@
                     $_SESSION["chatURL"] = $chatURL;
                     $_SESSION["deckURL"] = $deckURL;
                     $_SESSION["visibility"] = CommonAction::$VISIBILITY_MEMBER;
+                    
                     header("Location: menu.php");
                 }
 
