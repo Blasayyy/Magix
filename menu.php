@@ -26,7 +26,7 @@
         </div>
 
     </div>
-
+    
     <script src="javascript/hoverEffect.js"></script>
 
 </body>

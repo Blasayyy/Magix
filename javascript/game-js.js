@@ -38,7 +38,7 @@ const state = () => {
     })
 .then(response => response.json())
 .then(data => {
-    console.log(data); // contient les cartes/état du jeu.
+    // console.log(data); // contient les cartes/état du jeu.
     if(data != "WAITING" && data!= "INVALID_KEY" && data!= "LAST_GAME_LOST"){
         currentHand = data["hand"];
         currentEnergy = data["mp"];
@@ -135,7 +135,7 @@ const displayBoard = (board, enemyBoard) => {
         }
 
         if(tauntCount == 0){
-            console.log("taunt count is 0");
+            // console.log("taunt count is 0");
             for(let i = 0; i < currentBoardEnemy.length; i++){
                 let hasTaunt = true;
                 let cardDiv = createCardDivBoard(currentBoardEnemy[i]["uid"], "eboard", enemyBoard, hasTaunt);
@@ -144,7 +144,7 @@ const displayBoard = (board, enemyBoard) => {
             }
         }
         else{
-            console.log("taunt count is " + tauntCount);
+            // console.log("taunt count is " + tauntCount);
             enemyHasTaunt = true;
             for(let i = 0; i < currentBoardEnemy.length; i++){
                 let hasTaunt = false;
@@ -189,11 +189,23 @@ const createCardDivHand = (id, location) =>{
     //creation du nom
     let cardName = document.createElement("div");
     cardName.className = "card-name";
-    if(getCardFromUID(id)["mechanics"][0] == "Taunt"){
+    if(getCardFromUID(id)["mechanics"][0].includes("Taunt")){
         cardName.innerHTML = "Alain";
     }
+    else if(getCardFromUID(id)["mechanics"][0].includes("Charge")){
+        cardName.innerHTML = "Blasayy";
+    }
+    else if(getCardFromUID(id)["mechanics"][0].includes("Deathrattle")){
+        cardName.innerHTML = "Gab";
+    }
+    else if(getCardFromUID(id)["mechanics"][0].includes("Stealth")){
+        cardName.innerHTML = "Emile";
+    }
+    else if(getCardFromUID(id)["mechanics"][0].includes("Battlecry")){
+        cardName.innerHTML = "Rob";
+    }
     else{
-        cardName.innerHTML = "Autre";
+        cardName.innerHTML = "Zalez";
     }
     cardDiv.appendChild(cardName);
 
@@ -259,11 +271,23 @@ const createCardDivBoard = (id, location, board, hasTaunt) =>{
     //creation du nom
     let cardName = document.createElement("div");
     cardName.className = "card-name";
-    if(getCardFromUID(id)["mechanics"][0] == "Taunt"){
+    if(getCardFromUID(id)["mechanics"][0].includes("Taunt")){
         cardName.innerHTML = "Alain";
     }
+    else if(getCardFromUID(id)["mechanics"][0].includes("Charge")){
+        cardName.innerHTML = "Blasayy";
+    }
+    else if(getCardFromUID(id)["mechanics"][0].includes("Deathrattle")){
+        cardName.innerHTML = "Gab";
+    }
+    else if(getCardFromUID(id)["mechanics"][0].includes("Stealth")){
+        cardName.innerHTML = "Emile";
+    }
+    else if(getCardFromUID(id)["mechanics"][0].includes("Battlecry")){
+        cardName.innerHTML = "Rob";
+    }
     else{
-        cardName.innerHTML = "Autre";
+        cardName.innerHTML = "Zalez";
     }
     cardDiv.appendChild(cardName);
 
@@ -375,9 +399,20 @@ const setCardFaces = data =>{
         let card = document.getElementById(currentHand[i]["uid"]);
         
         if(card != undefined){
-            switch(getCardFromUID(card.id)["mechanics"][0]){
-                case 'Taunt': img = "images/alaincard.png"; break;
-                default : img = "images/basecard.png";
+            const mechanic = getCardFromUID(card.id)["mechanics"][0];
+
+            if (mechanic.includes("Taunt")) {
+                img = "images/alaincard.png";
+            } else if (mechanic.includes("Charge")) {
+                img = "images/mateicard.png";
+            } else if (mechanic.includes("Battlecry")) {
+                img = "images/robcard.png";
+            } else if (mechanic.includes("Deathrattle")) {
+                img = "images/gabcard.png";
+            } else if (mechanic.includes("Stealth")) {
+                img = "images/emilcard.png";
+            } else {
+                img = "images/zalezcard.png";
             }
             card.style.backgroundImage = "url(" + img + ")";
         }
@@ -385,13 +420,23 @@ const setCardFaces = data =>{
 
     for(let i = 0; i < currentBoard.length; i++){
         let card = document.getElementById(currentBoard[i]["uid"]);
-        console.log(currentBoard);
-        console.log(card);
+        // console.log(currentBoard);
+        // console.log(card);
         if(card != undefined){
-            console.log(getCardFromUID(card.id)["mechanics"][0]);
-            switch(getCardFromUID(card.id)["mechanics"][0]){
-                case 'Taunt': img = "images/alaincard.png"; break;
-                default : img = "images/basecard.png";
+            const mechanic = getCardFromUID(card.id)["mechanics"][0];
+
+            if (mechanic.includes("Taunt")) {
+                img = "images/alaincard.png";
+            } else if (mechanic.includes("Charge")) {
+                img = "images/mateicard.png";
+            } else if (mechanic.includes("Battlecry")) {
+                img = "images/robcard.png";
+            } else if (mechanic.includes("Deathrattle")) {
+                img = "images/gabcard.png";
+            } else if (mechanic.includes("Stealth")) {
+                img = "images/emilcard.png";
+            } else {
+                img = "images/zalezcard.png";
             }
             card.style.backgroundImage = "url(" + img + ")";
         }
@@ -401,9 +446,20 @@ const setCardFaces = data =>{
         let card = document.getElementById(currentBoardEnemy[i]["uid"]);
 
         if(card != undefined){
-            switch(getCardFromUID(card.id)["mechanics"][0]){
-                case 'Taunt': img = "images/alaincard.png"; break;
-                default : img = "images/basecard.png";
+            const mechanic = getCardFromUID(card.id)["mechanics"][0];
+
+            if (mechanic.includes("Taunt")) {
+                img = "images/alaincard.png";
+            } else if (mechanic.includes("Charge")) {
+                img = "images/mateicard.png";
+            } else if (mechanic.includes("Battlecry")) {
+                img = "images/robcard.png";
+            } else if (mechanic.includes("Deathrattle")) {
+                img = "images/gabcard.png";
+            } else if (mechanic.includes("Stealth")) {
+                img = "images/emilcard.png";
+            } else {
+                img = "images/zalezcard.png";
             }
             card.style.backgroundImage = "url(" + img + ")";
         }
@@ -495,7 +551,7 @@ const endTurn = () => {
 	})
 	.then(response => response.json())
 	.then(response => {
-        console.log(response);
+        // console.log(response);
 		return response;
 	})
 
@@ -545,7 +601,7 @@ const attack = (cardID, targetUID) =>{
 	})
 	.then(response => response.json())
 	.then(response => {
-        console.log(response);
+        // console.log(response);
         return response;
 	})
 }
@@ -581,8 +637,8 @@ const dragDrop = event =>{
     let errorMessage="none";
     const id = event.dataTransfer.getData('text/plain');
     const draggable = document.getElementById(id);
-    console.log("dragging :" + id);
-    console.log("to: " + event.target.id);
+    // console.log("dragging :" + id);
+    // console.log("to: " + event.target.id);
     if(isYourTurn){
         if(event.target.id == "friendly-board"){
             if(getCardFromUID(id)["cost"] <= currentEnergy){
@@ -606,7 +662,7 @@ const dragDrop = event =>{
         else{
             for(let i = 0; i < currentBoardEnemy.length; i++){
                 if(currentBoardEnemy[i]["uid"] == event.target.id){
-                    console.log("attempting to attack enemy card");
+                    // console.log("attempting to attack enemy card");
                     let enemyId = event.target.id
                     if(getCardFromUID(enemyId)["state"] != "STEALTH"){
                         attack(id, enemyId);

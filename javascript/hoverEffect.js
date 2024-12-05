@@ -23,7 +23,7 @@ function updateGradient(e) {
         const gradientRadius = '150px'; // You can adjust this value to make the gradient tighter or looser
 
         // Apply the radial gradient with a fixed small radius around the mouse position
-        hoverText.style.background = `radial-gradient(circle ${gradientRadius} at ${relativeMouseX}px ${relativeMouseY}px, #6a11cb, rgb(255, 205, 40))`;
+        hoverText.style.background = `radial-gradient(circle ${gradientRadius} at ${relativeMouseX}px ${relativeMouseY}px, #2de9ff, rgb(255, 205, 40))`;
         hoverText.style.backgroundClip = "text"; // Ensure the gradient stays inside the text
         hoverText.style.color = "transparent"; // Make the text color transparent for the gradient effect
     } else {
