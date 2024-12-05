@@ -9,8 +9,8 @@
 
 <body id="deck-body">
 
-    <iframe style="width:100vw;height:100vh;"
-        src = <?= $data["deckURL"] ?>>
+    <a href="menu.php"><button type="button" id="editDeckBackButton"> &#x2039;</button> </a>
+    <iframe src="https://magix.apps-de-cours.com/server/deck/<?= htmlspecialchars($data['key'] ?? 'missing-key') ?>" id="editDeckFrame">
     </iframe>
 
 </body>

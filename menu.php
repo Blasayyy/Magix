@@ -27,9 +27,12 @@
 
     </div>
 
+    <script src="javascript/hoverEffect.js"></script>
 
 </body>
 
 
 <?php
     require_once("partials/footer.php");
+?>
+
