@@ -589,8 +589,15 @@ a:active { text-decoration: none; }
     text-align: center;
 }
 
-
-
+#snowCanvas {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: -1; /* Place it behind everything */
+    pointer-events: none; /* Ensure it doesn't interfere with interactions */
+}
 
 @keyframes colorChange {
     0% {

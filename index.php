@@ -7,6 +7,7 @@
     require_once("partials/header.php");
 ?>
 <body id="loginbody">
+    <canvas id="snowCanvas"></canvas>
     <h1 id="title">Magix</h1>
     <h2 id="subtitleLogin">Totally not Hearthstone</h2>
     <div id="login">
@@ -32,6 +33,7 @@
     </div>
 
     <script src="javascript/hoverEffect.js"></script>
+    <script src="javascript/snowEffect.js"></script>
 
 </body>
 
