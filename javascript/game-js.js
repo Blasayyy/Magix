@@ -11,7 +11,8 @@ let listFriendlyCardsOnBoard = [];
 let isYourTurn = false;
 let enemyHasTaunt = false;
 let chatOn = false;
-
+let playerHero = "";
+let enemyHero = "";
 
 window.addEventListener("load", () => {
     if(document.URL.indexOf("game.php") >= 0){
@@ -54,8 +55,10 @@ const state = () => {
         setTurn(data);
         setTimeLeft(data);
         setHP(data);
+        
         if(!initialParamsSet){
             setHeroPortraits(data);
+            setHeroes(data);
             initialParamsSet = true;
         }
         
@@ -685,4 +688,43 @@ const dragDrop = event =>{
     }
     draggable.style.opacity = "1.0";
     event.target.style.boxShadow = "0px 0px 0px yellow";
+}
+
+const displayTooltip = () =>{
+    const tooltip = document.getElementById("tooltip");
+    const heroPower = document.getElementById("hero-power");
+    const tooltipIcon = document.getElementById("tooltipIcon");
+    const tooltipText = document.getElementById("tooltipText");
+        
+    // Position the tooltip near the hero-power div
+    const rect = heroPower.getBoundingClientRect();
+    tooltip.style.left = `${rect.right + window.scrollX + 30}px`;
+    tooltip.style.top = `${rect.top + window.scrollY - 30}px`;
+    
+    // Show the tooltip
+    tooltip.style.display = "flex";
+
+    switch(playerHero){
+        case 'Rogue': tooltipIcon.style.backgroundImage = "url('images/rogueicon.png')"; tooltipText.innerHTML = "Randomly deal 3 HP to enemies"; break;
+        case 'DemonHunter': tooltipIcon.style.backgroundImage = "url('images/demonhuntericon.png')"; break;
+        case 'Druid': tooltipIcon.style.backgroundImage = "url('images/druidicon.png')"; break;
+        case 'Hunter': tooltipIcon.style.backgroundImage = "url('images/huntericon.png')"; break;
+        case 'Mage': tooltipIcon.style.backgroundImage = "url('images/mageicon.png')"; tooltipText.innerHTML = "Randomly deal 3 HP to enemies"; break;
+        case 'Paladin': tooltipIcon.style.backgroundImage = "url('images/paladinicon.png')"; break;
+        case 'Priest': tooltipIcon.style.backgroundImage = "url('images/priesticon.png')"; break;
+        case 'Shaman': tooltipIcon.style.backgroundImage = "url('images/shamanicon.png')"; break;
+        case 'Warlock': tooltipIcon.style.backgroundImage = "url('images/warlockicon.png')"; break;
+        case 'Warrior': tooltipIcon.style.backgroundImage = "url('images/warrioricon.png')"; break;
+    }
+    
+}
+
+const hideTooltip = () =>{
+    // const tooltip = document.getElementById("tooltip");
+    // tooltip.style.display = "none";
+}
+
+const setHeroes = data =>{
+    playerHero = data["heroClass"];
+    enemyHero = data["opponent"]["heroClass"];
 }

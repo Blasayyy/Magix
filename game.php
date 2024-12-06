@@ -28,7 +28,11 @@
     <div id="card-left-enemy"></div>
     <div id="friendly-hp"></div>
     <div id="enemy-hp"></div>
-    <div id="hero-power" onclick="heroPower()"></div>
+    <div id="hero-power" onclick="heroPower()" onmouseover="displayTooltip()" onmouseout="hideTooltip()"></div>
+    <div id="tooltip">
+        <div id="tooltipIcon"></div>
+        <div id="tooltipText"></div>
+    </div>
     <div id="error-message"></div>
     <iframe id="chat-div" style="width:700px;height:240px;" onload="applyStyles(this)"
         src = <?= $data["chatURL"] ?>>

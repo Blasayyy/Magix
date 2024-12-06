@@ -629,3 +629,32 @@ a:active { text-decoration: none; }
     -moz-animation: glow 1s ease-in-out infinite alternate;
     animation: glow 1s ease-in-out infinite alternate;
 }
+
+#tooltip{
+    position: absolute;
+    display: none;
+    flex-direction: column;
+    justify-content: center;
+    background-image: url('../images/parchment.jpg');
+    width: 200px;
+    height:120px;
+    align-items: center;
+}
+
+#tooltipIcon{
+    background-repeat: no-repeat;
+    background-size: contain;
+    margin-top: 1vh;
+    flex: 0 0 40%;
+    height:40%;
+    width:50%;
+    align-items: center;
+    justify-content: center;
+}
+
+#tooltipText{
+    font-size: large;
+    color: black;
+    flex: 1;
+    align-items: center;
+}
