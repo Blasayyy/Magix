@@ -720,8 +720,8 @@ const displayTooltip = () =>{
 }
 
 const hideTooltip = () =>{
-    // const tooltip = document.getElementById("tooltip");
-    // tooltip.style.display = "none";
+    const tooltip = document.getElementById("tooltip");
+    tooltip.style.display = "none";
 }
 
 const setHeroes = data =>{
