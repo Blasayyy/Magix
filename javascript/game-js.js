@@ -15,62 +15,105 @@ let playerHero = "";
 let enemyHero = "";
 
 window.addEventListener("load", () => {
-    if(document.URL.indexOf("game.php") >= 0){
-        if(document.URL.indexOf("game.php")){
-            setTimeout(state, 1000); // Appel initial (attendre 1 seconde)
-        }
-        
+    const page = window.location.pathname.split("/").pop();
 
-        let elem = document.getElementById("chat-div");
-        elem.classList.add("hidden");
-
-        let friendlyBoard = document.getElementById("friendly-board");
-        friendlyBoard.addEventListener("dragenter", dragEnter);
-        friendlyBoard.addEventListener("dragover", dragOver);
-        friendlyBoard.addEventListener("dragleave", dragLeave);
-        friendlyBoard.addEventListener("drop", dragDrop);
+    if (page !== "game.php") {
+        return;
     }
 
+    const chat = document.getElementById("chat-div");
+    chat.classList.add("hidden");
+
+    const friendlyBoard = document.getElementById("friendly-board");
+    friendlyBoard.addEventListener("dragenter", dragEnter);
+    friendlyBoard.addEventListener("dragover", dragOver);
+    friendlyBoard.addEventListener("dragleave", dragLeave);
+    friendlyBoard.addEventListener("drop", dragDrop);
+
+    setTimeout(state, 1000);
 });
 
-const state = () => {
-    fetch("ajax-state.php", {   // Il faut créer cette page et son contrôleur appelle 
-    method : "POST"        // l’API (games/state)
-    })
-.then(response => response.json())
-.then(data => {
-    // console.log(data); // contient les cartes/état du jeu.
-    if(data != "WAITING" && data!= "INVALID_KEY" && data!= "LAST_GAME_LOST"){
-        currentHand = data["hand"];
-        currentEnergy = data["mp"];
-        currentBoardSize = data["board"].length;
-        currentBoard = data["board"];
-        currentBoardEnemy = data["opponent"]["board"];
-        displayEnemyCards(data["opponent"]["handSize"]);
-        displayFriendlyHand(data["hand"]);
-        displayBoard(data["board"], data["opponent"]["board"]);
+const state = async () => {
+    let shouldContinue = true;
+    let nextPollDelay = 1000;
+
+    try {
+        const response = await fetch("ajax-state.php", {
+            method: "POST"
+        });
+
+        if (!response.ok) {
+            throw new Error(`HTTP error: ${response.status}`);
+        }
+
+        const data = await response.json();
+
+        // Handle completed matches
+        if (data === "LAST_GAME_WON" || data === "LAST_GAME_LOST") {
+            shouldContinue = false;
+            endGame(data);
+            return;
+        }
+
+        // Handle expired sessions
+        if (data === "INVALID_KEY") {
+            shouldContinue = false;
+            window.location.href = "index.php";
+            return;
+        }
+
+        // Wait for the match to begin
+        if (data === "WAITING") {
+            return;
+        }
+
+        // Validate the game state
+        if (
+            !data ||
+            !Array.isArray(data.hand) ||
+            !Array.isArray(data.board) ||
+            !Array.isArray(data.opponent?.board)
+        ) {
+            throw new Error("Unexpected game state response");
+        }
+
+        // Update local game state
+        currentHand = data.hand;
+        currentEnergy = data.mp;
+        currentBoardSize = data.board.length;
+        currentBoard = data.board;
+        currentBoardEnemy = data.opponent.board;
+
+        // Render the game
+        displayEnemyCards(data.opponent.handSize);
+        displayFriendlyHand(data.hand);
+        displayBoard(data.board, data.opponent.board);
         setCardFaces(data);
         setMana(data);
         setCardsLeft(data);
         setTurn(data);
         setTimeLeft(data);
         setHP(data);
-        
-        if(!initialParamsSet){
+
+        // Initialize heroes once
+        if (!initialParamsSet) {
             setHeroPortraits(data);
             setHeroes(data);
             initialParamsSet = true;
         }
-        
-        
+
         gameIsConnect = true;
+
+    } catch (error) {
+        console.error("Game state update failed:", error);
+        nextPollDelay = 3000;
+
+    } finally {
+        if (shouldContinue) {
+            setTimeout(state, nextPollDelay);
+        }
     }
-    else if(data == "LAST_GAME_LOST" || data == "LAST_GAME_WON"){
-        endGame();
-    }
-    setTimeout(state, 1000); // Attendre 1 seconde avant de relancer l’appel
-    })
-}
+};
 
 
 const displayEnemyCards = numCards => {
@@ -192,19 +235,19 @@ const createCardDivHand = (id, location) =>{
     //creation du nom
     let cardName = document.createElement("div");
     cardName.className = "card-name";
-    if(getCardFromUID(id)["mechanics"][0].includes("Taunt")){
+    if((getCardFromUID(id)?.mechanics?.[0] ?? "").includes("Taunt")){
         cardName.innerHTML = "Alain";
     }
-    else if(getCardFromUID(id)["mechanics"][0].includes("Charge")){
+    else if((getCardFromUID(id)?.mechanics?.[0] ?? "").includes("Charge")){
         cardName.innerHTML = "Blasayy";
     }
-    else if(getCardFromUID(id)["mechanics"][0].includes("Deathrattle")){
+    else if((getCardFromUID(id)?.mechanics?.[0] ?? "").includes("Deathrattle")){
         cardName.innerHTML = "Gab";
     }
-    else if(getCardFromUID(id)["mechanics"][0].includes("Stealth")){
+    else if((getCardFromUID(id)?.mechanics?.[0] ?? "").includes("Stealth")){
         cardName.innerHTML = "Emile";
     }
-    else if(getCardFromUID(id)["mechanics"][0].includes("Battlecry")){
+    else if((getCardFromUID(id)?.mechanics?.[0] ?? "").includes("Battlecry")){
         cardName.innerHTML = "Rob";
     }
     else{
@@ -274,19 +317,19 @@ const createCardDivBoard = (id, location, board, hasTaunt) =>{
     //creation du nom
     let cardName = document.createElement("div");
     cardName.className = "card-name";
-    if(getCardFromUID(id)["mechanics"][0].includes("Taunt")){
+    if((getCardFromUID(id)?.mechanics?.[0] ?? "").includes("Taunt")){
         cardName.innerHTML = "Alain";
     }
-    else if(getCardFromUID(id)["mechanics"][0].includes("Charge")){
+    else if((getCardFromUID(id)?.mechanics?.[0] ?? "").includes("Charge")){
         cardName.innerHTML = "Blasayy";
     }
-    else if(getCardFromUID(id)["mechanics"][0].includes("Deathrattle")){
+    else if((getCardFromUID(id)?.mechanics?.[0] ?? "").includes("Deathrattle")){
         cardName.innerHTML = "Gab";
     }
-    else if(getCardFromUID(id)["mechanics"][0].includes("Stealth")){
+    else if((getCardFromUID(id)?.mechanics?.[0] ?? "").includes("Stealth")){
         cardName.innerHTML = "Emile";
     }
-    else if(getCardFromUID(id)["mechanics"][0].includes("Battlecry")){
+    else if((getCardFromUID(id)?.mechanics?.[0] ?? "").includes("Battlecry")){
         cardName.innerHTML = "Rob";
     }
     else{
@@ -323,7 +366,7 @@ const createCardDivBoard = (id, location, board, hasTaunt) =>{
         cardDiv.style.boxShadow = ("0px 0px 10px yellow");
     }
 
-    if(getCardFromUID(id)["mechanics"][0] == "Stealth"){
+    if((getCardFromUID(id)?.mechanics?.[0] ?? "") == "Stealth"){
         cardDiv.style.boxShadow = ("0px 0px 20px black");
         cardDiv.style.borderRadius = "20px";
     }
@@ -402,7 +445,7 @@ const setCardFaces = data =>{
         let card = document.getElementById(currentHand[i]["uid"]);
         
         if(card != undefined){
-            const mechanic = getCardFromUID(card.id)["mechanics"][0];
+            const mechanic = (getCardFromUID(card.id)?.mechanics?.[0] ?? "");
 
             if (mechanic.includes("Taunt")) {
                 img = "images/alaincard.png";
@@ -426,7 +469,7 @@ const setCardFaces = data =>{
         // console.log(currentBoard);
         // console.log(card);
         if(card != undefined){
-            const mechanic = getCardFromUID(card.id)["mechanics"][0];
+            const mechanic = (getCardFromUID(card.id)?.mechanics?.[0] ?? "");
 
             if (mechanic.includes("Taunt")) {
                 img = "images/alaincard.png";
@@ -449,7 +492,7 @@ const setCardFaces = data =>{
         let card = document.getElementById(currentBoardEnemy[i]["uid"]);
 
         if(card != undefined){
-            const mechanic = getCardFromUID(card.id)["mechanics"][0];
+            const mechanic = (getCardFromUID(card.id)?.mechanics?.[0] ?? "");
 
             if (mechanic.includes("Taunt")) {
                 img = "images/alaincard.png";
@@ -562,9 +605,10 @@ const endTurn = () => {
     elem.style.opacity = "0";
 }
 
-const endGame = () =>{
-    window.location.href = "endgame.php";
-}
+const endGame = (result) => {
+    const outcome = result === "LAST_GAME_WON" ? "won" : "lost";
+    window.location.href = `endgame.php?result=${outcome}`;
+};
 
 const playCard = (cardID) => {
     let formData = new FormData();
