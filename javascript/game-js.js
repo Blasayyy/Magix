@@ -7,7 +7,6 @@ let currentBoardEnemy = [];
 let currentBoardEnemyLink = [];
 let currentEnergy = 0;
 let currentBoardSize = -1;
-let listFriendlyCardsOnBoard = [];
 let isYourTurn = false;
 let enemyHasTaunt = false;
 let chatOn = false;
@@ -30,7 +29,17 @@ window.addEventListener("load", () => {
     friendlyBoard.addEventListener("dragleave", dragLeave);
     friendlyBoard.addEventListener("drop", dragDrop);
 
-    setTimeout(state, 1000);
+    GameEvents.subscribe((event, current, previous) => {
+        console.log(
+            `[GameEvents] #${event.id} | ${event.from} | ${event.action.type}`,
+            event.action
+        );
+    });
+
+    GameState.subscribe(GameEvents.process);
+    GameState.subscribe(renderGameState);
+
+    setTimeout(state, 1000);   
 });
 
 const state = async () => {
@@ -47,6 +56,7 @@ const state = async () => {
         }
 
         const data = await response.json();
+
 
         // Handle completed matches
         if (data === "LAST_GAME_WON" || data === "LAST_GAME_LOST") {
@@ -68,41 +78,11 @@ const state = async () => {
         }
 
         // Validate the game state
-        if (
-            !data ||
-            !Array.isArray(data.hand) ||
-            !Array.isArray(data.board) ||
-            !Array.isArray(data.opponent?.board)
-        ) {
-            throw new Error("Unexpected game state response");
-        }
+        if (!GameState.isValid(data)) {
+        throw new Error("Unexpected game state response");
+    }
 
-        // Update local game state
-        currentHand = data.hand;
-        currentEnergy = data.mp;
-        currentBoardSize = data.board.length;
-        currentBoard = data.board;
-        currentBoardEnemy = data.opponent.board;
-
-        // Render the game
-        displayEnemyCards(data.opponent.handSize);
-        displayFriendlyHand(data.hand);
-        displayBoard(data.board, data.opponent.board);
-        setCardFaces(data);
-        setMana(data);
-        setCardsLeft(data);
-        setTurn(data);
-        setTimeLeft(data);
-        setHP(data);
-
-        // Initialize heroes once
-        if (!initialParamsSet) {
-            setHeroPortraits(data);
-            setHeroes(data);
-            initialParamsSet = true;
-        }
-
-        gameIsConnect = true;
+    GameState.update(data);
 
     } catch (error) {
         console.error("Game state update failed:", error);
@@ -113,6 +93,35 @@ const state = async () => {
             setTimeout(state, nextPollDelay);
         }
     }
+};
+
+const renderGameState = (data) => {
+    // Update legacy variables
+    currentHand = data.hand;
+    currentEnergy = data.mp;
+    currentBoardSize = data.board.length;
+    currentBoard = data.board;
+    currentBoardEnemy = data.opponent.board;
+
+    // Render the game
+    setTurn(data);
+    displayEnemyCards(data.opponent.handSize);
+    displayFriendlyHand(data.hand);
+    displayBoard(data.board, data.opponent.board);
+    setCardFaces(data);
+    setMana(data);
+    setCardsLeft(data);
+    setTimeLeft(data);
+    setHP(data);
+
+    // Initialize heroes once
+    if (!initialParamsSet) {
+        setHeroPortraits(data);
+        setHeroes(data);
+        initialParamsSet = true;
+    }
+
+    gameIsConnect = true;
 };
 
 
@@ -133,81 +142,67 @@ const displayEnemyCards = numCards => {
 }
 
 const displayFriendlyHand = hand => {
-    let container = document.getElementById("friendly-cards");
-    let numCards = hand.length;
+    const container = document.getElementById("friendly-cards");
 
-    while(container.firstChild){
-        container.removeChild(container.lastChild);
-    }
-    for(let i = 0; i < numCards; i++){
-        let cardDiv = createCardDivHand(currentHand[i]["uid"], "hand");
-        if(numCards >= 7){
-            cardDiv.style.margin = "0vh -2vh 0 -2vh";
+    BoardRenderer.reconcile(
+        container,
+        hand,
+
+        // Create new cards
+        card => createCardDivHand(card.uid, "hand"),
+
+        // Update existing cards
+        (element, card) => {
+            BoardRenderer.updateStats(element, card);
+
+            element.style.margin = hand.length >= 7
+                ? "0vh -2vh 0 -2vh"
+                : "";
         }
-        cardDiv.style.opacity = "1";
-        container.appendChild(cardDiv);
-
-    }
-
-}
+    );
+};
 
 const displayBoard = (board, enemyBoard) => {
-    let tauntCount = 0;
-    if(board != undefined){
-        let container = document.getElementById("friendly-board");
-        let container2 = document.getElementById("enemy-board");
+    const friendlyContainer =
+        document.getElementById("friendly-board");
 
-        //console.log(numCardsEnemy);
-        //friendly board
-        while(container.firstChild){
-            container.removeChild(container.lastChild);
-        }
-        //enemy board
-        while(container2.firstChild){
-            container2.removeChild(container2.lastChild);
-        }
-        for(let i = 0; i < currentBoard.length; i++){
-            let cardDiv = createCardDivBoard(currentBoard[i]["uid"], "fboard", board);
-            container.appendChild(cardDiv);
-        }
+    const enemyContainer =
+        document.getElementById("enemy-board");
 
-        for(let i = 0; i < currentBoardEnemy.length; i++){
-            let enemyMechsLength = currentBoardEnemy[i]["mechanics"].length;
-                for(let j = 0; j < enemyMechsLength; j++){
-                    if(currentBoardEnemy[i]["mechanics"][j] == "Taunt"){
-                        tauntCount++;
-                    }
-                }
-        }
+    enemyHasTaunt = enemyBoard.some(card =>
+        card.mechanics?.includes("Taunt")
+    );
 
-        if(tauntCount == 0){
-            // console.log("taunt count is 0");
-            for(let i = 0; i < currentBoardEnemy.length; i++){
-                let hasTaunt = true;
-                let cardDiv = createCardDivBoard(currentBoardEnemy[i]["uid"], "eboard", enemyBoard, hasTaunt);
-                container2.appendChild(cardDiv);
-                enemyHasTaunt = false;
-            }
+    // Friendly minions
+    BoardRenderer.reconcile(
+        friendlyContainer,
+        board,
+
+        card => createCardDivBoard(
+            card.uid, "fboard", board
+        ),
+
+        (element, card) => {
+            BoardRenderer.updateStats(element, card);
+            BoardRenderer.updateBoardCard(element, card, true);
         }
-        else{
-            // console.log("taunt count is " + tauntCount);
-            enemyHasTaunt = true;
-            for(let i = 0; i < currentBoardEnemy.length; i++){
-                let hasTaunt = false;
-                let enemyMechsLength = currentBoardEnemy[i]["mechanics"].length;
-                    for(let j = 0; j < enemyMechsLength; j++){
-                        if(currentBoardEnemy[i]["mechanics"][j] == "Taunt"){
-                            hasTaunt = true;
-                            tauntCount++;
-                        }
-                    }
-                let cardDiv = createCardDivBoard(currentBoardEnemy[i]["uid"], "eboard", enemyBoard, hasTaunt);
-                container2.appendChild(cardDiv);
-            }
-            tauntCount = 0;
+    );
+
+    // Enemy minions
+    BoardRenderer.reconcile(
+        enemyContainer,
+        enemyBoard,
+
+        card => createCardDivBoard(
+            card.uid, "eboard", enemyBoard
+        ),
+
+        (element, card) => {
+            BoardRenderer.updateStats(element, card);
+            BoardRenderer.updateBoardCard(element, card, false);
         }
-    }
-}
+    );
+};
 
 const createCardDivHand = (id, location) =>{
     //creation de la carte
@@ -225,6 +220,7 @@ const createCardDivHand = (id, location) =>{
     
     cardDiv.setAttribute('draggable', true);
     cardDiv.addEventListener('dragstart', dragStart);
+    cardDiv.addEventListener('dragend', dragEnd);
 
     //creation du mana cost
     let manaCost = document.createElement("div"); 
@@ -289,18 +285,13 @@ const createCardDivHand = (id, location) =>{
 const createCardDivBoard = (id, location, board, hasTaunt) =>{
     //creation de la carte
     let cardDiv = document.createElement("div");
-    currentBoard = board;
     cardDiv.className = "card";
-    if(location == "fboard"){
+    if (location === "fboard") {
         cardDiv.id = id;
-        if(getCardFromUID(id)["state"] != "SLEEP"){
-            cardDiv.setAttribute('draggable', true);
-            cardDiv.addEventListener('dragstart', dragStart);
-            if(isYourTurn){
-                cardDiv.style.boxShadow = ("0px 0px 10px green");
-            }
-        }
-        
+        cardDiv.draggable = false;
+
+        cardDiv.addEventListener("dragstart", dragStart);
+        cardDiv.addEventListener("dragend", dragEnd);
     }
     else if(location == "eboard"){
         cardDiv.id = id;
@@ -362,14 +353,6 @@ const createCardDivBoard = (id, location, board, hasTaunt) =>{
     cardHp.innerHTML = getCardFromUID(id)["hp"];
     statsDiv.appendChild(cardHp);
 
-    if(hasTaunt && isYourTurn){
-        cardDiv.style.boxShadow = ("0px 0px 10px yellow");
-    }
-
-    if((getCardFromUID(id)?.mechanics?.[0] ?? "") == "Stealth"){
-        cardDiv.style.boxShadow = ("0px 0px 20px black");
-        cardDiv.style.borderRadius = "20px";
-    }
 
     cardDiv.appendChild(statsDiv);
     
@@ -575,35 +558,27 @@ const toggleChat = () =>{
     }
 }
 
-const surrender = () => {
-    let formData = new FormData();
-	formData.append("type", "SURRENDER");
-	fetch("ajax-game.php", {
-		method : "post",
-		body : formData
-	})
-	.then(response => response.json())
-	.then(response => {
-		window.location.href = "menu.php";
-	})
-}
+const surrender = async () => {
+    const result = await GameAPI.sendAction("SURRENDER");
+
+    if (
+        result === "NETWORK_ERROR" ||
+        result === "TOO_MANY_ACTIONS" ||
+        result === "INVALID_KEY" ||
+        result == null
+    ) {
+        return;
+    }
+
+    window.location.href = "menu.php";
+};
 
 const endTurn = () => {
-    let formData = new FormData();
-	formData.append("type", "END_TURN");
-	fetch("ajax-game.php", {
-		method : "post",
-		body : formData
-	})
-	.then(response => response.json())
-	.then(response => {
-        // console.log(response);
-		return response;
-	})
-
-    let elem = document.getElementById("error-message");
+    const elem = document.getElementById("error-message");
     elem.style.opacity = "0";
-}
+
+    return GameAPI.sendAction("END_TURN");
+};
 
 const endGame = (result) => {
     const outcome = result === "LAST_GAME_WON" ? "won" : "lost";
@@ -611,60 +586,38 @@ const endGame = (result) => {
 };
 
 const playCard = (cardID) => {
-    let formData = new FormData();
-	formData.append("type", "PLAY");
-    formData.append("uid", cardID);
-	fetch("ajax-game.php", {
-		method : "post",
-		body : formData
-	})
-	.then(response => response.json())
-	.then(response => {
-        return response;
-	})
-}
+    return GameAPI.sendAction("PLAY", {
+        uid: cardID
+    });
+};
 
-const heroPower = () =>{
-    let formData = new FormData();
-    formData.append("type", "HERO_POWER");
-    fetch("ajax-game.php", {
-		method : "post",
-		body : formData
-	})
-	.then(response => response.json())
-	.then(response => {
-        return response;
-	})
-}
+const heroPower = () => {
+    return GameAPI.sendAction("HERO_POWER");
+};
 
-const attack = (cardID, targetUID) =>{
-    let formData = new FormData();
-	formData.append("type", "ATTACK");
-    formData.append("uid", cardID);
-    formData.append("targetuid", targetUID);
-	fetch("ajax-game.php", {
-		method : "post",
-		body : formData
-	})
-	.then(response => response.json())
-	.then(response => {
-        // console.log(response);
-        return response;
-	})
-}
+const attack = (cardID, targetUID) => {
+    return GameAPI.sendAction("ATTACK", {
+        uid: cardID,
+        targetuid: targetUID
+    });
+};
 
 const dragStart = event => {
-    event.dataTransfer.setData('text/plain', event.target.id);
-    setTimeout(() => {
-        event.target.style.opacity="0";
-        let errorMessage = "none";
-        let node = document.getElementById("error-message");
-        node.innerHTML = errorMessage;
-        node.style.opacity = "0";
-        
-    }, 0);
-    
-}
+    const card = event.currentTarget;
+
+    event.dataTransfer.setData("text/plain", card.id);
+    event.dataTransfer.effectAllowed = "move";
+
+    const node = document.getElementById("error-message");
+    node.textContent = "";
+    node.style.opacity = "0";
+
+    card.style.opacity = "0.5";
+};
+
+const dragEnd = event => {
+    event.currentTarget.style.opacity = "1";
+};
 
 const dragEnter = event =>{
     event.preventDefault();
@@ -691,9 +644,6 @@ const dragDrop = event =>{
             if(getCardFromUID(id)["cost"] <= currentEnergy){
                 if(currentBoardSize < 7){
                     playCard(id);
-                    listFriendlyCardsOnBoard.push(id);
-                    event.target.appendChild(draggable);
-                    draggable.style.margin = "0vh";
                 }
                 else{
                     errorMessage = "Not enough space on the board!";
