@@ -56,21 +56,32 @@ const CardArt = (() => {
     function applyArtwork(element, card) {
         const frame = getFrame();
         const portrait = getPortrait(card);
+        const portraitURL = new URL(
+            portrait,
+            document.baseURI
+        ).href;
+
+        element.style.setProperty(
+            "--card-portrait",
+            `url("${portraitURL}")`
+        );
 
         if (element.classList.contains("minion")) {
-            element.style.backgroundImage = `url("${portrait}")`;
+
+            const hasTaunt = (card.mechanics ?? []).some(
+                mechanic => mechanic.toLowerCase().startsWith("taunt")
+            );
+
+            const minionFrame = hasTaunt
+                ? "images/minions/frames/taunt.webp"
+                : "images/minions/frames/standard.webp";
+
+            element.style.backgroundImage = `url("${minionFrame}")`;
+
+            element.classList.toggle("has-taunt", hasTaunt);
+
         } else {
             element.style.backgroundImage = `url("${frame}")`;
-
-            const portraitURL = new URL(
-                portrait,
-                document.baseURI
-            ).href;
-
-            element.style.setProperty(
-                "--card-portrait",
-                `url("${portraitURL}")`
-            );
         }
     }
 

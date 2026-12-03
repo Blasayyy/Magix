@@ -3,11 +3,12 @@ const CardDefinitions = (() => {
     const definitions = new Map();
 
     function register(card) {
-        if (!card || card.id == null) return;
+        if (!card || card.uid == null) return;
 
-        if (!definitions.has(card.id)) {
-            definitions.set(card.id, {
+        if (!definitions.has(card.uid)) {
+            definitions.set(card.uid, {
                 id: card.id,
+                uid: card.uid,
                 mechanics: [...(card.mechanics ?? [])]
             });
         }
@@ -28,7 +29,7 @@ const CardDefinitions = (() => {
 
         register(card);
 
-        return definitions.get(card.id);
+        return definitions.get(card.uid);
     }
 
     return {

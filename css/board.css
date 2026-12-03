@@ -453,32 +453,67 @@
 .game-container .card.minion {
     position: relative;
     box-sizing: border-box;
+    isolation: isolate;
 
-    width: 10.5cqh;
-    height: 13.5cqh;
+    width: 13cqh;
+    height: 15cqh;
     aspect-ratio: auto;
 
-    margin: 0 0.5cqh;
+    margin: 0 0.3cqh;
 
-    border-radius: 50%;
-    border: 0.5cqh solid #b79a65;
+    border: none;
+    border-radius: 0;
 
-    background-size: cover;
+    background-size: 100% 100%;
     background-position: center;
     background-repeat: no-repeat;
 
-    box-shadow:
-        0 0 0 0.2cqh #403326,
-        0 0.5cqh 0.8cqh #0008;
+    box-shadow: none;
+
+    filter: drop-shadow(0 0.4cqh 0.4cqh #0009);
 
     transition: transform 0.15s ease;
 }
 
-/* Prevent full-card hover scaling */
+/* Minion portrait */
+
+.game-container .card.minion::before {
+    content: "";
+
+    position: absolute;
+
+    left: 50%;
+    top: 49%;
+
+    width: 72%;
+    height: 79%;
+
+    transform: translate(-50%, -50%);
+
+    background-image: var(--card-portrait);
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+
+    clip-path: ellipse(47% 48% at 50% 50%);
+
+    pointer-events: none;
+    z-index: -1;
+}
+
+/* Taunt portrait adjustment */
+
+.game-container .card.minion.has-taunt::before {
+    width: 69%;
+    height: 77%;
+}
+
+/* Minion hover */
 
 .game-container .card.minion:hover {
-    width: 10.5cqh;
-    height: 13.5cqh;
+    width: 13cqh;
+    height: 15cqh;
+
     transform: scale(1.05);
 }
 
@@ -490,59 +525,61 @@
     display: none;
 }
 
-/* Minion stat badges */
+/* Shared stat gem styling */
 
 .game-container .minion .card-attack,
 .game-container .minion .card-hp {
     position: absolute;
 
-    width: 3.5cqh;
-    height: 3.5cqh;
-
-    top: 88%;
+    top: 85%;
 
     display: flex;
     align-items: center;
     justify-content: center;
 
-    border-radius: 50%;
-    border: 0.25cqh solid #d8c49b;
-    box-sizing: border-box;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
 
-    font-size: 2.5cqh;
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+
+    font-size: 2.8cqh;
+    font-weight: bold;
     color: white;
 
     -webkit-text-stroke: 0.1cqh black;
-
-    box-shadow: 0 0.2cqh 0.4cqh #0009;
+    text-shadow: 0 0.15cqh 0.2cqh black;
 
     pointer-events: none;
 }
 
-/* Attack */
+/* Attack gem */
 
 .game-container .minion .card-attack {
-    left: 10%;
+    left: 17%;
 
-    background: radial-gradient(
-        circle at 35% 25%,
-        #ffe580,
-        #c28b19 60%,
-        #80500b
-    );
+    width: 5cqh;
+    height: 5cqh;
+
+    padding-top: 0.7cqh;
+    padding-left: 0.3cqh;
+
+    background-image: url("../images/minions/stats/attack.webp");
 }
 
-/* Health */
+/* Health gem */
 
 .game-container .minion .card-hp {
-    left: 90%;
+    left: 83%;
 
-    background: radial-gradient(
-        circle at 35% 25%,
-        #ff8070,
-        #b92520 60%,
-        #650e0b
-    );
+    width: 4cqh;
+    height: 5.5cqh;
+
+    padding-top: 1cqh;
+
+    background-image: url("../images/minions/stats/health.webp");
 }
 
 /* =========================
@@ -609,4 +646,170 @@
 
     pointer-events: none;
     z-index: -1;
+}
+
+/* =========================
+   Dynamic minion states
+   ========================= */
+
+/* Ready to attack */
+
+.game-container .minion.is-ready {
+    animation: none;
+
+    filter:
+        drop-shadow(0 0.4cqh 0.4cqh #0009)
+        drop-shadow(0 0 0.6cqh #55ff55);
+}
+
+@keyframes minion-ready {
+    0%, 100% {
+        filter:
+            drop-shadow(0 0.4cqh 0.4cqh #0009)
+            drop-shadow(0 0 0.35cqh #55ff55);
+    }
+
+    50% {
+        filter:
+            drop-shadow(0 0.4cqh 0.4cqh #0009)
+            drop-shadow(0 0 0.8cqh #55ff55);
+    }
+}
+
+/* =========================
+   Stealth
+   ========================= */
+
+.game-container .minion.has-stealth::before {
+    opacity: 0.65;
+    filter: saturate(0.65) brightness(0.85);
+}
+
+.game-container .minion .stealth-effect {
+    position: absolute;
+
+    inset: -2% -6%;
+
+    background-image:
+        url("../images/minions/effects/stealth.webp");
+
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+
+    pointer-events: none;
+    z-index: 2;
+
+    animation: stealth-drift 4s ease-in-out infinite;
+}
+
+@keyframes stealth-drift {
+    0%, 100% {
+        opacity: 0.5;
+        transform: translateY(0) scale(1);
+    }
+
+    50% {
+        opacity: 0.8;
+        transform: translateY(-0.2cqh) scale(1.025);
+    }
+}
+
+/* Deathrattle indicator */
+
+.game-container .minion.has-deathrattle::after {
+    content: "";
+
+    position: absolute;
+
+    left: 50%;
+    bottom: -2%;
+
+    width: 3.5cqh;
+    height: 3.5cqh;
+
+    transform: translateX(-50%);
+
+    background-image:
+        url("../images/minions/icons/deathrattle.webp");
+
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+
+    pointer-events: none;
+    z-index: 3;
+}
+
+/* Damaged health */
+
+.game-container .minion .card-hp.is-damaged {
+    color: #ff7777;
+}
+
+/* Valid hovered attack target */
+
+.game-container .minion.is-targetable.drag-over {
+    filter:
+        drop-shadow(0 0 0.4cqh gold)
+        drop-shadow(0 0 0.7cqh gold);
+
+    transform: scale(1.08);
+}
+
+/* Card placement area */
+
+#friendly-board.drag-over {
+    box-shadow: inset 0 0 1.5cqh #ffd70066;
+    border-radius: 1cqh;
+}
+
+/* Enemy hero target */
+
+#enemy-hero.drag-over {
+    filter: drop-shadow(0 0 0.6cqh gold);
+}
+
+/* =========================
+   Divine Shield
+   ========================= */
+
+.game-container .minion .divine-shield {
+    position: absolute;
+
+    inset: -3% -5%;
+
+    background-image:
+        url("../images/minions/effects/divine-shield.webp");
+
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+
+    pointer-events: none;
+    z-index: 2;
+
+    animation: divine-shield-pulse 2.5s ease-in-out infinite;
+}
+
+@keyframes divine-shield-pulse {
+    0%, 100% {
+        opacity: 0.8;
+        transform: scale(1);
+    }
+
+    50% {
+        opacity: 1;
+        transform: scale(1.025);
+    }
+}
+
+.game-container .minion .stats-div {
+    z-index: 4;
+}
+
+.game-container .minion .divine-shield,
+.game-container .minion .stealth-effect {
+    will-change: transform, opacity;
+    backface-visibility: hidden;
 }

@@ -82,12 +82,26 @@ const BoardRenderer = (() => {
         const yourTurn = GameState.getCurrent()?.yourTurn === true;
 
         const hasTaunt = mechanics.includes("Taunt");
-        const hasStealth = mechanics.includes("Stealth");
+
+        const hasStealth =
+            mechanics.includes("Stealth") ||
+            card.state === "STEALTH";
+
+        const hasDeathrattle = mechanics.some(
+            mechanic => mechanic.toLowerCase().startsWith("deathrattle")
+        );
+
+        const hasDivineShield = mechanics.some(
+            mechanic => mechanic.toLowerCase()
+                .startsWith("divine shield")
+        );
+
+        const isSleeping = card.state === "SLEEP";
 
         const canAttack =
             friendly &&
             yourTurn &&
-            card.state !== "SLEEP";
+            !isSleeping;
 
         const canBeTargeted =
             !friendly &&
@@ -97,22 +111,45 @@ const BoardRenderer = (() => {
 
         element.draggable = canAttack;
 
-        // Reset previous visual properties
+        // Remove legacy inline highlighting
         element.style.boxShadow = "";
         element.style.borderRadius = "";
 
-        if (canAttack) {
-            element.style.boxShadow = "0px 0px 10px green";
+        // Dynamic visual states
+        element.classList.toggle("is-ready", canAttack);
+        element.classList.toggle("is-targetable", canBeTargeted);
+        element.classList.toggle("is-sleeping", friendly && isSleeping);
+        element.classList.toggle("has-stealth", hasStealth);
+        element.classList.toggle("has-deathrattle", hasDeathrattle);
+        element.classList.toggle("has-divine-shield", hasDivineShield);
+
+        let shield = element.querySelector(".divine-shield");
+
+        if (hasDivineShield && !shield) {
+            shield = document.createElement("div");
+            shield.className = "divine-shield";
+            element.appendChild(shield);
+        } else if (!hasDivineShield && shield) {
+            shield.remove();
         }
 
-        if (canBeTargeted) {
-            element.style.boxShadow = "0px 0px 10px yellow";
+        let stealth = element.querySelector(".stealth-effect");
+
+        if (hasStealth && !stealth) {
+            stealth = document.createElement("div");
+            stealth.className = "stealth-effect";
+            element.appendChild(stealth);
+        } else if (!hasStealth && stealth) {
+            stealth.remove();
         }
 
-        if (hasStealth) {
-            element.style.boxShadow = "0px 0px 20px black";
-            element.style.borderRadius = "20px";
-        }
+        // Damaged health
+        const health = element.querySelector(".card-hp");
+
+        health?.classList.toggle(
+            "is-damaged",
+            card.hp < card.baseHP
+        );
     }
 
     return {

@@ -528,22 +528,26 @@ const dragStart = event => {
 };
 
 const dragEnd = event => {
-    event.currentTarget.style.opacity = "1";
+    event.currentTarget.style.opacity = "";
+
+    document.querySelectorAll(".drag-over").forEach(element => {
+        element.classList.remove("drag-over");
+    });
 };
 
-const dragEnter = event =>{
+const dragEnter = event => {
     event.preventDefault();
-    event.target.style.boxShadow = "0px 0px 10px yellow";
-}
+    event.currentTarget.classList.add("drag-over");
+};
 
-const dragOver = event =>{
+const dragOver = event => {
     event.preventDefault();
-    event.target.style.boxShadow = "0px 0px 10px yellow";
-}
+    event.currentTarget.classList.add("drag-over");
+};
 
-const dragLeave = event =>{
-    event.target.style.boxShadow = "0px 0px 0px yellow";
-}
+const dragLeave = event => {
+    event.currentTarget.classList.remove("drag-over");
+};
 
 const dragDrop = event =>{
     let errorMessage="none";
@@ -593,7 +597,7 @@ const dragDrop = event =>{
         node.style.opacity = "1.0";
     }
     draggable.style.opacity = "1.0";
-    event.target.style.boxShadow = "0px 0px 0px yellow";
+    event.currentTarget.classList.remove("drag-over");
 }
 
 const displayTooltip = () =>{
