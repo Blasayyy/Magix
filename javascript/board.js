@@ -105,9 +105,11 @@ const BoardRenderer = (() => {
             mechanic => mechanic.toLowerCase().startsWith("deathrattle")
         );
 
-        const hasDivineShield = mechanics.some(
-            mechanic => mechanic.toLowerCase()
-                .startsWith("divine shield")
+        const hasDivineShield = GameAnimations.getDisplayedShield(
+            card.uid,
+            mechanics.some(
+                mechanic => mechanic.toLowerCase().startsWith("divine shield")
+            )
         );
 
         const isSleeping = card.state === "SLEEP";

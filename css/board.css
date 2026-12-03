@@ -943,3 +943,22 @@
 
     will-change: transform, opacity;
 }
+
+.game-container .divine-shield.shield-break-effect {
+    position: absolute;
+    inset: auto;
+    margin: 0;
+
+    background-image: url("../images/minions/effects/divine-shield.webp");
+    background-size: 100% 100%;
+    background-repeat: no-repeat;
+
+    z-index: 1700;
+    pointer-events: none;
+
+    animation: none;
+    transition: none;
+    transform-origin: center;
+
+    will-change: transform, opacity, filter;
+}

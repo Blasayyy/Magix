@@ -5,6 +5,31 @@ const GameAnimations = (() => {
     let playing = false;
 
     const healthOverrides = new Map();
+    const shieldOverrides = new Map();
+
+    function holdShield(uid) {
+        const key = String(uid);
+
+        shieldOverrides.set(
+            key,
+            (shieldOverrides.get(key) ?? 0) + 1
+        );
+    }
+
+    function releaseShield(uid) {
+        const key = String(uid);
+        const count = shieldOverrides.get(key) ?? 0;
+
+        if (count <= 1) {
+            shieldOverrides.delete(key);
+        } else {
+            shieldOverrides.set(key, count - 1);
+        }
+    }
+
+    function getDisplayedShield(uid, actualShield) {
+        return shieldOverrides.has(String(uid)) || actualShield;
+    }
 
     function getDisplayedHealth(key, actualHealth) {
         const pending = healthOverrides.get(String(key));
@@ -281,6 +306,14 @@ const GameAnimations = (() => {
             current
         );
 
+        if (damage?.attackerShieldBroken) {
+            holdShield(uid);
+        }
+
+        if (damage?.defenderShieldBroken) {
+            holdShield(targetuid);
+        }
+
         queue.push({
             container,
             attacker,
@@ -520,6 +553,70 @@ const GameAnimations = (() => {
         }
     }
 
+    function playShieldBreak(element) {
+        if (!element?.isConnected) return;
+
+        const shield = element.querySelector(".divine-shield");
+
+        if (!shield) return;
+
+        const container = document.querySelector(".game-container");
+        const boardRect = container.getBoundingClientRect();
+        const shieldRect = shield.getBoundingClientRect();
+
+        const effect = shield.cloneNode(true);
+
+        effect.classList.add("shield-break-effect");
+
+        effect.style.left = `${shieldRect.left - boardRect.left}px`;
+        effect.style.top = `${shieldRect.top - boardRect.top}px`;
+        effect.style.width = `${shieldRect.width}px`;
+        effect.style.height = `${shieldRect.height}px`;
+
+        container.appendChild(effect);
+
+        const animation = effect.animate([
+            {
+                transform: "scale(1)",
+                opacity: 1,
+                filter: "brightness(1.5)",
+                offset: 0
+            },
+            {
+                transform: "scale(1.15)",
+                opacity: 1,
+                filter: "brightness(3)",
+                offset: 0.2
+            },
+            {
+                transform: "scale(1.4)",
+                opacity: 0.6,
+                filter: "brightness(2)",
+                offset: 0.5
+            },
+            {
+                transform: "scale(1.7)",
+                opacity: 0,
+                filter: "brightness(1.5)",
+                offset: 1
+            }
+        ], {
+            duration: 400,
+            easing: "ease-out"
+        });
+
+        animation.finished
+            .catch(() => {})
+            .finally(() => effect.remove());
+    }
+
+    function removeShield(element) {
+        if (!element) return;
+
+        element.classList.remove("has-divine-shield");
+        element.querySelector(".divine-shield")?.remove();
+    }
+
     async function playAttack({
         container,
         attacker,
@@ -550,6 +647,36 @@ const GameAnimations = (() => {
                 target,
                 targetClone
             );
+        }
+
+        let shieldsApplied = false;
+
+        function applyShields(animate = false) {
+            if (shieldsApplied) return;
+
+            shieldsApplied = true;
+
+            if (damage?.attackerShieldBroken) {
+                if (animate) {
+                    playShieldBreak(clone);
+                }
+
+                releaseShield(attacker.id);
+
+                removeShield(attacker);
+                removeShield(clone);
+            }
+
+            if (damage?.defenderShieldBroken) {
+                if (animate) {
+                    playShieldBreak(targetClone ?? target);
+                }
+
+                releaseShield(target.id);
+
+                removeShield(target);
+                removeShield(targetClone);
+            }
         }
 
         try {
@@ -627,6 +754,7 @@ const GameAnimations = (() => {
 
             const impactTimer = setTimeout(() => {
                 applyHealth();
+                applyShields(true);
                 playImpact(targetClone ?? target, dx, dy);
 
                 if (damage) {
@@ -665,7 +793,8 @@ const GameAnimations = (() => {
 
     return {
         process,
-        getDisplayedHealth
+        getDisplayedHealth,
+        getDisplayedShield
     };
 
 })();
