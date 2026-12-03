@@ -6,11 +6,16 @@
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <title>Magix</title>
         <link rel="stylesheet" href="css/global.css">
+        <link rel="stylesheet" href="css/board.css">
         <link rel="icon" type="image/x-icon" href="images/logo.ico">
         <script src="javascript/javascript.js"></script>
         <script src="javascript/api.js"></script>
         <script src="javascript/state.js"></script>
         <script src="javascript/events.js"></script>
+        <script src="javascript/card-definitions.js"></script>
+        <script src="javascript/card-catalog.js"></script>
+        <script src="javascript/card-art.js"></script>
+        <script src="javascript/card-preview.js"></script>
         <script src="javascript/board.js"></script>
         <script src="javascript/game-js.js"></script>
     </head>

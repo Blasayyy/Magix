@@ -1,0 +1,612 @@
+#gamebody {
+    margin: 0;
+    width: 100vw;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+
+    display: flex;
+    justify-content: center;
+    align-items: center;
+
+    background: #080f1c;
+}
+
+#gamebody .game-container {
+    --board-ratio: 1.673932;
+
+    /* Board-specific anchor points */
+    --hero-x: 48%;
+    --enemy-hero-y: 19%;
+    --friendly-hero-y: 73%;
+
+    --minion-x: 48%;
+    --enemy-minion-y: 36%;
+    --friendly-minion-y: 55%;
+
+    --hand-x: 48%;
+    --enemy-hand-y: 3%;
+    --friendly-hand-y: 91%;
+    --friendly-hand-x: 39%;
+    /* Gameplay control anchors */
+    --end-turn-x: 78.3%;
+    --end-turn-y: 45.2%;
+
+    --deck-x: 81.3%;
+    --enemy-deck-y: 32.5%;
+    --friendly-deck-y: 57.5%;
+
+    --enemy-mana-x: 61.7%;
+    --enemy-mana-y: 8.4%;
+    --friendly-mana-x: 63.3%;
+    --friendly-mana-y: 89%;
+
+    --hp-x: 52%;
+    --enemy-hp-y: 25%;
+    --friendly-hp-y: 80%;
+
+    --hero-power-x: 57%;
+    --hero-power-y: 73%;
+
+    position: relative;
+
+    width: min(100vw, calc(100dvh * var(--board-ratio)));
+    aspect-ratio: var(--board-ratio);
+    flex-shrink: 0;
+
+    container-type: size;
+
+    background-image: url('../images/gameboard.jpg');
+    background-size: 100% 100%;
+    background-repeat: no-repeat;
+    background-position: center;
+}
+
+/* Shared gameplay area positioning */
+
+#enemy-cards,
+#friendly-cards,
+#enemy-hero,
+#friendly-hero,
+#enemy-board,
+#friendly-board {
+    position: absolute;
+    margin: 0;
+    transform: translate(-50%, -50%);
+}
+
+/* Heroes */
+
+#enemy-hero,
+#friendly-hero {
+    left: var(--hero-x);
+    width: 15cqh;
+    height: 16cqh;
+}
+
+#enemy-hero {
+    top: var(--enemy-hero-y);
+}
+
+#friendly-hero {
+    top: var(--friendly-hero-y);
+}
+
+/* Minion rows */
+
+#enemy-board,
+#friendly-board {
+    left: var(--minion-x);
+    width: 55cqw;
+    height: 18cqh;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+#enemy-board {
+    top: var(--enemy-minion-y);
+}
+
+#friendly-board {
+    top: var(--friendly-minion-y);
+}
+
+/* Hands */
+
+#enemy-cards,
+#friendly-cards {
+    width: 50cqw;
+    height: 17cqh;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+#enemy-cards {
+    left: var(--hand-x);
+    top: var(--enemy-hand-y);
+}
+
+#friendly-cards {
+    left: var(--friendly-hand-x);
+    top: var(--friendly-hand-y);
+    z-index: 10;
+}
+
+/* Card dimensions */
+
+.game-container .card {
+    position: relative;
+    display: block;
+
+    width: 12cqh;
+    height: auto;
+    aspect-ratio: 256 / 363;
+
+    flex-shrink: 0;
+    container-type: inline-size;
+
+    background-size: 100% 100%;
+    background-repeat: no-repeat;
+
+    transform-origin: center;
+    transition: transform 0.15s ease;
+}
+
+.game-container .card:hover {
+    width: 12cqh;
+    height: auto;
+    transform: scale(1.4);
+    z-index: 100;
+}
+
+.game-container .cardback {
+    width: 9cqh;
+    height: 90%;
+    margin: 0.1cqh;
+    flex-shrink: 0;
+}
+
+/* Shared control positioning */
+
+#end-turn-button,
+#friendly-mana,
+#enemy-mana,
+#time-remaining,
+#card-left-friendly,
+#card-left-enemy,
+#friendly-hp,
+#enemy-hp,
+#hero-power {
+    position: absolute;
+    right: auto;
+    bottom: auto;
+    transform: translate(-50%, -50%);
+    z-index: 5;
+}
+
+/* End Turn */
+
+#end-turn-button {
+    left: var(--end-turn-x);
+    top: var(--end-turn-y);
+
+    width: 10cqw;
+    height: 5.5cqh;
+    padding: 0;
+
+    font-size: 2cqh;
+    box-sizing: border-box;
+    cursor: pointer;
+}
+
+/* Remaining turn time */
+
+#time-remaining {
+    left: var(--end-turn-x);
+    top: 51%;
+    font-size: 1.8cqh;
+    white-space: nowrap;
+    text-shadow: 0 1px 4px black;
+}
+
+/* Remaining cards */
+
+#card-left-friendly,
+#card-left-enemy {
+    left: var(--deck-x);
+    font-size: 2.2cqh;
+}
+
+#card-left-friendly {
+    top: var(--friendly-deck-y);
+}
+
+#card-left-enemy {
+    top: var(--enemy-deck-y);
+}
+
+/* Mana */
+
+#friendly-mana {
+    left: var(--friendly-mana-x);
+    top: var(--friendly-mana-y);
+    font-size: 2cqh;
+}
+
+#enemy-mana {
+    left: var(--enemy-mana-x);
+    top: var(--enemy-mana-y);
+    font-size: 2cqh;
+}
+
+/* Hero health */
+
+#friendly-hp,
+#enemy-hp {
+    left: var(--hp-x);
+
+    width: 5cqh;
+    height: 5cqh;
+    line-height: 6cqh;
+    font-size: 2cqh;
+
+    pointer-events: none;
+}
+
+#friendly-hp {
+    top: var(--friendly-hp-y);
+}
+
+#enemy-hp {
+    top: var(--enemy-hp-y);
+}
+
+/* Hero power */
+
+#hero-power {
+    left: var(--hero-power-x);
+    top: var(--hero-power-y);
+
+    width: 8cqh;
+    height: 8cqh;
+    cursor: pointer;
+}
+
+/* Secondary controls */
+
+#chat-button,
+#surrender-button {
+    position: absolute;
+    left: 2%;
+    top: auto;
+
+    padding: 0.6cqh 1.2cqh;
+    font-size: 1.5cqh;
+    cursor: pointer;
+    z-index: 20;
+}
+
+#chat-button {
+    bottom: 7%;
+}
+
+#surrender-button {
+    bottom: 2%;
+}
+
+#chat-div {
+    position: absolute;
+    left: 2%;
+    top: auto;
+    bottom: 12%;
+    max-width: 45cqw;
+    max-height: 30cqh;
+    z-index: 100;
+}
+
+/* Gameplay errors */
+
+#error-message {
+    position: absolute;
+    top: 47%;
+    left: 48%;
+    transform: translate(-50%, -50%);
+
+    font-size: 3cqh;
+    text-align: center;
+    text-shadow: 0 2px 5px black;
+    pointer-events: none;
+    z-index: 50;
+}
+
+/* Friendly hand hover */
+
+#friendly-cards .card {
+    transform-origin: bottom center;
+}
+
+#friendly-cards .card:hover {
+    transform: translateY(-3cqh) scale(1.5);
+    z-index: 100;
+}
+
+/* Internal card layout */
+
+.game-container .card .mana-cost,
+.game-container .card .card-name,
+.game-container .card .card-desc,
+.game-container .card .card-attack,
+.game-container .card .card-hp {
+    position: absolute;
+    margin: 0;
+    transform: translate(-50%, -50%);
+    line-height: 1;
+}
+
+/* Mana cost */
+
+.game-container .card .mana-cost {
+    left: 13%;
+    top: 11%;
+
+    font-size: 21cqw;
+    color: white;
+    -webkit-text-stroke: 1cqw black;
+}
+
+/* Card name */
+
+.game-container .card .card-name {
+    left: 52%;
+    top: 54%;
+
+    width: 80%;
+    font-size: 12cqw;
+    text-align: center;
+    white-space: nowrap;
+}
+
+/* Card description */
+
+.game-container .card .card-desc {
+    left: 51%;
+    top: 77%;
+
+    width: 70%;
+    height: 29%;
+    min-height: 0;
+
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+
+    overflow: hidden;
+}
+
+.game-container .card .card-ability {
+    font-size: 8cqw;
+    line-height: 1.15;
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+
+/* Attack and health */
+
+.game-container .card .stats-div {
+    position: absolute;
+    inset: 0;
+    display: block;
+    pointer-events: none;
+}
+
+.game-container .card .card-attack,
+.game-container .card .card-hp {
+    top: 91%;
+
+    font-size: 20cqw;
+    color: white;
+    -webkit-text-stroke: 1cqw black;
+}
+
+.game-container .card .card-attack {
+    left: 15%;
+}
+
+.game-container .card .card-hp {
+    left: 90%;
+}
+
+/* Layered card artwork */
+
+.game-container .card {
+    background-size: 100% 100%, 68% 54%;
+    background-position: center, 55% 2%;
+    background-repeat: no-repeat, no-repeat;
+}
+
+.game-container .card .card-name {
+    position: absolute;
+    left: 52%;
+    top: 54%;
+    width: 80%;
+    margin: 0;
+
+    transform: translate(-50%, -50%) rotate(-2deg);
+
+    font-size: 9cqw;
+    line-height: 1;
+    text-align: center;
+    white-space: nowrap;
+    color: #302013;
+
+    overflow: visible;
+}
+
+/* =========================
+   Battlefield minions
+   ========================= */
+
+.game-container .card.minion {
+    position: relative;
+    box-sizing: border-box;
+
+    width: 10.5cqh;
+    height: 13.5cqh;
+    aspect-ratio: auto;
+
+    margin: 0 0.5cqh;
+
+    border-radius: 50%;
+    border: 0.5cqh solid #b79a65;
+
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+
+    box-shadow:
+        0 0 0 0.2cqh #403326,
+        0 0.5cqh 0.8cqh #0008;
+
+    transition: transform 0.15s ease;
+}
+
+/* Prevent full-card hover scaling */
+
+.game-container .card.minion:hover {
+    width: 10.5cqh;
+    height: 13.5cqh;
+    transform: scale(1.05);
+}
+
+/* Hide full-card information */
+
+.game-container .minion .mana-cost,
+.game-container .minion .card-name,
+.game-container .minion .card-desc {
+    display: none;
+}
+
+/* Minion stat badges */
+
+.game-container .minion .card-attack,
+.game-container .minion .card-hp {
+    position: absolute;
+
+    width: 3.5cqh;
+    height: 3.5cqh;
+
+    top: 88%;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    border-radius: 50%;
+    border: 0.25cqh solid #d8c49b;
+    box-sizing: border-box;
+
+    font-size: 2.5cqh;
+    color: white;
+
+    -webkit-text-stroke: 0.1cqh black;
+
+    box-shadow: 0 0.2cqh 0.4cqh #0009;
+
+    pointer-events: none;
+}
+
+/* Attack */
+
+.game-container .minion .card-attack {
+    left: 10%;
+
+    background: radial-gradient(
+        circle at 35% 25%,
+        #ffe580,
+        #c28b19 60%,
+        #80500b
+    );
+}
+
+/* Health */
+
+.game-container .minion .card-hp {
+    left: 90%;
+
+    background: radial-gradient(
+        circle at 35% 25%,
+        #ff8070,
+        #b92520 60%,
+        #650e0b
+    );
+}
+
+/* =========================
+   Full-card hover previews
+   ========================= */
+
+.game-container .card.card-preview {
+    position: absolute;
+
+    width: 25cqh;
+    height: auto;
+    aspect-ratio: 256 / 363;
+
+    margin: 0;
+
+    z-index: 1000;
+    pointer-events: none;
+
+    transform: none;
+    transition: none;
+
+    filter: drop-shadow(0 0.8cqh 1.2cqh #000b);
+
+    animation: card-preview-appear 0.12s ease-out;
+}
+
+@keyframes card-preview-appear {
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+/* Clipped full-card portraits */
+
+.game-container .card:not(.minion) {
+    isolation: isolate;
+
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+.game-container .card:not(.minion)::before {
+    content: "";
+
+    position: absolute;
+
+    left: 20%;
+    top: 1%;
+
+    width: 65%;
+    height: 53%;
+
+    background-image: var(--card-portrait);
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+
+    clip-path: ellipse(47% 49% at 50% 50%);
+
+    pointer-events: none;
+    z-index: -1;
+}

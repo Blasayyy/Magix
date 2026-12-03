@@ -1,0 +1,82 @@
+const CardArt = (() => {
+
+    const BASE_PATH = "images/cards/";
+
+    // Unique artwork assigned to card definition IDs
+    const uniqueArtwork = {
+        // 1: "portraits/1.webp",
+        // 79: "portraits/79.webp",
+    };
+
+    // Generic artwork in order of priority
+    const mechanicArtwork = [
+        ["Taunt", "fallbacks/taunt.webp"],
+        ["Charge", "fallbacks/charge.webp"],
+        ["Stealth", "fallbacks/stealth.webp"],
+        ["Deathrattle", "fallbacks/deathrattle.webp"],
+        ["Battlecry", "fallbacks/battlecry.webp"]
+    ];
+
+    const defaultArtwork = "fallbacks/default.webp";
+
+    function getPortrait(card) {
+        if (!card) {
+            return BASE_PATH + defaultArtwork;
+        }
+
+        // Priority 1: Unique card artwork
+        if (Object.hasOwn(uniqueArtwork, card.id)) {
+            return BASE_PATH + uniqueArtwork[card.id];
+        }
+
+        const definition = CardDefinitions.get(card);
+
+        const mechanics = (definition.mechanics ?? [])
+            .map(mechanic => mechanic.toLowerCase());
+
+        // Priority 2: Mechanic-specific artwork
+        for (const [mechanic, path] of mechanicArtwork) {
+            const matches = mechanics.some(value =>
+                value.startsWith(mechanic.toLowerCase())
+            );
+
+            if (matches) {
+                return BASE_PATH + path;
+            }
+        }
+
+        // Priority 3: Default artwork
+        return BASE_PATH + defaultArtwork;
+    }
+
+    function getFrame() {
+        return BASE_PATH + "frames/standard.png";
+    }
+
+    function applyArtwork(element, card) {
+        const frame = getFrame();
+        const portrait = getPortrait(card);
+
+        if (element.classList.contains("minion")) {
+            element.style.backgroundImage = `url("${portrait}")`;
+        } else {
+            element.style.backgroundImage = `url("${frame}")`;
+
+            const portraitURL = new URL(
+                portrait,
+                document.baseURI
+            ).href;
+
+            element.style.setProperty(
+                "--card-portrait",
+                `url("${portraitURL}")`
+            );
+        }
+    }
+
+    return {
+        getPortrait,
+        getFrame,
+        applyArtwork
+    };
+})();
