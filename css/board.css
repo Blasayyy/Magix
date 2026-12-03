@@ -813,3 +813,133 @@
     will-change: transform, opacity;
     backface-visibility: hidden;
 }
+
+/* =========================
+   Attack targeting
+   ========================= */
+
+.game-container .targeting-overlay {
+    position: absolute;
+    inset: 0;
+
+    width: 100%;
+    height: 100%;
+
+    overflow: visible;
+    pointer-events: none;
+
+    z-index: 2000;
+}
+
+.targeting-outline {
+    fill: none;
+
+    stroke: #471a0d;
+    stroke-width: 1.2cqh;
+    stroke-linecap: round;
+}
+
+.targeting-arrow {
+    fill: none;
+
+    stroke: #ff5533;
+    stroke-width: 0.8cqh;
+    stroke-linecap: round;
+}
+
+.game-container .minion.is-ready {
+    cursor: grab;
+}
+
+.game-container .minion.is-targeting {
+    cursor: grabbing;
+    transform: scale(1.08);
+}
+
+.game-container .minion {
+    user-select: none;
+}
+
+/* Valid attack target highlighting */
+
+.game-container .minion.is-targetable.targeting-hover {
+    filter:
+        drop-shadow(0 0 0.4cqh gold)
+        drop-shadow(0 0 0.7cqh gold);
+
+    transform: scale(1.08);
+}
+
+#enemy-hero.targeting-hover {
+    filter:
+        drop-shadow(0 0 0.4cqh gold)
+        drop-shadow(0 0 0.7cqh gold);
+}
+
+.game-container:has(.is-targeting) {
+    cursor: crosshair;
+}
+
+/* Suppress card previews while targeting */
+
+.game-container:has(.is-targeting) .card-preview {
+    visibility: hidden;
+}
+
+/* =========================
+   Combat animations
+   ========================= */
+
+.game-container .card.minion.animation-minion {
+    position: absolute;
+
+    margin: 0;
+
+    pointer-events: none;
+
+    z-index: 1500;
+
+    transform: none;
+    transition: none;
+    animation: none;
+
+    will-change: transform;
+
+    filter: drop-shadow(0 0.6cqh 0.6cqh #000a);
+}
+
+.game-container .minion.animation-hidden {
+    visibility: hidden;
+}
+
+.game-container .card.minion.animation-dead-target {
+    z-index: 1400;
+}
+
+.game-container .minion.animation-pending-removal {
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.game-container .damage-indicator {
+    position: absolute;
+    z-index: 1800;
+    pointer-events: none;
+    user-select: none;
+
+    font-family: Arial, sans-serif;
+    font-size: 5.5cqh;
+    font-weight: 900;
+    line-height: 1;
+    white-space: nowrap;
+
+    color: #ffdf65;
+    -webkit-text-stroke: 0.35cqh #351a08;
+    paint-order: stroke fill;
+
+    text-shadow:
+        0 0.3cqh 0.3cqh #000c,
+        0 0 1.2cqh #ff950066;
+
+    will-change: transform, opacity;
+}

@@ -12,10 +12,14 @@ const BoardRenderer = (() => {
             cards.map(card => String(card.uid))
         );
 
-        // Remove cards that no longer exist
+        // Remove cards that no longer exist,
+        // unless a death animation is still playing
         for (const [uid, element] of existingCards) {
             if (!activeUIDs.has(uid)) {
-                element.remove();
+                if (!element.classList.contains("animation-pending-removal")) {
+                    element.remove();
+                }
+
                 existingCards.delete(uid);
             }
         }
@@ -33,7 +37,12 @@ const BoardRenderer = (() => {
             updateCard(element, card);
 
             // Maintain the correct card order
-            const elementAtIndex = container.children[index];
+            const activeElements = Array.from(container.children)
+                .filter(child =>
+                    !child.classList.contains("animation-pending-removal")
+                );
+
+            const elementAtIndex = activeElements[index];
 
             if (elementAtIndex !== element) {
                 container.insertBefore(
@@ -47,7 +56,12 @@ const BoardRenderer = (() => {
     function updateStats(element, card) {
         updateText(element, ".mana-cost", card.cost);
         updateText(element, ".card-attack", card.atk);
-        updateText(element, ".card-hp", card.hp);
+        const displayedHP = GameAnimations.getDisplayedHealth(
+            card.uid,
+            card.hp
+        );
+
+        updateText(element, ".card-hp", displayedHP);
 
         const description = element.querySelector(".card-desc");
         const mechanics = card.mechanics ?? [];
@@ -109,7 +123,7 @@ const BoardRenderer = (() => {
             !hasStealth &&
             (!enemyHasTaunt || hasTaunt);
 
-        element.draggable = canAttack;
+        element.draggable = false;
 
         // Remove legacy inline highlighting
         element.style.boxShadow = "";
@@ -146,9 +160,14 @@ const BoardRenderer = (() => {
         // Damaged health
         const health = element.querySelector(".card-hp");
 
+        const displayedHP = GameAnimations.getDisplayedHealth(
+            card.uid,
+            card.hp
+        );
+
         health?.classList.toggle(
             "is-damaged",
-            card.hp < card.baseHP
+            displayedHP < card.baseHP
         );
     }
 

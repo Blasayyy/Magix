@@ -17,5 +17,7 @@
         <script src="javascript/card-art.js"></script>
         <script src="javascript/card-preview.js"></script>
         <script src="javascript/board.js"></script>
+        <script src="javascript/targeting.js"></script>
+        <script src="javascript/animations.js"></script>
         <script src="javascript/game-js.js"></script>
     </head>

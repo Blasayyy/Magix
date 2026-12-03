@@ -36,6 +36,10 @@ window.addEventListener("load", () => {
         );
     });
 
+    Targeting.init();
+
+    GameEvents.subscribe(GameAnimations.process);
+
     GameState.subscribe(GameEvents.process);
     GameState.subscribe(renderGameState);
 
@@ -276,13 +280,10 @@ const createCardDivBoard = (id, location, board, hasTaunt) =>{
         cardDiv.id = id;
         cardDiv.draggable = false;
 
-        cardDiv.addEventListener("dragstart", dragStart);
-        cardDiv.addEventListener("dragend", dragEnd);
+        Targeting.attach(cardDiv);
     }
-    else if(location == "eboard"){
+    else if (location === "eboard") {
         cardDiv.id = id;
-        cardDiv.addEventListener('dragover', dragOver);
-        cardDiv.addEventListener('drop', dragDrop);
     }
     
     //creation du mana cost
@@ -382,8 +383,6 @@ const setHeroPortraits = data =>{
 
     enemyPortrait.style.backgroundImage = "url("+ enemyPortraitImage + ")";
     friendlyPortrait.style.backgroundImage = "url(" + friendlyPortraitImage + ")";
-    enemyPortrait.addEventListener('dragover', dragOver);
-    enemyPortrait.addEventListener("drop", dragDrop);
 
     if(!enemyHasTaunt){
         enemyPortrait.style.boxShadow = ("0x 0px 10px yellow");
@@ -449,13 +448,20 @@ const setTimeLeft = data =>{
     div.innerHTML = timeLeft;
 }
 
-const setHP = data =>{
-    let hpfriendly = document.getElementById("friendly-hp");
-    let hpenemy = document.getElementById("enemy-hp");
+const setHP = data => {
+    const hpfriendly = document.getElementById("friendly-hp");
+    const hpenemy = document.getElementById("enemy-hp");
 
-    hpfriendly.innerHTML = data["hp"];
-    hpenemy.innerHTML = data["opponent"]["hp"];
-}
+    hpfriendly.textContent = GameAnimations.getDisplayedHealth(
+        "friendly-hp",
+        data.hp
+    );
+
+    hpenemy.textContent = GameAnimations.getDisplayedHealth(
+        "enemy-hp",
+        data.opponent.hp
+    );
+};
 
 const toggleChat = () =>{
     let elem = document.getElementById("chat-div");
