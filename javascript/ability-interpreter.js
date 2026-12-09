@@ -335,6 +335,40 @@ const AbilityInterpreter = (() => {
         return { intermediate, sourceUID: source.uid, plan };
     }
 
+    function divineShieldBattlecry(event, card, previous, current) {
+        if (event.action.type !== "PLAY" || !card || !isOnlyFreshAction(event, previous, current)) return [];
+
+        const battlecry = (card.mechanics ?? []).find(text => /^Battlecry\s*:/i.test(text));
+        const grant = battlecry?.match(
+            /^Battlecry\s*:\s*(?:Give (?:a )?Divine Shield to (.+?)|Give (.+?) (?:a )?Divine Shield)\.?$/i
+        );
+        if (!grant) return [];
+
+        const targetText = grant[1] ?? grant[2];
+        const random = /^(?:(?:a|one|1) )?random (other )?friendly minion$/i.exec(targetText);
+        const group = /^(?:all (other )?friendly|your( other)?) minions$/i.exec(targetText);
+        if (!random && !group) return [];
+        const excludesSource = Boolean(random?.[1] || group?.[1] || group?.[2]);
+
+        const side = event.from === current.opponent.username ? "enemy" : "friendly";
+        const sourceUID = String(card.uid);
+        const diff = StateDiff.compare(previous, current);
+        const movedUIDs = new Set(diff.ownershipChanged.map(change => String(change.uid)));
+        const targets = diff.modified.filter(change =>
+            change.side === side && !change.changes.cardId && !movedUIDs.has(String(change.uid)) &&
+            (!excludesSource || String(change.uid) !== sourceUID) &&
+            !hasShield(change.before) && change.changes.mechanics?.gained.some(isShield)
+        ).map(change => change.after);
+
+        if (side === "friendly" && !excludesSource && hasShield(card) &&
+            diff.enteredBoard.some(entry => entry.side === side && String(entry.card.uid) === sourceUID)) {
+            const fromHand = previous.hand.find(entry => String(entry.uid) === sourceUID);
+            if (fromHand && fromHand.id === card.id && !hasShield(fromHand)) targets.push(card);
+        }
+
+        return random && targets.length !== 1 ? [] : targets;
+    }
+
     function statBuffs(event, previous, current) {
         if (!isOnlyFreshAction(event, previous, current)) return [];
         const type = event.action.type;
@@ -381,6 +415,6 @@ const AbilityInterpreter = (() => {
     }
     return {
         isOnlyFreshAction, heroBattlecry, areaDamageBattlecry, areaDamageAfterHeroPower,
-        areaDamageAtTurnEnd, areaDamageDeathrattle, destructionBattlecry, statBuffs
+        areaDamageAtTurnEnd, areaDamageDeathrattle, destructionBattlecry, divineShieldBattlecry, statBuffs
     };
 })();

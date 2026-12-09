@@ -193,6 +193,25 @@ const BoardRenderer = (() => {
         }
     }
 
+    function updateShield(element, card) {
+        const hasDivineShield = GameAnimations.getDisplayedShield(
+            card.uid,
+            (card.mechanics ?? []).some(
+                mechanic => mechanic.toLowerCase().startsWith("divine shield")
+            )
+        );
+        element.classList.toggle("has-divine-shield", hasDivineShield);
+
+        const shield = element.querySelector(".divine-shield");
+        if (hasDivineShield && !shield) {
+            const overlay = document.createElement("div");
+            overlay.className = "divine-shield";
+            element.appendChild(overlay);
+        } else if (!hasDivineShield && shield) {
+            shield.remove();
+        }
+    }
+
     function updateBoardCard(element, card, friendly) {
         const mechanics = card.mechanics ?? [];
         const yourTurn = GameState.getCurrent()?.yourTurn === true;
@@ -205,13 +224,6 @@ const BoardRenderer = (() => {
 
         const hasDeathrattle = mechanics.some(
             mechanic => mechanic.toLowerCase().startsWith("deathrattle")
-        );
-
-        const hasDivineShield = GameAnimations.getDisplayedShield(
-            card.uid,
-            mechanics.some(
-                mechanic => mechanic.toLowerCase().startsWith("divine shield")
-            )
         );
 
         const isSleeping = card.state === "SLEEP";
@@ -239,17 +251,7 @@ const BoardRenderer = (() => {
         element.classList.toggle("is-sleeping", friendly && isSleeping);
         element.classList.toggle("has-stealth", hasStealth);
         element.classList.toggle("has-deathrattle", hasDeathrattle);
-        element.classList.toggle("has-divine-shield", hasDivineShield);
-
-        let shield = element.querySelector(".divine-shield");
-
-        if (hasDivineShield && !shield) {
-            shield = document.createElement("div");
-            shield.className = "divine-shield";
-            element.appendChild(shield);
-        } else if (!hasDivineShield && shield) {
-            shield.remove();
-        }
+        updateShield(element, card);
 
         let stealth = element.querySelector(".stealth-effect");
 
@@ -278,6 +280,7 @@ const BoardRenderer = (() => {
     return {
         reconcile,
         updateStats,
+        updateShield,
         updateBoardCard,
         materializeMinion
     };

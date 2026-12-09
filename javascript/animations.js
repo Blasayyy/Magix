@@ -993,6 +993,45 @@ const GameAnimations = (() => {
         }
     }
 
+    function prepareShieldGrant(event, source, current, previous) {
+        const plan = AbilityInterpreter.divineShieldBattlecry(event, source, previous, current);
+        if (!plan.length) return;
+
+        const targets = plan.map(card => ({ uid: card.uid, hold: holdShield(card.uid, false) }));
+        enqueue("SHIELD_GRANT", { sourceUID: source.uid, targets });
+    }
+
+    async function playShieldGrant({ sourceUID, targets }) {
+        try {
+            await Promise.resolve();
+            await activeSummons.get(String(sourceUID));
+            const source = document.getElementById(sourceUID);
+            if (source?.isConnected) {
+                playBuffPulse(source);
+                await Promise.all(targets.map(({ uid }) => {
+                    const target = document.getElementById(uid);
+                    if (target?.isConnected && target !== source) {
+                        return playBuffTransfer(source, target);
+                    }
+                }));
+            }
+        } finally {
+            for (const { hold } of targets) releaseShield(hold);
+            const latest = GameState.getCurrent();
+            const board = [...(latest?.board ?? []), ...(latest?.opponent.board ?? [])];
+            for (const { uid } of targets) {
+                const element = document.getElementById(uid);
+                const card = board.find(card => String(card.uid) === String(uid));
+                if (card && element?.isConnected) BoardRenderer.updateShield(element, card);
+            }
+        }
+
+        for (const { uid } of targets) {
+            const target = document.getElementById(uid);
+            if (target?.querySelector(".divine-shield")) playBuffPulse(target);
+        }
+    }
+
     function process(event, current, previous) {
         if (prepareBoardDestruction(event, current, previous)) {
             return;
@@ -1046,6 +1085,7 @@ const GameAnimations = (() => {
             }
 
             prepareStatBuffs(event, current, previous);
+            prepareShieldGrant(event, playedCard, current, previous);
 
             // Handle Battlecry minion spawning
             prepareSpawnBattlecry(
@@ -1523,6 +1563,7 @@ const GameAnimations = (() => {
 
         AnimationQueue.register("HEALTH_BUFF", playHealthBuff);
         AnimationQueue.register("STAT_BUFF", playStatBuff);
+        AnimationQueue.register("SHIELD_GRANT", playShieldGrant);
 
         AnimationQueue.register("SPAWN_BATTLECRY", playSpawnBattlecry);
         AnimationQueue.register("DEATHRATTLE_SUMMON", materializeSummons);

@@ -4,28 +4,29 @@ const AnimationOverrides = (() => {
     const healthOverrides = new Map();
     const shieldOverrides = new Map();
 
-    function holdShield(uid) {
+    function holdShield(uid, before = true) {
         const key = String(uid);
-
-        shieldOverrides.set(
-            key,
-            (shieldOverrides.get(key) ?? 0) + 1
-        );
+        const entry = { before };
+        if (!shieldOverrides.has(key)) shieldOverrides.set(key, []);
+        shieldOverrides.get(key).push(entry);
+        return { key, entry };
     }
 
-    function releaseShield(uid) {
-        const key = String(uid);
-        const count = shieldOverrides.get(key) ?? 0;
+    function releaseShield(hold) {
+        const isHandle = typeof hold === "object" && hold !== null;
+        const key = isHandle ? hold.key : String(hold);
+        const pending = shieldOverrides.get(key);
+        if (!pending) return;
 
-        if (count <= 1) {
-            shieldOverrides.delete(key);
-        } else {
-            shieldOverrides.set(key, count - 1);
-        }
+        const index = isHandle
+            ? pending.indexOf(hold.entry)
+            : pending.findIndex(entry => entry.before);
+        if (index !== -1) pending.splice(index, 1);
+        if (!pending.length) shieldOverrides.delete(key);
     }
 
     function getDisplayedShield(uid, actualShield) {
-        return shieldOverrides.has(String(uid)) || actualShield;
+        return shieldOverrides.get(String(uid))?.[0]?.before ?? actualShield;
     }
 
     function getDisplayedHealth(key, actualHealth) {
