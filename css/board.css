@@ -1388,6 +1388,29 @@
     will-change: transform, opacity;
 }
 
+.game-container .destruction-aura--fracture {
+    background: radial-gradient(
+        circle,
+        #fff4c8d9 0%,
+        #ffbc5ebf 18%,
+        #af461f88 42%,
+        transparent 71%
+    );
+}
+
+.game-container .destruction-wave--fracture {
+    border: 0.3cqh solid #ffe3a3;
+    box-shadow: 0 0 0.9cqh #ffc05bb3, inset 0 0 0.7cqh #d77734aa;
+}
+
+.game-container .destruction-wave--fracture::after {
+    content: "";
+    position: absolute;
+    inset: 0.5cqh;
+    border: 0.14cqh dashed #ffb764bf;
+    border-radius: inherit;
+}
+
 .game-container .fel-wave {
     position: absolute;
     z-index: 1550;
@@ -1423,4 +1446,9 @@
     );
 
     will-change: transform, opacity;
+}
+
+.game-container .destruction-particle--fracture {
+    background: linear-gradient(135deg, #fff0b0, #f5ae58 36%, #984223 78%, #401c16);
+    clip-path: polygon(39% 0%, 86% 25%, 64% 59%, 34% 100%, 10% 69%);
 }

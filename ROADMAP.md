@@ -1,7 +1,7 @@
 # Magix — roadmap and next session
 
 ## Current checkpoint
-The user validated Step 21.11 end-of-turn area damage in the browser. The separate double-Deathrattle follow-up still awaits browser verification. The user validated Step 21.10 Hero Power area damage with the fire effect, pushed as 1acd038.
+The user validated Step 21.12, the amber destruction wave for the destroy-all-minions Battlecry, in the browser. The separate double-Deathrattle follow-up still awaits verification. The user validated Step 21.11 end-of-turn area damage, pushed as 03452b0.
 
 ## Completed
 - API compatibility, polling, action throttling, victory/defeat screen.
@@ -19,10 +19,11 @@ The user validated Step 21.11 end-of-turn area damage in the browser. The separa
 - Defeat animation fixtures cover a finishing hit omitted by the terminal response, ambiguous attacker selection, and a finishing hit already present in a snapshot.
 - After-Hero-Power area damage fixtures cover both players, powers with and without summons, shield and HP timing, and combined damage when multiple matching triggers fire together.
 - End-of-turn area damage fixtures cover both players, competing start-of-turn effects, shield and HP timing, and Deathrattle summon order.
+- The destroy-all-minions Battlecry shares board-wipe sequencing and uses an amber ring with shard particles. Fixtures cover either player, the friendly source being consumed, and cleanup after a failed wave.
 
 ## Recommended next increments (proposed, not mandatory)
-1. Step 21.12: generalize destruction animations, starting with a Battlecry that destroys all minions. Reuse the existing destruction wave and preserve Deathrattle ordering.
-2. Generic mechanic changes (silence, shield, stealth, taunt, confusion, set stats); then hand/deck effects, control/transform, mana and hero-power refresh. Hero powers and end-turn effects. Verify server semantics before coding uncertain effects.
+1. Step 21.13: start generic mechanic-change effects with Battlecries that grant Divine Shield. Use observed mechanics changes and time the shield's appearance to the animation.
+2. Extend mechanic changes to silence, stealth, taunt, confusion, and set stats. Continue with hand/deck effects, control/transform, mana and hero-power refresh as their server behavior is verified.
 3. Regression/performance pass: lethal event race, multiple events, rapid turns, pending cleanup, debug log reduction, responsive ultrawide and smaller screens, interaction readiness including Cannot attack. User chooses further polish.
 
 ## Card mechanic inventory from prior game screenshots/discussion

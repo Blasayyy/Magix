@@ -534,6 +534,19 @@ const GameAnimations = (() => {
 
         if (destroyedCards.length === 0) return false;
 
+        const spawnedUIDs = afterCards
+            .filter(card => !beforeUIDs.has(String(card.uid)))
+            .map(card => String(card.uid));
+
+        queueBoardDestruction({
+            sourceUID: source.uid, destroyedCards, spawnedUIDs
+        }, current, previous);
+        return true;
+    }
+
+    function queueBoardDestruction({
+        sourceUID, destroyedCards, spawnedUIDs, sourceBoardID, variant
+    }, current, previous) {
         const targets = [];
         const deathrattles = [];
 
@@ -563,38 +576,39 @@ const GameAnimations = (() => {
             }
         }
 
-        const spawnedUIDs = afterCards
-            .filter(card => !beforeUIDs.has(String(card.uid)))
-            .map(card => String(card.uid));
-
-        for (const uid of spawnedUIDs) {
+        const pendingUIDs = spawnedUIDs.filter(uid => !pendingSummons.has(uid));
+        for (const uid of pendingUIDs) {
             pendingSummons.add(uid);
         }
 
         enqueue("BOARD_DESTRUCTION", {
-            sourceUID: source.uid,
+            sourceUID,
+            sourceBoardID,
+            variant,
             targets,
             deathrattles,
-            spawnedUIDs
+            spawnedUIDs: pendingUIDs
         });
-
-        return true;
     }
 
     async function playBoardDestruction({
         sourceUID,
+        sourceBoardID,
+        variant,
         targets,
         deathrattles,
         spawnedUIDs
     }) {
         try {
             await Promise.resolve();
+            if (variant === "fracture") await activeSummons.get(String(sourceUID));
 
             const source = document.getElementById(sourceUID);
+            const origin = source ?? (sourceBoardID ? document.getElementById(sourceBoardID) : null);
 
-            const sourceRect = source?.getBoundingClientRect();
+            const sourceRect = origin?.getBoundingClientRect();
 
-            await playDestructionWave(source);
+            await playDestructionWave(origin, variant);
 
             const destructions = targets.map(async element => {
                 if (!element.isConnected) return;
@@ -617,7 +631,7 @@ const GameAnimations = (() => {
                     resolve => setTimeout(resolve, delay)
                 );
 
-                await playDisintegration(element);
+                await playDisintegration(element, variant);
             });
 
             await Promise.all(destructions);
@@ -648,21 +662,15 @@ const GameAnimations = (() => {
             }
 
             // Materialize newly spawned minions.
-            const summons = [];
-
-            for (const uid of spawnedUIDs) {
+            await Promise.all(spawnedUIDs.map(async uid => {
                 pendingSummons.delete(uid);
 
                 const element = document.getElementById(uid);
 
                 if (element?.isConnected) {
-                    summons.push(
-                        BoardRenderer.materializeMinion(element)
-                    );
+                    await BoardRenderer.materializeMinion(element);
                 }
-            }
-
-            await Promise.all(summons);
+            }));
         }
     }
 
@@ -1029,6 +1037,12 @@ const GameAnimations = (() => {
                 card
             ) {
                 queueEnemySummon(card);
+            }
+
+            const wipe = AbilityInterpreter.destructionBattlecry(event, previous, current);
+            if (wipe) {
+                queueBoardDestruction({ ...wipe, variant: "fracture" }, current, previous);
+                return;
             }
 
             prepareStatBuffs(event, current, previous);

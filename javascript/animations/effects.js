@@ -560,23 +560,28 @@ const AnimationEffects = (() => {
         await Promise.all(animations);
     }
 
-    async function playDestructionWave(source) {
+    async function playDestructionWave(source, variant) {
         if (!source?.isConnected) return;
 
         const container = document.querySelector(".game-container");
+        if (!container) return;
         const boardRect = container.getBoundingClientRect();
         const rect = source.getBoundingClientRect();
+        const fracture = variant === "fracture";
+        const size = fracture ? Math.min(rect.height, boardRect.height * 0.15) : rect.height;
+        if (size <= 0) return;
 
         const x = rect.left - boardRect.left + rect.width / 2;
         const y = rect.top - boardRect.top + rect.height / 2;
 
         const aura = document.createElement("div");
         aura.className = "destruction-aura";
+        if (fracture) aura.classList.add("destruction-aura--fracture");
 
         aura.style.left = `${x}px`;
         aura.style.top = `${y}px`;
-        aura.style.width = `${rect.height * 2.5}px`;
-        aura.style.height = `${rect.height * 2.5}px`;
+        aura.style.width = `${size * 2.5}px`;
+        aura.style.height = `${size * 2.5}px`;
 
         container.appendChild(aura);
 
@@ -596,7 +601,7 @@ const AnimationEffects = (() => {
                     opacity: 1
                 }
             ], {
-                duration: 700,
+                duration: fracture ? 480 : 700,
                 easing: "ease-in-out",
                 fill: "forwards"
             }).finished;
@@ -606,36 +611,39 @@ const AnimationEffects = (() => {
 
         const wave = document.createElement("div");
         wave.className = "destruction-wave";
+        if (fracture) wave.classList.add("destruction-wave--fracture");
 
         wave.style.left = `${x}px`;
         wave.style.top = `${y}px`;
-        wave.style.width = `${rect.height}px`;
-        wave.style.height = `${rect.height}px`;
+        wave.style.width = `${size}px`;
+        wave.style.height = `${size}px`;
 
         container.appendChild(wave);
 
         const expansion = Math.hypot(
             boardRect.width,
             boardRect.height
-        ) * 2 / rect.height;
+        ) * 2 / size;
 
-        const animation = wave.animate([
-            {
-                transform: "translate(-50%, -50%) scale(0.2)",
-                opacity: 1
-            },
-            {
-                transform: `translate(-50%, -50%) scale(${expansion})`,
-                opacity: 0
-            }
-        ], {
-            duration: 650,
-            easing: "ease-out"
-        });
-
-        animation.finished
-            .catch(() => {})
-            .finally(() => wave.remove());
+        try {
+            const animation = wave.animate([
+                {
+                    transform: "translate(-50%, -50%) scale(0.2)",
+                    opacity: 1
+                },
+                {
+                    transform: `translate(-50%, -50%) scale(${expansion})`,
+                    opacity: 0
+                }
+            ], {
+                duration: fracture ? 750 : 650,
+                easing: "ease-out"
+            });
+            animation.finished.then(() => wave.remove(), () => wave.remove());
+        } catch (error) {
+            wave.remove();
+            throw error;
+        }
     }
 
     function playFelWave(source, originRect) {
@@ -679,7 +687,7 @@ const AnimationEffects = (() => {
         }
     }
 
-    async function playDisintegration(element) {
+    async function playDisintegration(element, variant) {
         if (!element?.isConnected) return;
 
         const container = document.querySelector(".game-container");
@@ -694,6 +702,7 @@ const AnimationEffects = (() => {
         for (let i = 0; i < 12; i++) {
             const particle = document.createElement("div");
             particle.className = "destruction-particle";
+            if (variant === "fracture") particle.classList.add("destruction-particle--fracture");
 
             const size = 0.8 + Math.random() * 2;
 

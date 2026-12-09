@@ -83,6 +83,34 @@ const AbilityInterpreter = (() => {
         });
     }
 
+    function destructionBattlecry(event, previous, current) {
+        if (event.action.type !== "PLAY" || !isOnlyFreshAction(event, previous, current)) return null;
+
+        const enemy = event.from === current.opponent.username;
+        const sourceUID = String(event.action.uid);
+        const board = enemy ? current.opponent.board : current.board;
+        const source = board.find(card => String(card.uid) === sourceUID) ??
+            (!enemy ? previous.hand.find(card => String(card.uid) === sourceUID) : null);
+        if (!(source?.mechanics ?? []).some(text => /^Battlecry\s*:\s*Destroy all minions\.?$/i.test(text))) {
+            return null;
+        }
+
+        const diff = StateDiff.compare(previous, current);
+        if (diff.ownershipChanged.length || diff.modified.some(change => change.changes.cardId) ||
+            !diff.leftBoard.length) return null;
+
+        const summoned = diff.enteredBoard.filter(entry => String(entry.card.uid) !== sourceUID);
+        if (summoned.some(entry => !diff.leftBoard.some(departure => departure.side === entry.side &&
+            (departure.card.mechanics ?? []).some(isSummonDeathrattle)))) return null;
+
+        return {
+            sourceUID: source.uid,
+            sourceBoardID: enemy ? "enemy-board" : "friendly-board",
+            destroyedCards: diff.leftBoard.map(entry => entry.card),
+            spawnedUIDs: summoned.map(entry => String(entry.card.uid))
+        };
+    }
+
     function areaDamageAfterHeroPower(event, previous, current) {
         if (event.action.type !== "HERO_POWER" || !isOnlyFreshAction(event, previous, current)) return null;
 
@@ -170,6 +198,7 @@ const AbilityInterpreter = (() => {
         return { plan, sourceUIDs: [...new Set(triggers.map(trigger => trigger.uid))] };
     }
 
+    const isSummonDeathrattle = text => /^Deathrattle\s*:\s*(Spawn|Summon)\b/i.test(text);
     const isShield = mechanic => /^Divine Shield/i.test(mechanic);
     const hasShield = card => (card.mechanics ?? []).some(isShield);
 
@@ -184,7 +213,6 @@ const AbilityInterpreter = (() => {
         const includesMinion = (side, uid) =>
             (!enemySide || side === enemySide) && String(uid) !== sourceUID;
         const movedUIDs = new Set(diff.ownershipChanged.map(entry => String(entry.uid)));
-        const isSummonDeathrattle = text => /^Deathrattle\s*:\s*(Spawn|Summon)\b/i.test(text);
 
         for (const change of diff.modified) {
             const { before, after, changes } = change;
@@ -353,6 +381,6 @@ const AbilityInterpreter = (() => {
     }
     return {
         isOnlyFreshAction, heroBattlecry, areaDamageBattlecry, areaDamageAfterHeroPower,
-        areaDamageAtTurnEnd, areaDamageDeathrattle, statBuffs
+        areaDamageAtTurnEnd, areaDamageDeathrattle, destructionBattlecry, statBuffs
     };
 })();

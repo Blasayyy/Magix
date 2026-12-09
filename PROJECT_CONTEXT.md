@@ -1,6 +1,6 @@
 # Magix — technical handoff
 
-Checkpoint: 2026-12-09, Step 21.11. The user validated end-of-turn area damage in the browser. The separate two-Deathrattle combat follow-up still awaits browser verification. Step 21.10 Hero Power area damage with the fire effect was validated and pushed as 1acd038. Repository: https://github.com/Blasayyy/Magix ; original master, working branch feature/magix-refresh. Original client dates to 2022. The professor hosts the backend. The user wants a polished Hearthstone-like experience, not a rewrite of game rules.
+Checkpoint: 2026-12-09, Step 21.12. The user validated the amber destruction animation in the browser. The separate double-Deathrattle follow-up still awaits verification. The user validated Step 21.11 end-of-turn area damage, pushed as 03452b0. Repository: https://github.com/Blasayyy/Magix ; original master, working branch feature/magix-refresh. Original client dates to 2022. The professor hosts the backend. The user wants a polished Hearthstone-like experience, not a rewrite of game rules.
 
 ## Local setup and history
 PHP 8.3 installed on Windows via winget; OpenSSL enabled in php.ini. Run `php -S localhost:8000`. A separate original worktree was created with `git worktree add --detach ../Magix-original master`, optionally serve on 8001; separate sessions/accounts avoid interference. Mac development also possible. Actual repository paths and installed tools should be checked locally.
@@ -44,6 +44,7 @@ Classic scripts in javascript/ are loaded by partials/header.php. StateDiff afte
 - Card9 leech1: actual hero damage/healing (full-health caster gets no healing), crimson transfer, green heal. Card44 selfdamage3: fireball to own hero.
 - Hero Battlecries: AbilityInterpreter.heroBattlecry matches Deal, Restore and Leech text with explicit hero targets and one fresh PLAY. It checks signed HP deltas against the mechanic amount and skips ambiguous batches. GameAnimations holds hero HP before render and releases it at impact or healing, preserving the leech transfer between the two. Fixture text covers capped healing and damage, full-health leech and failure cleanup. Verify actual mechanic wording for newly covered cards in the browser.
 - Card50 start turn destroy all minions: purple aura, wave, staggered disintegration, Deathrattles, pending survivor summons. Tested with card94 Deathrattle survivors; shield case not tested.
+- Destroy-all-minions Battlecry: one fresh PLAY and matched source text allow observed departures to use the same wipe sequence. Amber aura, a ring with a dashed inner edge, and warmer shards identify this Battlecry. A friendly caster that disappears can be identified from the previous hand, with the wave centered on its board row. An unidentified enemy caster that disappears falls back to ordinary snapshot rendering.
 - Card52 observed 1/1 to 3/3 with two existing 1-attack minions; likely excludes itself, not proven universally.
 
 ## Known risks
