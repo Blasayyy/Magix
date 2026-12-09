@@ -519,3 +519,87 @@ test("enemy Hero Power reveal and summon play before the triggered area damage",
     assert.equal(GameAnimations.isSummonPending(4), false);
     assert.deepEqual(errors, []);
 });
+
+function turnEndSnapshots({ enemy = false } = {}) {
+    const { event: powerEvent, previous, current } = powerSnapshots({ enemy });
+    const event = { ...powerEvent, action: { type: "END_TURN" } };
+    const ending = enemy ? previous.opponent : previous;
+    const endingAfter = enemy ? current.opponent : current;
+    ending.board[0].mechanics = ["At the end of your turn, deal 2 damage to all enemies."];
+    endingAfter.board = ending.board;
+    previous.yourTurn = !enemy;
+    current.yourTurn = enemy;
+    current.latestActions = [event];
+    return { event, previous, current };
+}
+
+test("end-of-turn damage plans hits against the incoming player on either side", () => {
+    const { AbilityInterpreter } = loadClient();
+    for (const enemy of [false, true]) {
+        const { event, previous, current } = turnEndSnapshots({ enemy });
+        const result = AbilityInterpreter.areaDamageAtTurnEnd(event, previous, current);
+        assert.deepEqual(Array.from(result.sourceUIDs), [1]);
+        assert.deepEqual(Array.from(result.plan.minions, target => [
+            target.before.uid, target.damage, Boolean(target.shieldBroken)
+        ]), [[2, 0, true], [3, 2, false]]);
+        assert.deepEqual(Array.from(result.plan.heroes, hit => [hit.side, hit.delta]), [
+            [enemy ? "friendly" : "enemy", -2]
+        ]);
+    }
+});
+
+test("end-of-turn attribution skips competing turn effects and inconsistent transitions", () => {
+    const { AbilityInterpreter } = loadClient();
+    for (const change of [
+        ({ previous, current }) => { current.yourTurn = previous.yourTurn; },
+        ({ event }) => { event.from = "opponent"; },
+        ({ current }) => { current.latestActions.push({ id: 2, action: { type: "HERO_POWER" } }); },
+        ({ previous }) => {
+            previous.opponent.board[0].mechanics.push("At the start of your turn, destroy all minions");
+        },
+        ({ previous }) => {
+            previous.board[0].mechanics.push("At the end of your turn, restore 2 HP to all minions");
+        }
+    ]) {
+        const fixture = turnEndSnapshots();
+        change(fixture);
+        const { event, previous, current } = fixture;
+        assert.equal(AbilityInterpreter.areaDamageAtTurnEnd(event, previous, current), null);
+    }
+});
+
+test("turn-end fire releases hero and minion holds before secondary Deathrattle summons", async () => {
+    const { GameState, GameEvents, GameAnimations, addMinion, areaEffects, visuals, errors } = loadClient();
+    const { previous, current } = turnEndSnapshots();
+    previous.board[0].mechanics = ["At the end of your turn, deal 1 to all enemies"];
+    const dying = minion(3, 1, [summon]);
+    const token = minion(5, 1);
+    previous.opponent.board[1] = dying;
+    current.opponent.board[1] = token;
+    current.opponent.hp = 19;
+    previous.board.forEach(card => addMinion(card, "friendly"));
+    previous.opponent.board.forEach(card => addMinion(card, "enemy"));
+
+    let atRender;
+    GameEvents.subscribe(GameAnimations.process);
+    GameState.subscribe(GameEvents.process);
+    GameState.subscribe(state => {
+        if (state !== current) return;
+        atRender = [
+            GameAnimations.getDisplayedHealth("enemy-hp", 19),
+            GameAnimations.getDisplayedShield(2, false),
+            GameAnimations.isSummonPending(5)
+        ];
+        addMinion(token, "enemy");
+    });
+    GameState.update(previous);
+    GameState.update(current);
+    await GameAnimations.waitUntilIdle();
+    assert.deepEqual(atRender, [20, true, true]);
+    assert.deepEqual(areaEffects, [["fire", "2"], ["fire", "3"], ["fire", "enemy-hero"]]);
+    assert.deepEqual(visuals, [
+        ["damage", "enemy-hero", 1], ["shield break", "2"], ["shield removed", "2"],
+        ["damage", "3", 1], ["removed", "3"], ["summoned", "5"]
+    ]);
+    assert.deepEqual(errors, []);
+});

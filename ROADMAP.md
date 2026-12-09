@@ -1,7 +1,7 @@
 # Magix — roadmap and next session
 
 ## Current checkpoint
-Step 21.10 adds area damage after Hero Power use for all hero classes. The user confirmed the correction for Paladin and requested the fire effect. Local fixtures cover fire playback after the summon (`node --test tests`). The user validated Step 21.9 and the enemy finishing attack fix, pushed as b0cb2a5.
+The user validated Step 21.11 end-of-turn area damage in the browser. The separate double-Deathrattle follow-up still awaits browser verification. The user validated Step 21.10 Hero Power area damage with the fire effect, pushed as 1acd038.
 
 ## Completed
 - API compatibility, polling, action throttling, victory/defeat screen.
@@ -18,10 +18,11 @@ Step 21.10 adds area damage after Hero Power use for all hero classes. The user 
 - Combat-triggered area Deathrattle fixtures. Verify a Deathrattle that damages all characters. The attack and source removal should precede the wave and its separate damage.
 - Defeat animation fixtures cover a finishing hit omitted by the terminal response, ambiguous attacker selection, and a finishing hit already present in a snapshot.
 - After-Hero-Power area damage fixtures cover both players, powers with and without summons, shield and HP timing, and combined damage when multiple matching triggers fire together.
+- End-of-turn area damage fixtures cover both players, competing start-of-turn effects, shield and HP timing, and Deathrattle summon order.
 
 ## Recommended next increments (proposed, not mandatory)
-1. Step 21.11: extend the shared area-damage plan to a verified end-of-turn trigger. Keep the ending player's damage separate from effects at the start of the next turn.
-2. Generic destruction and mechanic changes (silence, shield, stealth, taunt, confusion, set stats); then hand/deck effects, control/transform, mana and hero-power refresh. Hero powers and end-turn effects. Verify server semantics before coding uncertain effects.
+1. Step 21.12: generalize destruction animations, starting with a Battlecry that destroys all minions. Reuse the existing destruction wave and preserve Deathrattle ordering.
+2. Generic mechanic changes (silence, shield, stealth, taunt, confusion, set stats); then hand/deck effects, control/transform, mana and hero-power refresh. Hero powers and end-turn effects. Verify server semantics before coding uncertain effects.
 3. Regression/performance pass: lethal event race, multiple events, rapid turns, pending cleanup, debug log reduction, responsive ultrawide and smaller screens, interaction readiness including Cannot attack. User chooses further polish.
 
 ## Card mechanic inventory from prior game screenshots/discussion

@@ -990,8 +990,17 @@ const GameAnimations = (() => {
             return;
         }
 
-        if (event.action.type === "END_TURN" && !prepareStatBuffs(event, current, previous)) {
-            prepareTurnBuffs(event, current, previous);
+        if (event.action.type === "END_TURN") {
+            const triggered = AbilityInterpreter.areaDamageAtTurnEnd(event, previous, current);
+            if (triggered) {
+                const [sourceUID, ...otherSourceUIDs] = triggered.sourceUIDs;
+                queueAreaDamage(event, triggered.plan, current, previous, sourceUID, {
+                    precedingSummonUIDs: otherSourceUIDs
+                });
+            }
+            if (!prepareStatBuffs(event, current, previous)) {
+                prepareTurnBuffs(event, current, previous);
+            }
         }
         debugDeathrattles(event, current, previous);
         if (event.action.type === "PLAY") {

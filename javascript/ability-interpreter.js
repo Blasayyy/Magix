@@ -90,15 +90,9 @@ const AbilityInterpreter = (() => {
         const beforeHero = enemyPower ? previous.opponent : previous;
         const casterSide = enemyPower ? "enemy" : "friendly";
         const enemySide = enemyPower ? "friendly" : "enemy";
-        const triggerPattern = /^(?:(?:After|When|Whenever|Each time) (?:you use|using) your hero power|After your hero power is used|After (?:your )?hero power)(?:\s*[,:]\s*|\s+)deal\s+(\d+)(?:\s+(?:damage|HP))?\s+to all (enemies|enemy characters|enemy minions)\.?$/i;
-        const triggers = beforeHero.board.flatMap(card =>
-            (card.mechanics ?? []).flatMap(text => {
-                const match = text.match(triggerPattern);
-                if (!match) return [];
-                const amount = Number(match[1]);
-                if (!Number.isSafeInteger(amount) || amount <= 0) return [];
-                return [{ uid: card.uid, amount, hitsHero: match[2].toLowerCase() !== "enemy minions" }];
-            })
+        const triggers = readEnemyAreaTriggers(
+            beforeHero.board,
+            /^(?:(?:After|When|Whenever|Each time) (?:you use|using) your hero power|After your hero power is used|After (?:your )?hero power)(?:\s*[,:]\s*|\s+)/i
         );
         if (!triggers.length) return null;
 
@@ -106,7 +100,61 @@ const AbilityInterpreter = (() => {
         if (diff.ownershipChanged.length || diff.modified.some(change => change.changes.cardId) ||
             diff.leftBoard.some(entry => entry.side === casterSide)) return null;
 
-        // The snapshot contains the combined result of the power and its triggers.
+        return {
+            ...planEnemyAreaTriggers(diff, triggers, enemySide),
+            summonUIDs: diff.enteredBoard.filter(entry => entry.side === casterSide).map(entry => entry.card.uid)
+        };
+    }
+
+    function areaDamageAtTurnEnd(event, previous, current) {
+        if (event.action.type !== "END_TURN" || !isOnlyFreshAction(event, previous, current)) return null;
+
+        const friendlyEnding = previous.yourTurn;
+        const opponentEnded = event.from === current.opponent.username;
+        if (typeof friendlyEnding !== "boolean" || current.yourTurn !== !friendlyEnding ||
+            typeof event.from !== "string" || friendlyEnding === opponentEnded) return null;
+
+        const endingBoard = friendlyEnding ? previous.board : previous.opponent.board;
+        const incomingBefore = friendlyEnding ? previous.opponent.board : previous.board;
+        const incomingAfter = friendlyEnding ? current.opponent.board : current.board;
+        const endPrefix = /^(?:At (?:the )?end of your turn|End of your turn)(?:\s*[,:]\s*|\s+)/i;
+        const startPrefix = /^(?:At (?:the )?start of your turn|Start of your turn)\b/i;
+        const triggers = readEnemyAreaTriggers(endingBoard, endPrefix);
+        if (!triggers.length) return null;
+
+        // Other turn effects can change the same targets in the same snapshot.
+        const endEffects = endingBoard.flatMap(card =>
+            (card.mechanics ?? []).filter(text => endPrefix.test(text))
+        );
+        if (triggers.length !== endEffects.length || [...incomingBefore, ...incomingAfter].some(card =>
+            (card.mechanics ?? []).some(text => startPrefix.test(text))
+        )) return null;
+
+        const enemySide = friendlyEnding ? "enemy" : "friendly";
+        const diff = StateDiff.compare(previous, current);
+        if (diff.ownershipChanged.length || diff.modified.some(change => change.changes.cardId) ||
+            diff.leftBoard.some(entry => entry.side !== enemySide)) return null;
+
+        return planEnemyAreaTriggers(diff, triggers, enemySide);
+    }
+
+    function readEnemyAreaTriggers(board, prefix) {
+        return board.flatMap(card =>
+            (card.mechanics ?? []).flatMap(text => {
+                const trigger = text.match(prefix);
+                if (!trigger) return [];
+                const damage = text.slice(trigger[0].length).match(
+                    /^deal\s+(\d+)(?:\s+(?:damage|HP))?\s+to all (enemies|enemy characters|enemy minions)\.?$/i
+                );
+                if (!damage) return [];
+                const amount = Number(damage[1]);
+                if (!Number.isSafeInteger(amount) || amount <= 0) return [];
+                return [{ uid: card.uid, amount, hitsHero: damage[2].toLowerCase() !== "enemy minions" }];
+            })
+        );
+    }
+
+    function planEnemyAreaTriggers(diff, triggers, enemySide) {
         // Animate observed changes within the triggers' range once per target.
         const limit = triggers.reduce((total, trigger) => total + trigger.amount, 0);
         const heroLimit = triggers.reduce((total, trigger) => total + (trigger.hitsHero ? trigger.amount : 0), 0);
@@ -119,11 +167,7 @@ const AbilityInterpreter = (() => {
             shieldFollowUpLimit: limit - smallestHit
         });
         plan.visual = "fire";
-        return {
-            plan,
-            sourceUIDs: [...new Set(triggers.map(trigger => trigger.uid))],
-            summonUIDs: diff.enteredBoard.filter(entry => entry.side === casterSide).map(entry => entry.card.uid)
-        };
+        return { plan, sourceUIDs: [...new Set(triggers.map(trigger => trigger.uid))] };
     }
 
     const isShield = mechanic => /^Divine Shield/i.test(mechanic);
@@ -309,6 +353,6 @@ const AbilityInterpreter = (() => {
     }
     return {
         isOnlyFreshAction, heroBattlecry, areaDamageBattlecry, areaDamageAfterHeroPower,
-        areaDamageDeathrattle, statBuffs
+        areaDamageAtTurnEnd, areaDamageDeathrattle, statBuffs
     };
 })();
