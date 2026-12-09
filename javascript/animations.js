@@ -1367,6 +1367,351 @@ const GameAnimations = (() => {
         }
     }
 
+    function prepareBoardDestruction(event, current, previous) {
+        if (!previous) return false;
+        if (event.action.type !== "END_TURN") return false;
+        if (previous.yourTurn === current.yourTurn) return false;
+
+        const startingBoard = current.yourTurn
+            ? previous.board
+            : previous.opponent.board;
+
+        const source = startingBoard.find(card =>
+            (card.mechanics ?? []).some(mechanic =>
+                /^At the start of your turn, destroy all minions$/i
+                    .test(mechanic)
+            )
+        );
+
+        if (!source) return false;
+
+        const beforeCards = [
+            ...previous.board,
+            ...previous.opponent.board
+        ];
+
+        const afterCards = [
+            ...current.board,
+            ...current.opponent.board
+        ];
+
+        const beforeUIDs = new Set(
+            beforeCards.map(card => String(card.uid))
+        );
+
+        const afterUIDs = new Set(
+            afterCards.map(card => String(card.uid))
+        );
+
+        const destroyedCards = beforeCards.filter(card =>
+            !afterUIDs.has(String(card.uid))
+        );
+
+        if (destroyedCards.length === 0) return false;
+
+        const targets = [];
+        const deathrattles = [];
+
+        for (const card of destroyedCards) {
+            const element = document.getElementById(card.uid);
+
+            if (!element?.classList.contains("minion")) continue;
+
+            if (
+                element.classList.contains(
+                    "animation-pending-removal"
+                )
+            ) continue;
+
+            element.classList.add("animation-pending-removal");
+
+            targets.push(element);
+
+            const deathrattle = prepareDeathrattle(
+                card.uid,
+                current,
+                previous
+            );
+
+            if (deathrattle) {
+                deathrattles.push(deathrattle);
+            }
+        }
+
+        const spawnedUIDs = afterCards
+            .filter(card => !beforeUIDs.has(String(card.uid)))
+            .map(card => String(card.uid));
+
+        for (const uid of spawnedUIDs) {
+            pendingSummons.add(uid);
+        }
+
+        enqueue("BOARD_DESTRUCTION", {
+            sourceUID: source.uid,
+            targets,
+            deathrattles,
+            spawnedUIDs
+        });
+
+        return true;
+    }
+
+    async function playBoardDestruction({
+        sourceUID,
+        targets,
+        deathrattles,
+        spawnedUIDs
+    }) {
+        try {
+            await Promise.resolve();
+
+            const source = document.getElementById(sourceUID);
+
+            const sourceRect = source?.getBoundingClientRect();
+
+            await playDestructionWave(source);
+
+            const destructions = targets.map(async element => {
+                if (!element.isConnected) return;
+
+                const rect = element.getBoundingClientRect();
+
+                const distance = sourceRect
+                    ? Math.hypot(
+                        rect.left + rect.width / 2
+                            - sourceRect.left - sourceRect.width / 2,
+
+                        rect.top + rect.height / 2
+                            - sourceRect.top - sourceRect.height / 2
+                    )
+                    : 0;
+
+                const delay = Math.min(distance * 0.5, 350);
+
+                await new Promise(
+                    resolve => setTimeout(resolve, delay)
+                );
+
+                await playDisintegration(element);
+            });
+
+            await Promise.all(destructions);
+
+            // Remove the destroyed minions together.
+            for (const element of targets) {
+                if (element.isConnected) {
+                    element.remove();
+                }
+            }
+
+            // Resolve supported Deathrattles.
+            await playDeathrattles(deathrattles);
+
+        } finally {
+            // Ensure destroyed minions cannot remain stuck.
+            for (const element of targets) {
+                if (element.isConnected) {
+                    element.remove();
+                }
+            }
+
+            // Release any remaining health overrides.
+            for (const deathrattle of deathrattles) {
+                for (const target of deathrattle.targets) {
+                    releaseHealth(target.healthHold);
+                }
+            }
+
+            // Materialize newly spawned minions.
+            const summons = [];
+
+            for (const uid of spawnedUIDs) {
+                pendingSummons.delete(uid);
+
+                const element = document.getElementById(uid);
+
+                if (element?.isConnected) {
+                    summons.push(
+                        BoardRenderer.materializeMinion(element)
+                    );
+                }
+            }
+
+            await Promise.all(summons);
+        }
+    }
+
+    async function playDestructionWave(source) {
+        if (!source?.isConnected) return;
+
+        const container = document.querySelector(".game-container");
+        const boardRect = container.getBoundingClientRect();
+        const rect = source.getBoundingClientRect();
+
+        const x = rect.left - boardRect.left + rect.width / 2;
+        const y = rect.top - boardRect.top + rect.height / 2;
+
+        const aura = document.createElement("div");
+        aura.className = "destruction-aura";
+
+        aura.style.left = `${x}px`;
+        aura.style.top = `${y}px`;
+        aura.style.width = `${rect.height * 2.5}px`;
+        aura.style.height = `${rect.height * 2.5}px`;
+
+        container.appendChild(aura);
+
+        try {
+            await aura.animate([
+                {
+                    transform: "translate(-50%, -50%) scale(0.2)",
+                    opacity: 0
+                },
+                {
+                    transform: "translate(-50%, -50%) scale(1.1)",
+                    opacity: 1,
+                    offset: 0.65
+                },
+                {
+                    transform: "translate(-50%, -50%) scale(0.65)",
+                    opacity: 1
+                }
+            ], {
+                duration: 700,
+                easing: "ease-in-out",
+                fill: "forwards"
+            }).finished;
+        } finally {
+            aura.remove();
+        }
+
+        const wave = document.createElement("div");
+        wave.className = "destruction-wave";
+
+        wave.style.left = `${x}px`;
+        wave.style.top = `${y}px`;
+        wave.style.width = `${rect.height}px`;
+        wave.style.height = `${rect.height}px`;
+
+        container.appendChild(wave);
+
+        const expansion = Math.hypot(
+            boardRect.width,
+            boardRect.height
+        ) * 2 / rect.height;
+
+        const animation = wave.animate([
+            {
+                transform: "translate(-50%, -50%) scale(0.2)",
+                opacity: 1
+            },
+            {
+                transform: `translate(-50%, -50%) scale(${expansion})`,
+                opacity: 0
+            }
+        ], {
+            duration: 650,
+            easing: "ease-out"
+        });
+
+        animation.finished
+            .catch(() => {})
+            .finally(() => wave.remove());
+    }
+
+    async function playDisintegration(element) {
+        if (!element?.isConnected) return;
+
+        const container = document.querySelector(".game-container");
+        const boardRect = container.getBoundingClientRect();
+        const rect = element.getBoundingClientRect();
+
+        const x = rect.left - boardRect.left + rect.width / 2;
+        const y = rect.top - boardRect.top + rect.height / 2;
+
+        const animations = [];
+
+        for (let i = 0; i < 12; i++) {
+            const particle = document.createElement("div");
+            particle.className = "destruction-particle";
+
+            const size = 0.8 + Math.random() * 2;
+
+            const angle = Math.random() * Math.PI * 2;
+
+            const distance = rect.height *
+                (0.4 + Math.random() * 0.8);
+
+            const dx = Math.cos(angle) * distance;
+            const dy = Math.sin(angle) * distance;
+
+            particle.style.width = `${size}cqh`;
+            particle.style.height = `${size}cqh`;
+
+            particle.style.left = `${x}px`;
+            particle.style.top = `${y}px`;
+
+            container.appendChild(particle);
+
+            const animation = particle.animate([
+                {
+                    transform: "translate(-50%, -50%) scale(0.3)",
+                    opacity: 0
+                },
+                {
+                    transform: "translate(-50%, -50%) scale(1)",
+                    opacity: 1,
+                    offset: 0.15
+                },
+                {
+                    transform: `translate(
+                        calc(-50% + ${dx}px),
+                        calc(-50% + ${dy}px)
+                    ) rotate(${Math.random() * 360}deg) scale(0.2)`,
+                    opacity: 0
+                }
+            ], {
+                duration: 500 + Math.random() * 250,
+                easing: "ease-out"
+            });
+
+            animations.push(
+                animation.finished
+                    .catch(() => {})
+                    .finally(() => particle.remove())
+            );
+        }
+
+        const destruction = element.animate([
+            {
+                opacity: 1,
+                scale: "1",
+                filter: "brightness(1)"
+            },
+            {
+                opacity: 1,
+                scale: "1.08",
+                filter: "brightness(2) saturate(0.3)",
+                offset: 0.25
+            },
+            {
+                opacity: 0,
+                scale: "0.45",
+                filter: "brightness(0.2)"
+            }
+        ], {
+            duration: 550,
+            easing: "ease-in",
+            fill: "forwards"
+        });
+
+        animations.push(
+            destruction.finished.catch(() => {})
+        );
+
+        await Promise.all(animations);
+    }
+
     function prepareTurnBuffs(event, current, previous) {
         if (!previous) return;
         if (event.action.type !== "END_TURN") return;
@@ -1672,6 +2017,58 @@ const GameAnimations = (() => {
     }
 
     function process(event, current, previous) {
+        if (previous && event.action.type === "PLAY") {
+            const playedCard = [
+                ...current.board,
+                ...current.opponent.board
+            ].find(card =>
+                String(card.uid) === String(event.action.uid)
+            );
+
+            if (Number(playedCard?.id) === 52) {
+                const friendly =
+                    event.from !== current.opponent.username;
+
+                const beforeBoard = friendly
+                    ? previous.board
+                    : previous.opponent.board;
+
+                const afterBoard = friendly
+                    ? current.board
+                    : current.opponent.board;
+
+                console.log("[Conditional Buff Debug]", {
+                    event,
+                    playedCard,
+                    oneAttackMinionsBefore: beforeBoard.filter(
+                        card => card.atk === 1
+                    ).length
+                });
+
+                console.table(afterBoard.map(card => {
+                    const before = beforeBoard.find(
+                        minion => minion.uid === card.uid
+                    );
+
+                    return {
+                        id: card.id,
+                        uid: card.uid,
+                        previousATK: before?.atk,
+                        currentATK: card.atk,
+                        previousHP: before?.hp,
+                        currentHP: card.hp,
+                        previousBaseHP: before?.baseHP,
+                        currentBaseHP: card.baseHP,
+                        mechanics: card.mechanics?.join(", ")
+                    };
+                }));
+            }
+        }
+
+        if (prepareBoardDestruction(event, current, previous)) {
+            return;
+        }
+
         prepareTurnBuffs(event, current, previous);
         debugDeathrattles(event, current, previous);
         if (event.action.type === "PLAY") {
@@ -2023,6 +2420,10 @@ const GameAnimations = (() => {
 
                         case "SELF_DAMAGE":
                             await playSelfDamage(animation.data);
+                            break;
+
+                        case "BOARD_DESTRUCTION":
+                            await playBoardDestruction(animation.data);
                             break;
 
                         default:

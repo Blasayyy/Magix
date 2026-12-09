@@ -1351,3 +1351,62 @@
 
     will-change: transform, opacity;
 }
+
+/* Board destruction effects */
+
+.game-container .destruction-aura {
+    position: absolute;
+    z-index: 1550;
+    pointer-events: none;
+    border-radius: 50%;
+
+    background: radial-gradient(
+        circle,
+        #e9d5ff99 0%,
+        #a855f799 20%,
+        #581c8799 45%,
+        #18052588 60%,
+        transparent 75%
+    );
+
+    will-change: transform, opacity;
+}
+
+.game-container .destruction-wave {
+    position: absolute;
+    z-index: 1600;
+    pointer-events: none;
+    border-radius: 50%;
+
+    border: 0.6cqh solid #d8b4fe;
+
+    box-shadow:
+        0 0 2cqh #a855f7,
+        0 0 5cqh #7e22ce,
+        inset 0 0 2cqh #a855f7;
+
+    will-change: transform, opacity;
+}
+
+.game-container .destruction-particle {
+    position: absolute;
+    z-index: 1650;
+    pointer-events: none;
+
+    background: linear-gradient(
+        135deg,
+        #e9d5ff,
+        #a855f7 30%,
+        #581c87 65%,
+        #180525
+    );
+
+    clip-path: polygon(
+        50% 0%,
+        100% 35%,
+        70% 100%,
+        0% 65%
+    );
+
+    will-change: transform, opacity;
+}
