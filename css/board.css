@@ -1227,3 +1227,107 @@
 
     will-change: transform, opacity;
 }
+
+/* Healing effects */
+
+.game-container .healing-aura {
+    position: absolute;
+    z-index: 1550;
+    pointer-events: none;
+    border-radius: 50%;
+
+    background: radial-gradient(
+        ellipse,
+        #d8ffb344 0%,
+        #70ff7044 35%,
+        #22c55e55 55%,
+        transparent 75%
+    );
+
+    will-change: transform, opacity;
+}
+
+.game-container .healing-ring {
+    position: absolute;
+    z-index: 1560;
+    pointer-events: none;
+    border-radius: 50%;
+    border: 0.3cqh solid #b8ff9c;
+
+    box-shadow:
+        0 0 1cqh #70ff70,
+        inset 0 0 1cqh #70ff70;
+
+    will-change: transform, opacity;
+}
+
+.game-container .healing-particle {
+    position: absolute;
+    z-index: 1650;
+    pointer-events: none;
+    border-radius: 50%;
+
+    background: radial-gradient(
+        circle,
+        #ffffff 0%,
+        #dcffb0 25%,
+        #70ff70 50%,
+        transparent 75%
+    );
+
+    will-change: transform, opacity;
+}
+
+.game-container .healing-indicator {
+    color: #9dff75;
+    -webkit-text-stroke-color: #163d20;
+
+    text-shadow:
+        0 0 1cqh #22c55e,
+        0 0.3cqh 0.5cqh #000a;
+}
+
+/* Stat buff effects */
+
+.game-container .buff-aura {
+    position: absolute;
+    z-index: 1550;
+    pointer-events: none;
+    border-radius: 50%;
+
+    background: radial-gradient(
+        ellipse,
+        #fff8c044 0%,
+        #ffdf7055 35%,
+        #ffb30066 55%,
+        transparent 75%
+    );
+
+    will-change: transform, opacity;
+}
+
+.game-container .buff-particle {
+    position: absolute;
+    z-index: 1650;
+    pointer-events: none;
+    border-radius: 50%;
+
+    background: radial-gradient(
+        circle,
+        #ffffff 0%,
+        #fff5b0 25%,
+        #ffcc33 50%,
+        transparent 75%
+    );
+
+    will-change: transform, opacity;
+}
+
+.game-container .buff-indicator {
+    color: #ffe68a;
+    -webkit-text-stroke-color: #63400a;
+
+    text-shadow:
+        0 0 1cqh #ffb300,
+        0 0.3cqh 0.5cqh #000a;
+}

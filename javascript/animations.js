@@ -718,6 +718,156 @@ const GameAnimations = (() => {
         playExplosion(target);
     }
 
+    function playHealingEffect(target) {
+        if (!target?.isConnected) return;
+
+        const container = document.querySelector(".game-container");
+        const boardRect = container.getBoundingClientRect();
+        const rect = target.getBoundingClientRect();
+
+        const x = rect.left - boardRect.left + rect.width / 2;
+        const y = rect.top - boardRect.top + rect.height / 2;
+
+        const size = rect.width;
+
+        // Soft green magical aura
+        const aura = document.createElement("div");
+        aura.className = "healing-aura";
+
+        aura.style.left = `${x}px`;
+        aura.style.top = `${y}px`;
+        aura.style.width = `${rect.width * 1.8}px`;
+        aura.style.height = `${rect.height * 1.8}px`;
+
+        container.appendChild(aura);
+
+        const auraAnimation = aura.animate([
+            {
+                transform: "translate(-50%, -50%) scale(0.7)",
+                opacity: 0,
+                offset: 0
+            },
+            {
+                transform: "translate(-50%, -50%) scale(1)",
+                opacity: 1,
+                offset: 0.25
+            },
+            {
+                transform: "translate(-50%, -50%) scale(1.1)",
+                opacity: 0.8,
+                offset: 0.6
+            },
+            {
+                transform: "translate(-50%, -50%) scale(1.3)",
+                opacity: 0,
+                offset: 1
+            }
+        ], {
+            duration: 1000,
+            easing: "ease-out"
+        });
+
+        auraAnimation.finished
+            .catch(() => {})
+            .finally(() => aura.remove());
+
+        // Expanding magical ring
+        const ring = document.createElement("div");
+        ring.className = "healing-ring";
+
+        ring.style.left = `${x}px`;
+        ring.style.top = `${y}px`;
+        ring.style.width = `${rect.width}px`;
+        ring.style.height = `${rect.height}px`;
+
+        container.appendChild(ring);
+
+        const ringAnimation = ring.animate([
+            {
+                transform: "translate(-50%, -50%) scale(0.65)",
+                opacity: 0
+            },
+            {
+                transform: "translate(-50%, -50%) scale(1)",
+                opacity: 0.9,
+                offset: 0.25
+            },
+            {
+                transform: "translate(-50%, -50%) scale(1.5)",
+                opacity: 0
+            }
+        ], {
+            duration: 750,
+            easing: "ease-out"
+        });
+
+        ringAnimation.finished
+            .catch(() => {})
+            .finally(() => ring.remove());
+
+        // Rising magical particles
+        for (let i = 0; i < 24; i++) {
+            const particle = document.createElement("div");
+            particle.className = "healing-particle";
+
+            const angle = Math.random() * Math.PI * 2;
+            const radius = size * (0.25 + Math.random() * 0.4);
+
+            const startX = x + Math.cos(angle) * radius;
+            const startY = y + Math.sin(angle) * radius * 0.7;
+
+            const drift = (Math.random() - 0.5) * size * 0.5;
+            const rise = size * (0.5 + Math.random() * 0.7);
+
+            const particleSize = size * (
+                0.04 + Math.random() * 0.09
+            );
+
+            particle.style.left = `${startX}px`;
+            particle.style.top = `${startY}px`;
+            particle.style.width = `${particleSize}px`;
+            particle.style.height = `${particleSize}px`;
+            particle.style.opacity = "0";
+
+            container.appendChild(particle);
+
+            const animation = particle.animate([
+                {
+                    transform: "translate(-50%, -50%) scale(0.3)",
+                    opacity: 0
+                },
+                {
+                    transform: "translate(-50%, -50%) scale(1.2)",
+                    opacity: 1,
+                    offset: 0.2
+                },
+                {
+                    transform: `translate(
+                        calc(-50% + ${drift * 0.5}px),
+                        calc(-50% - ${rise * 0.5}px)
+                    ) scale(0.9)`,
+                    opacity: 0.8,
+                    offset: 0.6
+                },
+                {
+                    transform: `translate(
+                        calc(-50% + ${drift}px),
+                        calc(-50% - ${rise}px)
+                    ) scale(0.2)`,
+                    opacity: 0
+                }
+            ], {
+                duration: 650 + Math.random() * 450,
+                delay: Math.random() * 250,
+                easing: "ease-out"
+            });
+
+            animation.finished
+                .catch(() => {})
+                .finally(() => particle.remove());
+        }
+    }
+
     async function playDeathrattles(deathrattles) {
         for (const deathrattle of deathrattles) {
             try {
@@ -756,16 +906,22 @@ const GameAnimations = (() => {
                         );
                     }
 
-                    if (
-                        deathrattle.ability.type === "HERO_DAMAGE"
-                    ) {
+                    if (deathrattle.ability.type === "HERO_DAMAGE") {
                         showDamage(hero, target.amount);
                         playImpact(hero, 0, 0);
+                    } else if (deathrattle.ability.type === "HERO_HEAL") {
+                        playHealingEffect(hero);
+                        showDamage(hero, target.amount, true);
                     }
                 }
 
                 await new Promise(
-                    resolve => setTimeout(resolve, 400)
+                    resolve => setTimeout(
+                        resolve,
+                        deathrattle.ability.type === "HERO_HEAL"
+                            ? 850
+                            : 400
+                    )
                 );
 
             } finally {
@@ -907,7 +1063,255 @@ const GameAnimations = (() => {
         }
     }
 
+    function playBuffPulse(target) {
+        if (!target?.isConnected) return;
+
+        const container = document.querySelector(".game-container");
+        const boardRect = container.getBoundingClientRect();
+        const rect = target.getBoundingClientRect();
+
+        const aura = document.createElement("div");
+        aura.className = "buff-aura";
+
+        aura.style.left =
+            `${rect.left - boardRect.left + rect.width / 2}px`;
+
+        aura.style.top =
+            `${rect.top - boardRect.top + rect.height / 2}px`;
+
+        aura.style.width = `${rect.width * 1.8}px`;
+        aura.style.height = `${rect.height * 1.8}px`;
+
+        container.appendChild(aura);
+
+        const animation = aura.animate([
+            {
+                transform: "translate(-50%, -50%) scale(0.5)",
+                opacity: 0
+            },
+            {
+                transform: "translate(-50%, -50%) scale(1)",
+                opacity: 1,
+                offset: 0.25
+            },
+            {
+                transform: "translate(-50%, -50%) scale(1.3)",
+                opacity: 0
+            }
+        ], {
+            duration: 650,
+            easing: "ease-out"
+        });
+
+        animation.finished
+            .catch(() => {})
+            .finally(() => aura.remove());
+    }
+
+    async function playBuffTransfer(source, target) {
+        if (!source?.isConnected || !target?.isConnected) {
+            return;
+        }
+
+        const container = document.querySelector(".game-container");
+        const boardRect = container.getBoundingClientRect();
+
+        const sourceRect = source.getBoundingClientRect();
+        const targetRect = target.getBoundingClientRect();
+
+        const x = sourceRect.left - boardRect.left
+            + sourceRect.width / 2;
+
+        const y = sourceRect.top - boardRect.top
+            + sourceRect.height / 2;
+
+        const dx = targetRect.left + targetRect.width / 2
+            - sourceRect.left - sourceRect.width / 2;
+
+        const dy = targetRect.top + targetRect.height / 2
+            - sourceRect.top - sourceRect.height / 2;
+
+        const animations = [];
+
+        for (let i = 0; i < 18; i++) {
+            const particle = document.createElement("div");
+            particle.className = "buff-particle";
+
+            const size = 0.8 + Math.random() * 1.5;
+            const spread = (Math.random() - 0.5)
+                * sourceRect.height * 0.7;
+
+            particle.style.width = `${size}cqh`;
+            particle.style.height = `${size}cqh`;
+            particle.style.left = `${x}px`;
+            particle.style.top = `${y}px`;
+            particle.style.opacity = "0";
+
+            container.appendChild(particle);
+
+            const animation = particle.animate([
+                {
+                    transform: "translate(-50%, -50%) scale(0.3)",
+                    opacity: 0
+                },
+                {
+                    transform: `translate(
+                        calc(-50% + ${dx * 0.2}px),
+                        calc(-50% + ${dy * 0.2 + spread}px)
+                    ) scale(1.2)`,
+                    opacity: 1,
+                    offset: 0.25
+                },
+                {
+                    transform: `translate(
+                        calc(-50% + ${dx * 0.7}px),
+                        calc(-50% + ${dy * 0.7 + spread}px)
+                    ) scale(0.9)`,
+                    opacity: 1,
+                    offset: 0.7
+                },
+                {
+                    transform: `translate(
+                        calc(-50% + ${dx}px),
+                        calc(-50% + ${dy}px)
+                    ) scale(0.3)`,
+                    opacity: 0
+                }
+            ], {
+                duration: 400 + Math.random() * 100,
+                delay: i * 15,
+                easing: "ease-in-out"
+            });
+
+            animations.push(
+                animation.finished
+                    .catch(() => {})
+                    .finally(() => particle.remove())
+            );
+        }
+
+        await Promise.all(animations);
+    }
+
+    async function playHealthBuff({
+        sourceUID,
+        targetUID,
+        amount,
+        baseHP,
+        healthHold
+    }) {
+        try {
+            await Promise.resolve();
+
+            const source = document.getElementById(sourceUID);
+            const target = document.getElementById(targetUID);
+
+            if (!target?.isConnected) return;
+
+            if (source?.isConnected && source !== target) {
+                playBuffPulse(source);
+
+                await new Promise(
+                    resolve => setTimeout(resolve, 200)
+                );
+
+                await playBuffTransfer(source, target);
+            }
+
+            releaseHealth(healthHold);
+
+            const health = target.querySelector(".card-hp");
+
+            const displayedHP = getDisplayedHealth(
+                targetUID,
+                healthHold.entry.after
+            );
+
+            if (health) {
+                health.textContent = displayedHP;
+
+                health.classList.toggle(
+                    "is-damaged",
+                    displayedHP < baseHP
+                );
+            }
+
+            playBuffPulse(target);
+            showDamage(target, amount, false, true);
+
+            await new Promise(
+                resolve => setTimeout(resolve, 650)
+            );
+
+        } finally {
+            releaseHealth(healthHold);
+        }
+    }
+
+    function prepareTurnBuffs(event, current, previous) {
+        if (!previous) return;
+        if (event.action.type !== "END_TURN") return;
+        if (previous.yourTurn === current.yourTurn) return;
+
+        const friendly = current.yourTurn;
+
+        const beforeBoard = friendly
+            ? previous.board
+            : previous.opponent.board;
+
+        const afterBoard = friendly
+            ? current.board
+            : current.opponent.board;
+
+        const sources = beforeBoard.filter(card =>
+            (card.mechanics ?? []).some(mechanic =>
+                /^At the start of your turn, give \+1 HP to a random friendly minion$/i
+                    .test(mechanic)
+            )
+        );
+
+        if (sources.length === 0) return;
+
+        for (const after of afterBoard) {
+            const before = beforeBoard.find(card =>
+                String(card.uid) === String(after.uid)
+            );
+
+            if (!before) continue;
+
+            const hpIncrease = after.hp - before.hp;
+            const baseHPIncrease = after.baseHP - before.baseHP;
+
+            if (hpIncrease <= 0 || baseHPIncrease <= 0) {
+                continue;
+            }
+
+            if (hpIncrease !== baseHPIncrease) continue;
+
+            const target = document.getElementById(after.uid);
+
+            if (!target) continue;
+
+            const healthHold = holdHealth(
+                after.uid,
+                before.hp,
+                after.hp
+            );
+
+            enqueue("HEALTH_BUFF", {
+                sourceUID: sources.length === 1
+                    ? sources[0].uid
+                    : null,
+                targetUID: after.uid,
+                amount: hpIncrease,
+                baseHP: after.baseHP,
+                healthHold
+            });
+        }
+    }
+
     function process(event, current, previous) {
+        prepareTurnBuffs(event, current, previous);
         debugDeathrattles(event, current, previous);
         if (event.action.type === "PLAY") {
             const playedCard = [
@@ -1236,6 +1640,10 @@ const GameAnimations = (() => {
                             await playAreaDamage(animation.data);
                             break;
 
+                        case "HEALTH_BUFF":
+                            await playHealthBuff(animation.data);
+                            break;
+
                         default:
                             console.warn(
                                 "[GameAnimations] Unknown animation type:",
@@ -1308,7 +1716,12 @@ const GameAnimations = (() => {
         }
     }
 
-    function showDamage(target, amount) {
+    function showDamage(
+        target,
+        amount,
+        healing = false,
+        buff = false
+    ) {
         if (!target?.isConnected || !(amount > 0)) return;
 
         const container = document.querySelector(".game-container");
@@ -1318,7 +1731,16 @@ const GameAnimations = (() => {
         const indicator = document.createElement("div");
 
         indicator.className = "damage-indicator";
-        indicator.textContent = `-${amount}`;
+
+        if (buff) {
+            indicator.classList.add("buff-indicator");
+        } else if (healing) {
+            indicator.classList.add("healing-indicator");
+        }
+
+        indicator.textContent = buff
+            ? `+${amount} HP`
+            : `${healing ? "+" : "-"}${amount}`;
 
         indicator.style.left = `${
             targetRect.left - boardRect.left + targetRect.width / 2
