@@ -22,6 +22,7 @@
         <script src="javascript/animations/overrides.js"></script>
         <script src="javascript/animations/queue.js"></script>
         <script src="javascript/animations/effects.js"></script>
+        <script src="javascript/animations/combat.js"></script>
         <script src="javascript/animations.js"></script>
         <script src="javascript/game-js.js"></script>
         
