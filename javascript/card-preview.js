@@ -6,17 +6,6 @@ const CardPreview = (() => {
     let preview = null;
     let activeMinion = null;
 
-    function createElement(className, text) {
-        const element = document.createElement("div");
-        element.className = className;
-
-        if (text !== undefined) {
-            element.textContent = text;
-        }
-
-        return element;
-    }
-
     function show(minion, card) {
         hide();
 
@@ -26,44 +15,8 @@ const CardPreview = (() => {
 
         activeMinion = minion;
 
-        preview = createElement("card card-preview");
-
-        CardArt.applyArtwork(preview, card);
-
-        // Mana cost
-        preview.appendChild(
-            createElement("mana-cost", card.cost)
-        );
-
-        // Name
-        const name = createElement("card-name");
-        CardCatalog.applyName(name, card);
-        preview.appendChild(name);
-
-        // Original abilities
-        const description = createElement("card-desc");
-        const definition = CardDefinitions.get(card);
-
-        for (const mechanic of definition.mechanics) {
-            description.appendChild(
-                createElement("card-ability", mechanic)
-            );
-        }
-
-        preview.appendChild(description);
-
-        // Current stats
-        const stats = createElement("stats-div");
-
-        stats.appendChild(
-            createElement("card-attack", card.atk)
-        );
-
-        stats.appendChild(
-            createElement("card-hp", card.hp)
-        );
-
-        preview.appendChild(stats);
+        preview = CardRenderer.create(card);
+        preview.classList.add("card-preview");
 
         container.appendChild(preview);
 

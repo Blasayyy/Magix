@@ -6,6 +6,9 @@ const GameAnimations = (() => {
 
     const healthOverrides = new Map();
     const shieldOverrides = new Map();
+    const pendingSummons = new Set();
+    const activeSummons = new Map();
+    const preparedDeathrattles = new Set();
 
     function holdShield(uid) {
         const key = String(uid);
@@ -176,9 +179,858 @@ const GameAnimations = (() => {
         return holds;
     }
 
+    function isSummonPending(uid) {
+        return pendingSummons.has(String(uid));
+    }
+
+    function queueEnemySummon(card) {
+        const uid = String(card.uid);
+
+        if (pendingSummons.has(uid)) return;
+
+        pendingSummons.add(uid);
+
+        enqueue("CARD_REVEAL", card);
+    }
+
+    async function playEnemySummon(card) {
+        const uid = String(card.uid);
+
+        let materialized = false;
+        let summonAnimation;
+
+        function materialize() {
+            if (materialized) return;
+
+            materialized = true;
+
+            pendingSummons.delete(uid);
+
+            const element = document.getElementById(uid);
+
+            if (element?.closest("#enemy-board")) {
+                summonAnimation =
+                    BoardRenderer.materializeMinion(element);
+            }
+        }
+
+        try {
+            await playCardReveal(card, materialize);
+        } finally {
+            materialize();
+            await summonAnimation;
+        }
+    }
+
+    function playCardReveal(card, onFadeStart) {
+        const container = document.querySelector(".game-container");
+
+        if (!container || !card) return;
+
+        const reveal = CardRenderer.create(card);
+
+        reveal.classList.add("enemy-card-reveal");
+
+        container.appendChild(reveal);
+
+        const animation = reveal.animate([
+            {
+                transform: "translate(-50%, -50%) scale(0.7)",
+                opacity: 0,
+                offset: 0
+            },
+            {
+                transform: "translate(-50%, -50%) scale(1.05)",
+                opacity: 1,
+                offset: 0.10
+            },
+            {
+                transform: "translate(-50%, -50%) scale(1)",
+                opacity: 1,
+                offset: 0.16
+            },
+            {
+                transform: "translate(-50%, -50%) scale(1)",
+                opacity: 1,
+                offset: 0.85
+            },
+            {
+                transform: "translate(-50%, -50%) scale(0.9)",
+                opacity: 0,
+                offset: 1
+            }
+        ], {
+            duration: 2200,
+            easing: "ease-in-out"
+        });
+
+        const summonTimer = setTimeout(() => {
+            onFadeStart?.();
+        }, 1870);
+
+        return animation.finished
+            .catch(() => {})
+            .finally(() => {
+                clearTimeout(summonTimer);
+                reveal.remove();
+            });
+    }
+
+    function getBattlecry(card) {
+        return (card?.mechanics ?? []).find(mechanic =>
+            /^Battlecry\s*:/i.test(mechanic)
+        ) ?? null;
+    }
+
+    function parseBattlecry(card) {
+        const battlecry = getBattlecry(card);
+
+        if (!battlecry) return null;
+
+        const areaDamage = battlecry.match(
+            /^Battlecry\s*:\s*Deal\s+(\d+)\s+to all enemy minions$/i
+        );
+
+        if (areaDamage) {
+            return {
+                type: "AREA_DAMAGE",
+                amount: Number(areaDamage[1]),
+                target: "ENEMY_MINIONS"
+            };
+        }
+
+        return null;
+    }
+
+    function parseDeathrattle(card) {
+        const mechanic = (card?.mechanics ?? []).find(
+            mechanic => /^Deathrattle\s*:/i.test(mechanic)
+        );
+
+        if (!mechanic) return null;
+
+        const heroDamage = mechanic.match(
+            /^Deathrattle\s*:\s*Deal\s+(\d+)\s+to the opponent's hero$/i
+        );
+
+        if (heroDamage) {
+            return {
+                type: "HERO_DAMAGE",
+                amount: Number(heroDamage[1]),
+                target: "OPPONENT_HERO"
+            };
+        }
+
+        const heroHealing = mechanic.match(
+            /^Deathrattle\s*:\s*Restore\s+(\d+)\s+health to the opponent's hero$/i
+        );
+
+        if (heroHealing) {
+            return {
+                type: "HERO_HEAL",
+                amount: Number(heroHealing[1]),
+                target: "OPPONENT_HERO"
+            };
+        }
+
+        const bothHeroesHealing = mechanic.match(
+            /^Deathrattle\s*:\s*Restore\s+(\d+)\s+health to both heroes$/i
+        );
+
+        if (bothHeroesHealing) {
+            return {
+                type: "HERO_HEAL",
+                amount: Number(bothHeroesHealing[1]),
+                target: "BOTH_HEROES"
+            };
+        }
+
+        return null;
+    }
+
+    function prepareDeathrattle(uid, current, previous) {
+        if (!previous) return null;
+
+        const key = String(uid);
+
+        if (preparedDeathrattles.has(key)) return null;
+
+        const friendlyCard = previous.board.find(
+            card => String(card.uid) === key
+        );
+
+        const enemyCard = previous.opponent.board.find(
+            card => String(card.uid) === key
+        );
+
+        const card = friendlyCard ?? enemyCard;
+
+        if (!card) return null;
+
+        const ability = parseDeathrattle(card);
+
+        if (!ability) return null;
+
+        preparedDeathrattles.add(key);
+
+        const friendly = Boolean(friendlyCard);
+
+        const targetSides = ability.target === "BOTH_HEROES"
+            ? ["friendly", "enemy"]
+            : [friendly ? "enemy" : "friendly"];
+
+        const targets = [];
+
+        for (const side of targetSides) {
+            const before = side === "friendly"
+                ? previous.hp
+                : previous.opponent.hp;
+
+            const after = side === "friendly"
+                ? current.hp
+                : current.opponent.hp;
+
+            const healthKey = `${side}-hp`;
+
+            const pending = healthOverrides.get(healthKey);
+
+            const displayedBefore = pending?.length
+                ? pending[pending.length - 1].after
+                : before;
+
+            const difference = after - displayedBefore;
+
+            const amount = ability.type === "HERO_DAMAGE"
+                ? Math.min(ability.amount, -difference)
+                : Math.min(ability.amount, difference);
+
+            if (amount <= 0) continue;
+
+            const nextHP = ability.type === "HERO_DAMAGE"
+                ? displayedBefore - amount
+                : displayedBefore + amount;
+
+            targets.push({
+                side,
+                amount,
+                healthHold: holdHealth(
+                    healthKey,
+                    displayedBefore,
+                    nextHP
+                )
+            });
+        }
+
+        if (targets.length === 0) return null;
+
+        const source = document.getElementById(uid);
+        const sourceRect = source?.getBoundingClientRect();
+        const boardRect = document.querySelector(
+            ".game-container"
+        ).getBoundingClientRect();
+
+        const origin = sourceRect ? {
+            x: sourceRect.left - boardRect.left + sourceRect.width / 2,
+            y: sourceRect.top - boardRect.top + sourceRect.height / 2
+        } : null;
+
+        return {
+            sourceUID: uid,
+            ability,
+            targets,
+            origin
+        };
+    }
+
+    function playExplosion(target) {
+        if (!target?.isConnected) return;
+
+        const container = document.querySelector(".game-container");
+        const boardRect = container.getBoundingClientRect();
+        const rect = target.getBoundingClientRect();
+
+        const x = rect.left - boardRect.left + rect.width / 2;
+        const y = rect.top - boardRect.top + rect.height / 2;
+
+        const size = rect.width;
+
+        // Initial explosive flash
+        const flash = document.createElement("div");
+        flash.className = "explosion-flash";
+
+        flash.style.left = `${x}px`;
+        flash.style.top = `${y}px`;
+        flash.style.width = `${size * 1.6}px`;
+        flash.style.height = `${size * 1.6}px`;
+
+        container.appendChild(flash);
+
+        const flashAnimation = flash.animate([
+            {
+                transform: "translate(-50%, -50%) scale(0.2)",
+                opacity: 1,
+                offset: 0
+            },
+            {
+                transform: "translate(-50%, -50%) scale(1.2)",
+                opacity: 1,
+                offset: 0.2
+            },
+            {
+                transform: "translate(-50%, -50%) scale(1.6)",
+                opacity: 0.4,
+                offset: 0.5
+            },
+            {
+                transform: "translate(-50%, -50%) scale(1.9)",
+                opacity: 0,
+                offset: 1
+            }
+        ], {
+            duration: 300,
+            easing: "ease-out"
+        });
+
+        flashAnimation.finished
+            .catch(() => {})
+            .finally(() => flash.remove());
+
+        // Sparks bursting outward
+        for (let i = 0; i < 22; i++) {
+            const spark = document.createElement("div");
+            spark.className = "explosion-spark";
+
+            const angle = Math.random() * Math.PI * 2;
+            const distance = size * (0.5 + Math.random() * 0.9);
+
+            const dx = Math.cos(angle) * distance;
+            const dy = Math.sin(angle) * distance;
+
+            const sparkSize = size * (0.025 + Math.random() * 0.05);
+
+            spark.style.left = `${x}px`;
+            spark.style.top = `${y}px`;
+            spark.style.width = `${sparkSize}px`;
+            spark.style.height = `${sparkSize}px`;
+
+            container.appendChild(spark);
+
+            const animation = spark.animate([
+                {
+                    transform: "translate(-50%, -50%) scale(1.4)",
+                    opacity: 1
+                },
+                {
+                    transform: `translate(
+                        calc(-50% + ${dx * 0.7}px),
+                        calc(-50% + ${dy * 0.7}px)
+                    ) scale(0.8)`,
+                    opacity: 0.9,
+                    offset: 0.4
+                },
+                {
+                    transform: `translate(
+                        calc(-50% + ${dx}px),
+                        calc(-50% + ${dy}px)
+                    ) scale(0.1)`,
+                    opacity: 0
+                }
+            ], {
+                duration: 300 + Math.random() * 250,
+                easing: "cubic-bezier(0.1, 0.7, 0.3, 1)"
+            });
+
+            animation.finished
+                .catch(() => {})
+                .finally(() => spark.remove());
+        }
+
+        // Expanding smoke puffs
+        for (let i = 0; i < 7; i++) {
+            const smoke = document.createElement("div");
+            smoke.className = "explosion-smoke";
+
+            const angle = Math.random() * Math.PI * 2;
+            const distance = size * (0.2 + Math.random() * 0.5);
+
+            const dx = Math.cos(angle) * distance;
+            const dy = Math.sin(angle) * distance;
+
+            const smokeSize = size * (0.4 + Math.random() * 0.5);
+
+            smoke.style.left = `${x}px`;
+            smoke.style.top = `${y}px`;
+            smoke.style.width = `${smokeSize}px`;
+            smoke.style.height = `${smokeSize}px`;
+            smoke.style.opacity = "0";
+
+            container.appendChild(smoke);
+
+            const animation = smoke.animate([
+                {
+                    transform: "translate(-50%, -50%) scale(0.3)",
+                    opacity: 0
+                },
+                {
+                    transform: `translate(
+                        calc(-50% + ${dx * 0.5}px),
+                        calc(-50% + ${dy * 0.5}px)
+                    ) scale(1)`,
+                    opacity: 0.8,
+                    offset: 0.25
+                },
+                {
+                    transform: `translate(
+                        calc(-50% + ${dx}px),
+                        calc(-50% + ${dy}px)
+                    ) scale(1.6)`,
+                    opacity: 0
+                }
+            ], {
+                duration: 500 + Math.random() * 100,
+                delay: 60,
+                easing: "ease-out"
+            });
+
+            animation.finished
+                .catch(() => {})
+                .finally(() => smoke.remove());
+        }
+    }
+
+    async function playFireball(origin, target) {
+        if (!origin || !target?.isConnected) return;
+
+        const container = document.querySelector(".game-container");
+        const boardRect = container.getBoundingClientRect();
+        const rect = target.getBoundingClientRect();
+
+        const endX = rect.left - boardRect.left + rect.width / 2;
+        const endY = rect.top - boardRect.top + rect.height / 2;
+
+        const dx = endX - origin.x;
+        const dy = endY - origin.y;
+
+        const fireball = document.createElement("div");
+        fireball.className = "deathrattle-fireball";
+
+        fireball.style.left = `${origin.x}px`;
+        fireball.style.top = `${origin.y}px`;
+
+        container.appendChild(fireball);
+
+        // Brief charge-up before launching.
+        const charge = fireball.animate([
+            {
+                transform: "translate(-50%, -50%) scale(0.2)",
+                opacity: 0
+            },
+            {
+                transform: "translate(-50%, -50%) scale(1.2)",
+                opacity: 1
+            },
+            {
+                transform: "translate(-50%, -50%) scale(1)",
+                opacity: 1
+            }
+        ], {
+            duration: 200,
+            fill: "forwards",
+            easing: "ease-out"
+        });
+
+        const duration = 400;
+        let trailTimer;
+
+        try {
+            await charge.finished;
+
+            const startTime = performance.now();
+
+            // Generate a trail behind the travelling fireball.
+            trailTimer = setInterval(() => {
+                const progress = Math.min(
+                    (performance.now() - startTime) / duration,
+                    1
+                );
+
+                const trail = document.createElement("div");
+                trail.className = "fireball-trail";
+
+                const size = 2 + Math.random() * 2;
+
+                trail.style.width = `${size}cqh`;
+                trail.style.height = `${size}cqh`;
+
+                trail.style.left =
+                    `${origin.x + dx * progress}px`;
+
+                trail.style.top =
+                    `${origin.y + dy * progress}px`;
+
+                container.appendChild(trail);
+
+                const animation = trail.animate([
+                    {
+                        transform: "translate(-50%, -50%) scale(1)",
+                        opacity: 0.9
+                    },
+                    {
+                        transform: "translate(-50%, -50%) scale(0.2)",
+                        opacity: 0
+                    }
+                ], {
+                    duration: 250,
+                    easing: "ease-out"
+                });
+
+                animation.finished
+                    .catch(() => {})
+                    .finally(() => trail.remove());
+
+            }, 20);
+
+            const flight = fireball.animate([
+                {
+                    transform: "translate(-50%, -50%) scale(1)",
+                    opacity: 1
+                },
+                {
+                    transform: `translate(
+                        calc(-50% + ${dx}px),
+                        calc(-50% + ${dy}px)
+                    ) scale(1.3)`,
+                    opacity: 1
+                }
+            ], {
+                duration,
+                easing: "linear",
+                fill: "forwards"
+            });
+
+            await flight.finished;
+
+        } finally {
+            clearInterval(trailTimer);
+            fireball.remove();
+        }
+
+        playExplosion(target);
+    }
+
+    async function playDeathrattles(deathrattles) {
+        for (const deathrattle of deathrattles) {
+            try {
+                if (deathrattle.ability.type === "HERO_DAMAGE") {
+                    await Promise.all(
+                        deathrattle.targets.map(target =>
+                            playFireball(
+                                deathrattle.origin,
+                                document.getElementById(
+                                    `${target.side}-hero`
+                                )
+                            )
+                        )
+                    );
+                } else {
+                    await new Promise(
+                        resolve => setTimeout(resolve, 300)
+                    );
+                }
+
+                for (const target of deathrattle.targets) {
+                    releaseHealth(target.healthHold);
+
+                    const hero = document.getElementById(
+                        `${target.side}-hero`
+                    );
+
+                    const health = document.getElementById(
+                        `${target.side}-hp`
+                    );
+
+                    if (health) {
+                        health.textContent = getDisplayedHealth(
+                            target.healthHold.key,
+                            target.healthHold.entry.after
+                        );
+                    }
+
+                    if (
+                        deathrattle.ability.type === "HERO_DAMAGE"
+                    ) {
+                        showDamage(hero, target.amount);
+                        playImpact(hero, 0, 0);
+                    }
+                }
+
+                await new Promise(
+                    resolve => setTimeout(resolve, 400)
+                );
+
+            } finally {
+                for (const target of deathrattle.targets) {
+                    releaseHealth(target.healthHold);
+                }
+            }
+        }
+    }
+
+    function prepareAreaDamage(event, ability, current, previous) {
+        if (!previous) return;
+
+        const friendly = event.from !== current.opponent.username;
+
+        const previousTargets = friendly
+            ? previous.opponent.board
+            : previous.board;
+
+        const currentTargets = friendly
+            ? current.opponent.board
+            : current.board;
+
+        const targets = [];
+
+        for (const before of previousTargets) {
+            const after = currentTargets.find(
+                card => Number(card.uid) === Number(before.uid)
+            );
+
+            const element = document.getElementById(before.uid);
+
+            if (!element?.classList.contains("minion")) continue;
+
+            if (element.classList.contains("animation-pending-removal")) {
+                continue;
+            }
+
+            const died = !after;
+
+            const hadShield = (before.mechanics ?? []).some(
+                mechanic => /^Divine Shield/i.test(mechanic)
+            );
+
+            const hasShield = (after?.mechanics ?? []).some(
+                mechanic => /^Divine Shield/i.test(mechanic)
+            );
+
+            const shieldBroken = hadShield && !hasShield && !died;
+
+            const afterHP = after?.hp ?? 0;
+
+            const damaged = afterHP < before.hp;
+
+            if (!damaged && !shieldBroken) continue;
+
+            if (died) {
+                element.classList.add("animation-pending-removal");
+            }
+
+            const healthHold = damaged
+                ? holdHealth(before.uid, before.hp, afterHP)
+                : null;
+
+            if (shieldBroken) {
+                holdShield(before.uid);
+            }
+
+            targets.push({
+                element,
+                uid: before.uid,
+                died,
+                shieldBroken,
+                healthHold,
+                afterHP,
+                baseHP: after?.baseHP ?? before.baseHP,
+                damage: damaged ? ability.amount : 0
+            });
+        }
+
+        if (targets.length === 0) return;
+
+        const deathrattles = targets
+            .filter(target => target.died)
+            .map(target =>
+                prepareDeathrattle(
+                    target.uid,
+                    current,
+                    previous
+                )
+            )
+            .filter(Boolean);
+
+        enqueue("AREA_DAMAGE", {
+            sourceUID: event.action.uid,
+            targets,
+            deathrattles
+        });
+    }
+
+    function debugDeathrattles(event, current, previous) {
+        if (!previous) return;
+
+        const previousCards = [
+            ...previous.board,
+            ...previous.opponent.board
+        ];
+
+        const currentUIDs = new Set(
+            [...current.board, ...current.opponent.board]
+                .map(card => Number(card.uid))
+        );
+
+        const deadCards = previousCards.filter(
+            card => !currentUIDs.has(Number(card.uid))
+        );
+
+        for (const card of deadCards) {
+            const deathrattles = (card.mechanics ?? []).filter(
+                mechanic => /^Deathrattle\s*:/i.test(mechanic)
+            );
+
+            if (deathrattles.length === 0) continue;
+
+            console.log("[Deathrattle Detected]", parseDeathrattle(card));
+
+            console.log("[Deathrattle Debug]", {
+                event,
+                deadCard: card,
+                deathrattles,
+                friendly: previous.board.some(
+                    minion => Number(minion.uid) === Number(card.uid)
+                ),
+                previousFriendlyHP: previous.hp,
+                currentFriendlyHP: current.hp,
+                previousEnemyHP: previous.opponent.hp,
+                currentEnemyHP: current.opponent.hp
+            });
+        }
+    }
+
     function process(event, current, previous) {
+        debugDeathrattles(event, current, previous);
+        if (event.action.type === "PLAY") {
+            const playedCard = [
+                ...current.board,
+                ...current.opponent.board
+            ].find(card => Number(card.uid) === Number(event.action.uid));
+            const ability = parseBattlecry(playedCard);
+
+            if (ability) {
+                
+            }
+            console.log("[Ability Debug]", {
+                event: event,
+                playedCard: playedCard,
+                previousFriendlyBoard: previous?.board,
+                currentFriendlyBoard: current.board,
+                previousEnemyBoard: previous?.opponent.board,
+                currentEnemyBoard: current.opponent.board,
+                previousFriendlyHP: previous?.hp,
+                currentFriendlyHP: current.hp,
+                previousEnemyHP: previous?.opponent.hp,
+                currentEnemyHP: current.opponent.hp
+            });
+            const card = current.opponent.board.find(
+                card => Number(card.uid) === Number(event.action.uid)
+            );
+
+            if (
+                event.from === current.opponent.username &&
+                card
+            ) {
+                queueEnemySummon(card);
+            }
+
+            if (ability?.type === "AREA_DAMAGE") {
+                prepareAreaDamage(event, ability, current, previous);
+            }
+
+            return;
+        }
+        if (event.action.type === "HERO_POWER") {
+            if (event.from !== current.opponent.username || !previous) {
+                return;
+            }
+
+            const previousUIDs = new Set(
+                previous.opponent.board.map(card => Number(card.uid))
+            );
+
+            const playedUIDs = new Set(
+                (current.latestActions ?? [])
+                    .filter(action =>
+                        action.from === current.opponent.username &&
+                        action.action.type === "PLAY"
+                    )
+                    .map(action => Number(action.action.uid))
+            );
+
+            const summonedCards = current.opponent.board.filter(
+                card =>
+                    !previousUIDs.has(Number(card.uid)) &&
+                    !playedUIDs.has(Number(card.uid))
+            );
+
+            for (const card of summonedCards) {
+                queueEnemySummon(card);
+            }
+
+            return;
+        }
         if (event.action.type !== "ATTACK") return;
 
+        prepareAttackEvent(event, current, previous);
+    }
+
+    function prepareAttackEvent(event, current, previous) {
+        const { uid, targetuid } = event.action;
+
+        const attacker = document.getElementById(uid);
+
+        const friendly = attacker
+            ? Boolean(attacker.closest("#friendly-board"))
+            : event.from !== current.opponent.username;
+
+        const target = Number(targetuid) === 0
+            ? document.getElementById(
+                friendly ? "enemy-hero" : "friendly-hero"
+            )
+            : document.getElementById(targetuid);
+
+        if (attacker?.classList.contains("minion") && target) {
+            const attack = prepareAttack(event, current, previous);
+
+            if (attack) {
+                enqueue("ATTACK", attack);
+            }
+
+            return;
+        }
+
+        // Preserve existing dying minions before reconciliation.
+        const survivingUIDs = new Set(
+            [...current.board, ...current.opponent.board]
+                .map(card => String(card.uid))
+        );
+
+        for (const element of [attacker, target]) {
+            if (
+                element?.classList.contains("minion") &&
+                !survivingUIDs.has(element.id)
+            ) {
+                element.classList.add("animation-pending-removal");
+            }
+        }
+
+        const preparation = Promise.resolve().then(() => {
+            return prepareAttack(event, current, previous);
+        });
+
+        enqueue("DEFERRED_ATTACK", preparation);
+    }
+
+    function prepareAttack(event, current, previous) {
         const { uid, targetuid } = event.action;
 
         const damage = calculateCombatDamage(
@@ -190,6 +1042,12 @@ const GameAnimations = (() => {
         const attacker = document.getElementById(uid);
 
         if (!attacker?.classList.contains("minion")) {
+            console.warn("[Animation] Missing attacker", {
+                event: event,
+                previous: previous,
+                current: current
+            });
+
             return;
         }
 
@@ -203,27 +1061,19 @@ const GameAnimations = (() => {
             )
             : document.getElementById(targetuid);
 
-        if (!target) return;
+        if (!target) {
+            console.warn("[Animation] Missing target", {
+                event: event,
+                previous: previous,
+                current: current
+            });
+
+            return;
+        }
 
         const container = document.querySelector(
             ".game-container"
         );
-
-        const boardRect = container.getBoundingClientRect();
-        const attackerRect = attacker.getBoundingClientRect();
-        const targetRect = target.getBoundingClientRect();
-
-        const startX =
-            attackerRect.left + attackerRect.width / 2;
-
-        const startY =
-            attackerRect.top + attackerRect.height / 2;
-
-        const targetX =
-            targetRect.left + targetRect.width / 2;
-
-        const targetY =
-            targetRect.top + targetRect.height / 2;
 
         const clone = attacker.cloneNode(true);
 
@@ -234,21 +1084,16 @@ const GameAnimations = (() => {
             "is-targetable",
             "is-targeting",
             "targeting-hover",
-            "drag-over"
+            "drag-over",
+            "summon-pending",
+            "animation-pending-removal",
+            "animation-hidden"
         );
+        
 
         clone.classList.add("animation-minion");
 
         clone.draggable = false;
-
-        clone.style.left =
-            `${attackerRect.left - boardRect.left}px`;
-
-        clone.style.top =
-            `${attackerRect.top - boardRect.top}px`;
-
-        clone.style.width = `${attackerRect.width}px`;
-        clone.style.height = `${attackerRect.height}px`;
 
         let targetClone = null;
 
@@ -270,7 +1115,8 @@ const GameAnimations = (() => {
                 "targeting-hover",
                 "drag-over",
                 "animation-pending-removal",
-                "animation-hidden"
+                "animation-hidden",
+                "summon-pending"
             );
 
             targetClone.classList.add("animation-minion");
@@ -278,16 +1124,6 @@ const GameAnimations = (() => {
 
             targetClone.draggable = false;
 
-            targetClone.style.left =
-                `${targetRect.left - boardRect.left}px`;
-
-            targetClone.style.top =
-                `${targetRect.top - boardRect.top}px`;
-
-            targetClone.style.width = `${targetRect.width}px`;
-            targetClone.style.height = `${targetRect.height}px`;
-
-            container.appendChild(targetClone);
         }
 
         const attackerDied =
@@ -306,6 +1142,32 @@ const GameAnimations = (() => {
             current
         );
 
+        const deathrattles = [];
+
+        if (attackerDied) {
+            const deathrattle = prepareDeathrattle(
+                uid,
+                current,
+                previous
+            );
+
+            if (deathrattle) {
+                deathrattles.push(deathrattle);
+            }
+        }
+
+        if (targetDied) {
+            const deathrattle = prepareDeathrattle(
+                targetuid,
+                current,
+                previous
+            );
+
+            if (deathrattle) {
+                deathrattles.push(deathrattle);
+            }
+        }
+
         if (damage?.attackerShieldBroken) {
             holdShield(uid);
         }
@@ -314,7 +1176,7 @@ const GameAnimations = (() => {
             holdShield(targetuid);
         }
 
-        queue.push({
+        return {
             container,
             attacker,
             attackerDied,
@@ -323,8 +1185,20 @@ const GameAnimations = (() => {
             targetClone,
             damage,
             healthHolds,
-            dx: targetX - startX,
-            dy: targetY - startY
+            deathrattles
+        };
+    }
+    
+    function enqueue(type, data) {
+        queue.push({
+            type,
+            data
+        });
+
+        console.log("[Animation] Queued", {
+            type: type,
+            pending: queue.length,
+            playing: playing
         });
 
         playQueue();
@@ -340,16 +1214,49 @@ const GameAnimations = (() => {
                 const animation = queue.shift();
 
                 try {
-                    await playAttack(animation);
+                    switch (animation.type) {
+                        case "ATTACK":
+                            await playAttack(animation.data);
+                            break;
+
+                        case "DEFERRED_ATTACK": {
+                            const attack = await animation.data;
+
+                            if (attack) {
+                                await playAttack(attack);
+                            }
+
+                            break;
+                        }
+                        case "CARD_REVEAL":
+                            await playEnemySummon(animation.data);
+                            break;
+
+                        case "AREA_DAMAGE":
+                            await playAreaDamage(animation.data);
+                            break;
+
+                        default:
+                            console.warn(
+                                "[GameAnimations] Unknown animation type:",
+                                animation.type
+                            );
+                    }
                 } catch (error) {
                     console.error(
-                        "[GameAnimations] Attack failed:",
+                        `[GameAnimations] ${animation.type} failed:`,
                         error
                     );
                 }
             }
         } finally {
             playing = false;
+        }
+    }
+
+    async function waitUntilIdle() {
+        while (playing || queue.length > 0) {
+            await new Promise(resolve => setTimeout(resolve, 50));
         }
     }
 
@@ -617,6 +1524,262 @@ const GameAnimations = (() => {
         element.querySelector(".divine-shield")?.remove();
     }
 
+    function positionCombatClone(clone, rect, boardRect) {
+        clone.style.left =
+            `${rect.left - boardRect.left}px`;
+
+        clone.style.top =
+            `${rect.top - boardRect.top}px`;
+
+        clone.style.width = `${rect.width}px`;
+        clone.style.height = `${rect.height}px`;
+    }
+
+    function playFireEffect(element) {
+        if (!element?.isConnected) return;
+
+        const container = document.querySelector(".game-container");
+        const boardRect = container.getBoundingClientRect();
+        const rect = element.getBoundingClientRect();
+
+        const x = rect.left - boardRect.left + rect.width / 2;
+        const y = rect.top - boardRect.top + rect.height / 2;
+
+        // Orange glow surrounding the minion
+        const glow = document.createElement("div");
+        glow.className = "fire-glow";
+
+        glow.style.left = `${x}px`;
+        glow.style.top = `${y}px`;
+        glow.style.width = `${rect.width * 1.8}px`;
+        glow.style.height = `${rect.height * 1.6}px`;
+
+        container.appendChild(glow);
+
+        const glowAnimation = glow.animate([
+            {
+                transform: "translate(-50%, -50%) scale(0.6)",
+                opacity: 0
+            },
+            {
+                transform: "translate(-50%, -50%) scale(1)",
+                opacity: 1,
+                offset: 0.2
+            },
+            {
+                transform: "translate(-50%, -50%) scale(1.2)",
+                opacity: 0
+            }
+        ], {
+            duration: 900,
+            easing: "ease-out"
+        });
+
+        glowAnimation.finished
+            .catch(() => {})
+            .finally(() => glow.remove());
+
+        // Rising flames
+        for (let i = 0; i < 14; i++) {
+            const flame = document.createElement("div");
+            flame.className = "fire-flame";
+
+            const width = rect.width * (0.3 + Math.random() * 0.4);
+            const height = rect.height * (0.5 + Math.random() * 0.6);
+
+            const offsetX = (Math.random() - 0.5) * rect.width;
+            const offsetY = rect.height * (0.1 + Math.random() * 0.3);
+
+            flame.style.left = `${x + offsetX}px`;
+            flame.style.top = `${y + offsetY}px`;
+            flame.style.width = `${width}px`;
+            flame.style.height = `${height}px`;
+            flame.style.opacity = "0";
+
+            container.appendChild(flame);
+
+            const drift = (Math.random() - 0.5) * rect.width * 0.5;
+            const rise = rect.height * (0.6 + Math.random() * 0.5);
+
+            const animation = flame.animate([
+                {
+                    transform: "translate(-50%, -100%) scale(0.3)",
+                    opacity: 0
+                },
+                {
+                    transform: "translate(-50%, -100%) scale(1)",
+                    opacity: 0.95,
+                    offset: 0.25
+                },
+                {
+                    transform: `translate(calc(-50% + ${drift}px),
+                        calc(-100% - ${rise * 0.5}px)) scale(0.8, 1.2)`,
+                    opacity: 0.7,
+                    offset: 0.6
+                },
+                {
+                    transform: `translate(calc(-50% + ${drift}px),
+                        calc(-100% - ${rise}px)) scale(0.2)`,
+                    opacity: 0
+                }
+            ], {
+                duration: 500 + Math.random() * 300,
+                delay: Math.random() * 200,
+                easing: "ease-out"
+            });
+
+            animation.finished
+                .catch(() => {})
+                .finally(() => flame.remove());
+        }
+
+        // Floating embers
+        for (let i = 0; i < 12; i++) {
+            const ember = document.createElement("div");
+            ember.className = "fire-ember";
+
+            const size = rect.width * (0.02 + Math.random() * 0.04);
+
+            ember.style.left =
+                `${x + (Math.random() - 0.5) * rect.width}px`;
+
+            ember.style.top =
+                `${y + Math.random() * rect.height * 0.4}px`;
+
+            ember.style.width = `${size}px`;
+            ember.style.height = `${size}px`;
+            ember.style.opacity = "0";
+
+            container.appendChild(ember);
+
+            const dx = (Math.random() - 0.5) * rect.width * 1.4;
+            const dy = -rect.height * (0.7 + Math.random());
+
+            const animation = ember.animate([
+                {
+                    transform: "translate(0, 0) scale(0.5)",
+                    opacity: 0
+                },
+                {
+                    opacity: 1,
+                    offset: 0.15
+                },
+                {
+                    transform: `translate(${dx}px, ${dy}px) scale(0.2)`,
+                    opacity: 0
+                }
+            ], {
+                duration: 700 + Math.random() * 400,
+                delay: Math.random() * 150,
+                easing: "ease-out"
+            });
+
+            animation.finished
+                .catch(() => {})
+                .finally(() => ember.remove());
+        }
+    }
+
+    async function playAreaDamage({
+        sourceUID,
+        targets,
+        deathrattles = []
+    }) {
+        // Allow the current board reconciliation to finish.
+        await Promise.resolve();
+
+        // Wait for the source minion's summon animation, if active.
+        await activeSummons.get(String(sourceUID));
+
+        const deathAnimations = [];
+
+        try {
+            // Engulf all affected minions simultaneously.
+            for (const target of targets) {
+                playFireEffect(target.element);
+            }
+
+            // Let the flames build before applying damage.
+            await new Promise(resolve => setTimeout(resolve, 250));
+
+            for (const target of targets) {
+                const { element } = target;
+
+                if (!element.isConnected) continue;
+
+                if (target.shieldBroken) {
+                    playShieldBreak(element);
+                    removeShield(element);
+                }
+
+                if (target.damage > 0) {
+                    const health = element.querySelector(".card-hp");
+
+                    if (health) {
+                        health.textContent = target.afterHP;
+
+                        health.classList.toggle(
+                            "is-damaged",
+                            target.afterHP < target.baseHP
+                        );
+                    }
+
+                    showDamage(element, target.damage);
+
+                    playImpact(element, 0, 0);
+                }
+
+                if (target.died) {
+                    const animation = element.animate([
+                        {
+                            opacity: 1,
+                            scale: "1",
+                            offset: 0
+                        },
+                        {
+                            opacity: 1,
+                            scale: "1.08",
+                            offset: 0.3
+                        },
+                        {
+                            opacity: 0,
+                            scale: "0.7",
+                            offset: 1
+                        }
+                    ], {
+                        duration: 450,
+                        easing: "ease-out",
+                        fill: "forwards"
+                    });
+
+                    deathAnimations.push(
+                        animation.finished.catch(() => {})
+                    );
+                }
+            }
+
+            await Promise.all(deathAnimations);
+
+            await new Promise(resolve => setTimeout(resolve, 250));
+
+        } finally {
+            for (const target of targets) {
+                if (target.healthHold) {
+                    releaseHealth(target.healthHold);
+                }
+
+                if (target.shieldBroken) {
+                    releaseShield(target.uid);
+                }
+
+                if (target.died && target.element.isConnected) {
+                    removeAndRecenter(target.element);
+                }
+            }
+        }
+        await playDeathrattles(deathrattles);
+    }
+
     async function playAttack({
         container,
         attacker,
@@ -626,9 +1789,36 @@ const GameAnimations = (() => {
         targetClone,
         damage,
         healthHolds,
-        dx,
-        dy
+        deathrattles = []
     }) {
+        const boardRect = container.getBoundingClientRect();
+        const attackerRect = attacker.getBoundingClientRect();
+        const targetRect = target.getBoundingClientRect();
+
+        const startX =
+            attackerRect.left + attackerRect.width / 2;
+
+        const startY =
+            attackerRect.top + attackerRect.height / 2;
+
+        const targetX =
+            targetRect.left + targetRect.width / 2;
+
+        const targetY =
+            targetRect.top + targetRect.height / 2;
+
+        const dx = targetX - startX;
+        const dy = targetY - startY;
+
+        positionCombatClone(clone, attackerRect, boardRect);
+
+        if (targetClone) {
+            positionCombatClone(targetClone, targetRect, boardRect);
+            container.appendChild(targetClone);
+
+            target.classList.add("animation-hidden");
+        }
+
         container.appendChild(clone);
 
         attacker.classList.add("animation-hidden");
@@ -789,12 +1979,283 @@ const GameAnimations = (() => {
                 removeAndRecenter(target);
             }
         }
+        await playDeathrattles(deathrattles);
+    }
+
+    function playSummonEffects(element) {
+        const container = document.querySelector(".game-container");
+
+        if (!container || !element.isConnected) return;
+
+        const boardRect = container.getBoundingClientRect();
+        const rect = element.getBoundingClientRect();
+
+        const x = rect.left - boardRect.left + rect.width / 2;
+        const y = rect.top - boardRect.top + rect.height / 2;
+
+        // Summoning glow
+        const glow = document.createElement("div");
+
+        glow.className = "summon-glow";
+        glow.style.left = `${x}px`;
+        glow.style.top = `${y}px`;
+        glow.style.width = `${rect.width * 1.8}px`;
+        glow.style.height = `${rect.height * 1.8}px`;
+
+        container.appendChild(glow);
+
+        const glowAnimation = glow.animate([
+            {
+                transform: "translate(-50%, -50%) scale(0.3)",
+                opacity: 0
+            },
+            {
+                transform: "translate(-50%, -50%) scale(0.85)",
+                opacity: 1,
+                offset: 0.3
+            },
+            {
+                transform: "translate(-50%, -50%) scale(1.3)",
+                opacity: 0
+            }
+        ], {
+            duration: 600,
+            easing: "ease-out"
+        });
+
+        glowAnimation.finished
+            .catch(() => {})
+            .finally(() => glow.remove());
+
+        // Summoning particles
+        for (let i = 0; i < 14; i++) {
+            const particle = document.createElement("div");
+
+            particle.className = "summon-particle";
+
+            const angle = Math.random() * Math.PI * 2;
+            const distance = rect.width * (0.4 + Math.random() * 0.7);
+
+            const dx = Math.cos(angle) * distance;
+            const dy = Math.sin(angle) * distance;
+
+            const size = rect.width * (0.02 + Math.random() * 0.04);
+
+            particle.style.left = `${x}px`;
+            particle.style.top = `${y}px`;
+            particle.style.width = `${size}px`;
+            particle.style.height = `${size}px`;
+
+            container.appendChild(particle);
+
+            const animation = particle.animate([
+                {
+                    transform: "translate(-50%, -50%) scale(0.5)",
+                    opacity: 0
+                },
+                {
+                    opacity: 1,
+                    offset: 0.15
+                },
+                {
+                    transform: `translate(${dx}px, ${dy}px) scale(0.2)`,
+                    opacity: 0
+                }
+            ], {
+                duration: 400 + Math.random() * 250,
+                easing: "ease-out"
+            });
+
+            animation.finished
+                .catch(() => {})
+                .finally(() => particle.remove());
+        }
+    }
+
+    function playSummon(element) {
+        if (!element?.isConnected) return;
+
+        playSummonEffects(element);
+
+        const animation = element.animate([
+            {
+                scale: "0.45",
+                opacity: 0,
+                offset: 0
+            },
+            {
+                scale: "0.85",
+                opacity: 0.8,
+                offset: 0.35
+            },
+            {
+                scale: "1.12",
+                opacity: 1,
+                offset: 0.65
+            },
+            {
+                scale: "0.97",
+                opacity: 1,
+                offset: 0.85
+            },
+            {
+                scale: "1",
+                opacity: 1,
+                offset: 1
+            }
+        ], {
+            duration: 450,
+            easing: "ease-out"
+        });
+
+        const uid = String(element.id);
+
+        const completion = animation.finished
+            .catch(() => {})
+            .finally(() => {
+                if (activeSummons.get(uid) === completion) {
+                    activeSummons.delete(uid);
+                }
+            });
+
+        activeSummons.set(uid, completion);
+
+        return completion;
+    }
+
+    async function playHeroDestruction(friendly) {
+        const hero = document.getElementById(
+            friendly ? "friendly-hero" : "enemy-hero"
+        );
+
+        const container = document.querySelector(".game-container");
+
+        if (!hero || !container) return;
+
+        // Set the defeated hero's health to zero
+        const health = document.getElementById(
+            friendly ? "friendly-hp" : "enemy-hp"
+        );
+
+        if (health) health.textContent = "0";
+
+        // Shake and flash
+        const shake = hero.animate([
+            { translate: "0 0", filter: "brightness(1)" },
+            { translate: "-6px 3px", filter: "brightness(1.5)" },
+            { translate: "7px -4px", filter: "brightness(2)" },
+            { translate: "-8px -2px", filter: "brightness(1.5)" },
+            { translate: "6px 4px", filter: "brightness(2.5)" },
+            { translate: "-3px 0", filter: "brightness(2)" },
+            { translate: "0 0", filter: "brightness(4)" }
+        ], {
+            duration: 450,
+            easing: "ease-in-out",
+            fill: "forwards"
+        });
+
+        await shake.finished.catch(() => {});
+
+        const heroRect = hero.getBoundingClientRect();
+        const boardRect = container.getBoundingClientRect();
+
+        const centerX =
+            heroRect.left - boardRect.left + heroRect.width / 2;
+
+        const centerY =
+            heroRect.top - boardRect.top + heroRect.height / 2;
+
+        // Create an explosion of fragments
+        const particles = [];
+
+        for (let i = 0; i < 32; i++) {
+            const particle = document.createElement("div");
+
+            particle.className = "hero-destruction-particle";
+
+            const angle = Math.random() * Math.PI * 2;
+            const distance =
+                heroRect.width * (0.6 + Math.random() * 1.4);
+
+            const dx = Math.cos(angle) * distance;
+            const dy = Math.sin(angle) * distance;
+
+            const size =
+                heroRect.width * (0.04 + Math.random() * 0.10);
+
+            particle.style.left = `${centerX}px`;
+            particle.style.top = `${centerY}px`;
+            particle.style.width = `${size}px`;
+            particle.style.height = `${size}px`;
+
+            container.appendChild(particle);
+
+            const animation = particle.animate([
+                {
+                    transform: "translate(-50%, -50%) scale(1)",
+                    opacity: 1
+                },
+                {
+                    transform: `translate(${dx}px, ${dy}px)
+                                rotate(${Math.random() * 720}deg)
+                                scale(0.2)`,
+                    opacity: 0
+                }
+            ], {
+                duration: 650 + Math.random() * 250,
+                easing: "cubic-bezier(0.1, 0.6, 0.3, 1)",
+                fill: "forwards"
+            });
+
+            particles.push(
+                animation.finished
+                    .catch(() => {})
+                    .finally(() => particle.remove())
+            );
+        }
+
+        // Collapse and fade the hero portrait
+        const destruction = hero.animate([
+            {
+                scale: "1",
+                opacity: 1,
+                filter: "brightness(4)"
+            },
+            {
+                scale: "1.15",
+                opacity: 0.8,
+                filter: "brightness(2)"
+            },
+            {
+                scale: "0.65",
+                opacity: 0,
+                filter: "brightness(0)"
+            }
+        ], {
+            duration: 500,
+            easing: "ease-out",
+            fill: "forwards"
+        });
+
+        shake.cancel();
+
+        await Promise.all([
+            destruction.finished.catch(() => {}),
+            ...particles
+        ]);
+
+        hero.style.visibility = "hidden";
+        destruction.cancel();
     }
 
     return {
         process,
         getDisplayedHealth,
-        getDisplayedShield
+        getDisplayedShield,
+        waitUntilIdle,
+        playHeroDestruction,
+        playSummon,
+        isSummonPending
     };
 
 })();

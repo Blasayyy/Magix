@@ -917,7 +917,6 @@
 }
 
 .game-container .minion.animation-pending-removal {
-    visibility: hidden;
     pointer-events: none;
 }
 
@@ -961,4 +960,270 @@
     transform-origin: center;
 
     will-change: transform, opacity, filter;
+}
+
+.game-container .card.enemy-card-reveal {
+    position: absolute;
+
+    left: 13%;
+    top: 42%;
+
+    width: 25cqh;
+    height: auto;
+    aspect-ratio: 256 / 363;
+
+    margin: 0;
+
+    transform: translate(-50%, -50%);
+
+    z-index: 1600;
+    pointer-events: none;
+    user-select: none;
+
+    filter: drop-shadow(0 0.8cqh 1.2cqh #000b);
+
+    transition: none;
+    will-change: transform, opacity;
+}
+
+.game-container .hero-destruction-particle {
+    position: absolute;
+    z-index: 1900;
+
+    pointer-events: none;
+
+    background: linear-gradient(
+        135deg,
+        #fff3c4,
+        #d4a34c 40%,
+        #785020 75%,
+        #39200e
+    );
+
+    clip-path: polygon(
+        15% 0%,
+        100% 25%,
+        75% 100%,
+        0% 65%
+    );
+
+    will-change: transform, opacity;
+}
+
+.game-container .hero-destruction-particle:nth-child(3n) {
+    background: linear-gradient(
+        135deg,
+        #ffffff,
+        #ffb347,
+        #c45212
+    );
+}
+
+.game-container .hero-destruction-particle:nth-child(4n) {
+    background: linear-gradient(
+        135deg,
+        #b7a18a,
+        #594534,
+        #241b14
+    );
+}
+
+/* =========================
+   Summoning effects
+   ========================= */
+
+.game-container .summon-glow {
+    position: absolute;
+    z-index: 1;
+
+    pointer-events: none;
+    border-radius: 50%;
+
+    background: radial-gradient(
+        ellipse,
+        #fff5c4cc 0%,
+        #ffd36b99 25%,
+        #ffad3333 50%,
+        transparent 70%
+    );
+
+    will-change: transform, opacity;
+}
+
+.game-container .summon-particle {
+    position: absolute;
+    z-index: 1450;
+
+    pointer-events: none;
+    border-radius: 50%;
+
+    background: #fff3bd;
+
+    box-shadow:
+        0 0 0.4cqh #ffda75,
+        0 0 0.8cqh #ffaa33;
+
+    will-change: transform, opacity;
+}
+
+/* Pending enemy summons */
+
+.game-container .card.minion.summon-pending {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+/* Fire damage effects */
+
+.game-container .fire-flame {
+    position: absolute;
+    z-index: 1550;
+    pointer-events: none;
+
+    border-radius: 45% 55% 35% 35%;
+    background: radial-gradient(
+        ellipse at 50% 80%,
+        #fff9c4 0%,
+        #ffdc50 15%,
+        #ff9800 35%,
+        #ff4500 55%,
+        #b91c1c88 70%,
+        transparent 85%
+    );
+
+    transform-origin: center bottom;
+    mix-blend-mode: screen;
+    will-change: transform, opacity;
+}
+
+.game-container .fire-glow {
+    position: absolute;
+    z-index: 1450;
+    pointer-events: none;
+    border-radius: 50%;
+
+    background: radial-gradient(
+        ellipse,
+        #ffb300bb 0%,
+        #ff450088 35%,
+        #ff220033 60%,
+        transparent 75%
+    );
+
+    will-change: transform, opacity;
+}
+
+.game-container .fire-ember {
+    position: absolute;
+    z-index: 1650;
+    pointer-events: none;
+    border-radius: 50%;
+
+    background: #ffdf70;
+    box-shadow:
+        0 0 0.5cqh #ff9800,
+        0 0 1cqh #ff4500;
+
+    will-change: transform, opacity;
+}
+
+/* Deathrattle fireball */
+
+.game-container .deathrattle-fireball {
+    position: absolute;
+    width: 4.5cqh;
+    height: 4.5cqh;
+    z-index: 1750;
+    pointer-events: none;
+    border-radius: 50%;
+
+    background: radial-gradient(
+        circle,
+        #ffffff 0%,
+        #fff5a0 15%,
+        #ffcc00 35%,
+        #ff6600 55%,
+        #ff2200 70%,
+        transparent 80%
+    );
+
+    box-shadow:
+        0 0 1cqh #ffcc00,
+        0 0 2cqh #ff6600,
+        0 0 3cqh #ff220088;
+
+    will-change: transform, opacity;
+}
+
+.game-container .fireball-trail {
+    position: absolute;
+    z-index: 1740;
+    pointer-events: none;
+    border-radius: 50%;
+
+    background: radial-gradient(
+        circle,
+        #fff5a0,
+        #ff9800 35%,
+        #ff450088 60%,
+        transparent 80%
+    );
+
+    will-change: transform, opacity;
+}
+
+/* Fireball impact explosion */
+
+.game-container .explosion-flash {
+    position: absolute;
+    z-index: 1750;
+    pointer-events: none;
+    border-radius: 50%;
+
+    background: radial-gradient(
+        circle,
+        #ffffff 0%,
+        #fff5b0 20%,
+        #ffcc33 35%,
+        #ff6600 50%,
+        #ff220088 65%,
+        transparent 75%
+    );
+
+    will-change: transform, opacity;
+}
+
+.game-container .explosion-spark {
+    position: absolute;
+    z-index: 1760;
+    pointer-events: none;
+    border-radius: 50%;
+
+    background: #ffdd66;
+
+    box-shadow:
+        0 0 0.5cqh #ff9800,
+        0 0 1cqh #ff4500;
+
+    will-change: transform, opacity;
+}
+
+.game-container .explosion-smoke {
+    position: absolute;
+    z-index: 1740;
+    pointer-events: none;
+    border-radius: 50%;
+
+    background: radial-gradient(
+        circle,
+        #65534acc 0%,
+        #40363099 35%,
+        #29232155 60%,
+        transparent 75%
+    );
+
+    will-change: transform, opacity;
 }

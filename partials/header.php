@@ -15,6 +15,7 @@
         <script src="javascript/card-definitions.js"></script>
         <script src="javascript/card-catalog.js"></script>
         <script src="javascript/card-art.js"></script>
+        <script src="javascript/card-renderer.js"></script>
         <script src="javascript/card-preview.js"></script>
         <script src="javascript/board.js"></script>
         <script src="javascript/targeting.js"></script>

@@ -65,7 +65,7 @@ const state = async () => {
         // Handle completed matches
         if (data === "LAST_GAME_WON" || data === "LAST_GAME_LOST") {
             shouldContinue = false;
-            endGame(data);
+            await endGame(data);
             return;
         }
 
@@ -498,8 +498,26 @@ const endTurn = () => {
     return GameAPI.sendAction("END_TURN");
 };
 
-const endGame = (result) => {
-    const outcome = result === "LAST_GAME_WON" ? "won" : "lost";
+let endingGame = false;
+
+const endGame = async (result) => {
+    if (endingGame) return;
+
+    endingGame = true;
+
+    const won = result === "LAST_GAME_WON";
+
+    try {
+        await GameAnimations.waitUntilIdle();
+
+        await GameAnimations.playHeroDestruction(!won);
+
+    } catch (error) {
+        console.error("[Endgame] Animation failed:", error);
+    }
+
+    const outcome = won ? "won" : "lost";
+
     window.location.href = `endgame.php?result=${outcome}`;
 };
 

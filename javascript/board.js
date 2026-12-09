@@ -1,12 +1,71 @@
 const BoardRenderer = (() => {
 
+    const initializedBoards = new WeakSet();
+
+    function capturePositions(container) {
+        const positions = new Map();
+
+        for (const element of container.children) {
+            if (
+                element.classList.contains("minion") &&
+                !element.classList.contains("animation-pending-removal") &&
+                !element.classList.contains("summon-pending")
+            ) {
+                positions.set(
+                    element,
+                    element.getBoundingClientRect()
+                );
+            }
+        }
+
+        return positions;
+    }
+
+    function animateReposition(container, previousPositions) {
+        for (const [element, previous] of previousPositions) {
+            if (
+                element.parentElement !== container ||
+                element.classList.contains("animation-pending-removal") ||
+                element.classList.contains("summon-pending")
+            ) {
+                continue;
+            }
+
+            const current = element.getBoundingClientRect();
+
+            const dx = previous.left - current.left;
+            const dy = previous.top - current.top;
+
+            if (Math.abs(dx) < 1 && Math.abs(dy) < 1) {
+                continue;
+            }
+
+            element.animate([
+                {
+                    translate: `${dx}px ${dy}px`
+                },
+                {
+                    translate: "0px 0px"
+                }
+            ], {
+                duration: 250,
+                easing: "cubic-bezier(0.2, 0.8, 0.2, 1)"
+            });
+        }
+    }
+
     function reconcile(container, cards, createCard, updateCard) {
+        const isInitialRender = !initializedBoards.has(container);
         const existingCards = new Map(
             Array.from(container.children).map(element => [
                 element.id,
                 element
             ])
         );
+
+        const previousPositions = capturePositions(container);
+
+        const summonedMinions = [];
 
         const activeUIDs = new Set(
             cards.map(card => String(card.uid))
@@ -30,7 +89,9 @@ const BoardRenderer = (() => {
 
             let element = existingCards.get(uid);
 
-            if (!element) {
+            const isNewCard = !element;
+
+            if (isNewCard) {
                 element = createCard(card);
             }
 
@@ -50,7 +111,47 @@ const BoardRenderer = (() => {
                     elementAtIndex ?? null
                 );
             }
+
+            if (
+                isNewCard &&
+                !isInitialRender &&
+                element.classList.contains("minion")
+            ) {
+                if (GameAnimations.isSummonPending(uid)) {
+                    element.classList.add("summon-pending");
+                }
+
+                summonedMinions.push(element);
+            }
         });
+
+        if (summonedMinions.length > 0) {
+            animateReposition(container, previousPositions);
+
+            for (const element of summonedMinions) {
+                if (!element.classList.contains("summon-pending")) {
+                    GameAnimations.playSummon(element);
+                }
+            }
+        }
+
+        initializedBoards.add(container);
+    }
+
+    function materializeMinion(element) {
+        const container = element?.parentElement;
+
+        if (!container) return;
+
+        const previousPositions = capturePositions(container);
+
+        element.classList.remove("summon-pending");
+
+        animateReposition(container, previousPositions);
+
+        if (!element.classList.contains("animation-pending-removal")) {
+            return GameAnimations.playSummon(element);
+        }
     }
 
     function updateStats(element, card) {
@@ -176,6 +277,7 @@ const BoardRenderer = (() => {
     return {
         reconcile,
         updateStats,
-        updateBoardCard
+        updateBoardCard,
+        materializeMinion
     };
 })();

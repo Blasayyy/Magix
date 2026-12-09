@@ -16,6 +16,7 @@ const GameAPI = (() => {
 
         actionInProgress = true;
         lastActionTime = now;
+        const previousState = GameState.getCurrent();
 
         try {
             const formData = new FormData();
@@ -41,6 +42,38 @@ const GameAPI = (() => {
 
             // Immediately synchronize the updated game state
             if (GameState.isValid(result)) {
+
+                const isLethalAttack =
+                    type === "ATTACK" &&
+                    Number(parameters.targetuid) === 0 &&
+                    previousState?.opponent.hp > 0 &&
+                    result.opponent.hp <= 0;
+
+                if (isLethalAttack) {
+                    const previousActionIDs = new Set(
+                        (previousState.latestActions ?? [])
+                            .map(event => event.id)
+                    );
+
+                    const hasAttackEvent = (result.latestActions ?? []).some(
+                        event =>
+                            !previousActionIDs.has(event.id) &&
+                            event.action.type === "ATTACK" &&
+                            Number(event.action.uid) === Number(parameters.uid) &&
+                            Number(event.action.targetuid) === 0
+                    );
+
+                    if (!hasAttackEvent) {
+                        GameAnimations.process({
+                            action: {
+                                type: "ATTACK",
+                                uid: parameters.uid,
+                                targetuid: 0
+                            }
+                        }, result, previousState);
+                    }
+                }
+
                 GameState.update(result);
             }
 
