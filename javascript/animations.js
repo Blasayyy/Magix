@@ -8,6 +8,7 @@ const GameAnimations = (() => {
     const pendingSummons = new Set();
     const activeSummons = new Map();
     const preparedDeathrattles = new Set();
+    let lastObservedEnemyHeroAttack = null;
 
     const {
         holdShield,
@@ -25,6 +26,7 @@ const GameAnimations = (() => {
         playBuffPulse,
         playBuffTransfer,
         playDestructionWave,
+        playFelWave,
         playDisintegration,
         showDamage,
         playImpact,
@@ -131,54 +133,6 @@ const GameAnimations = (() => {
             });
     }
 
-    function getBattlecry(card) {
-        return (card?.mechanics ?? []).find(mechanic =>
-            /^Battlecry\s*:/i.test(mechanic)
-        ) ?? null;
-    }
-
-    function parseBattlecry(card) {
-        const battlecry = getBattlecry(card);
-
-        if (!battlecry) return null;
-
-        const areaDamage = battlecry.match(
-            /^Battlecry\s*:\s*Deal\s+(\d+)\s+to all enemy minions$/i
-        );
-
-        if (areaDamage) {
-            return {
-                type: "AREA_DAMAGE",
-                amount: Number(areaDamage[1]),
-                target: "ENEMY_MINIONS"
-            };
-        }
-
-        const leech = battlecry.match(
-            /^Battlecry\s*:\s*Leech\s+(\d+)\s+HP from the opponent's hero$/i
-        );
-
-        if (leech) {
-            return {
-                type: "LIFE_LEECH",
-                amount: Number(leech[1])
-            };
-        }
-
-        const selfDamage = battlecry.match(
-            /^Battlecry\s*:\s*Deal\s+(\d+)\s+HP to your hero$/i
-        );
-
-        if (selfDamage) {
-            return {
-                type: "SELF_DAMAGE",
-                amount: Number(selfDamage[1])
-            };
-        }
-
-        return null;
-    }
-
     function parseDeathrattle(card) {
         const mechanic = (card?.mechanics ?? []).find(
             mechanic => /^Deathrattle\s*:/i.test(mechanic)
@@ -268,8 +222,6 @@ const GameAnimations = (() => {
                 : current.opponent.hp;
 
             const healthKey = `${side}-hp`;
-
-            const pending = healthOverrides.get(healthKey);
 
             const displayedBefore = getPendingHealth(
                 healthKey,
@@ -384,77 +336,37 @@ const GameAnimations = (() => {
         }
     }
 
-    function prepareAreaDamage(event, ability, current, previous) {
-        if (!previous) return;
+    function prepareAreaDamage(event, card, current, previous) {
+        const plan = AbilityInterpreter.areaDamageBattlecry(event, card, previous, current);
+        queueAreaDamage(event, plan, current, previous, event.action.uid);
+    }
 
-        const friendly = event.from !== current.opponent.username;
-
-        const previousTargets = friendly
-            ? previous.opponent.board
-            : previous.board;
-
-        const currentTargets = friendly
-            ? current.opponent.board
-            : current.board;
-
+    function queueAreaDamage(event, plan, current, previous, sourceUID, originRect) {
         const targets = [];
 
-        for (const before of previousTargets) {
-            const after = currentTargets.find(
-                card => Number(card.uid) === Number(before.uid)
-            );
-
+        for (const { before, after, damage, shieldBroken } of plan.minions) {
             const element = document.getElementById(before.uid);
-
-            if (!element?.classList.contains("minion")) continue;
-
-            if (element.classList.contains("animation-pending-removal")) {
-                continue;
-            }
+            if (!element?.classList.contains("minion") ||
+                element.classList.contains("animation-pending-removal")) continue;
 
             const died = !after;
-
-            const hadShield = (before.mechanics ?? []).some(
-                mechanic => /^Divine Shield/i.test(mechanic)
-            );
-
-            const hasShield = (after?.mechanics ?? []).some(
-                mechanic => /^Divine Shield/i.test(mechanic)
-            );
-
-            const shieldBroken = hadShield && !hasShield && !died;
-
-            const afterHP = after?.hp ?? 0;
-
-            const damaged = afterHP < before.hp;
-
-            if (!damaged && !shieldBroken) continue;
-
-            if (died) {
-                element.classList.add("animation-pending-removal");
-            }
-
-            const healthHold = damaged
-                ? holdHealth(before.uid, before.hp, afterHP)
-                : null;
-
-            if (shieldBroken) {
-                holdShield(before.uid);
-            }
+            if (died) element.classList.add("animation-pending-removal");
+            if (shieldBroken) holdShield(before.uid);
 
             targets.push({
                 element,
                 uid: before.uid,
                 died,
                 shieldBroken,
-                healthHold,
-                afterHP,
-                baseHP: after?.baseHP ?? before.baseHP,
-                damage: damaged ? ability.amount : 0
+                healthHold: damage > 0 ? holdHealth(before.uid, before.hp, after?.hp ?? 0) : null,
+                after: after ?? { ...before, hp: 0 },
+                damage
             });
         }
 
-        if (targets.length === 0) return;
+        if (targets.length === 0 && plan.heroes.length === 0) return;
+
+        const heroHits = plan.heroes.map(holdHeroChange);
 
         const deathrattles = targets
             .filter(target => target.died)
@@ -468,10 +380,16 @@ const GameAnimations = (() => {
             .filter(Boolean);
 
         enqueue("AREA_DAMAGE", {
-            sourceUID: event.action.uid,
+            sourceUID,
+            originRect,
+            visual: plan.visual,
             targets,
+            heroHits,
             deathrattles
         });
+        queueDeathrattleSummons(
+            event, current, previous, targets.filter(target => target.died).map(target => target.uid)
+        );
     }
 
     function debugDeathrattles(event, current, previous) {
@@ -563,99 +481,6 @@ const GameAnimations = (() => {
 
             await new Promise(
                 resolve => setTimeout(resolve, 650)
-            );
-
-        } finally {
-            releaseHealth(healthHold);
-        }
-    }
-
-    function prepareSelfDamage(event, ability, current, previous) {
-        if (!previous) return;
-
-        const friendly = event.from !== current.opponent.username;
-        const side = friendly ? "friendly" : "enemy";
-
-        const before = friendly
-            ? previous.hp
-            : previous.opponent.hp;
-
-        const after = friendly
-            ? current.hp
-            : current.opponent.hp;
-
-        const damage = before - after;
-
-        if (damage <= 0 || damage > ability.amount) return;
-
-        const healthHold = holdHealth(
-            `${side}-hp`,
-            before,
-            after
-        );
-
-        enqueue("SELF_DAMAGE", {
-            sourceUID: event.action.uid,
-            side,
-            damage,
-            healthHold
-        });
-    }
-
-    async function playSelfDamage({
-        sourceUID,
-        side,
-        damage,
-        healthHold
-    }) {
-        try {
-            // Wait for the board renderer and summon animation.
-            await Promise.resolve();
-            await activeSummons.get(String(sourceUID));
-
-            const container = document.querySelector(
-                ".game-container"
-            );
-
-            const source = document.getElementById(sourceUID);
-
-            const hero = document.getElementById(
-                `${side}-hero`
-            );
-
-            if (source?.isConnected && hero?.isConnected) {
-                const boardRect = container.getBoundingClientRect();
-                const sourceRect = source.getBoundingClientRect();
-
-                const origin = {
-                    x: sourceRect.left - boardRect.left
-                        + sourceRect.width / 2,
-
-                    y: sourceRect.top - boardRect.top
-                        + sourceRect.height / 2
-                };
-
-                await playFireball(origin, hero);
-            }
-
-            releaseHealth(healthHold);
-
-            const health = document.getElementById(
-                healthHold.key
-            );
-
-            if (health) {
-                health.textContent = getDisplayedHealth(
-                    healthHold.key,
-                    healthHold.entry.after
-                );
-            }
-
-            showDamage(hero, damage);
-            playImpact(hero, 0, 0);
-
-            await new Promise(
-                resolve => setTimeout(resolve, 400)
             );
 
         } finally {
@@ -842,6 +667,17 @@ const GameAnimations = (() => {
         if (event.action.type !== "END_TURN") return;
         if (previous.yourTurn === current.yourTurn) return;
 
+        // A shared board delta cannot identify which turn transition caused it.
+        const previousActionIDs = new Set(
+            (previous.latestActions ?? []).map(action => String(action.id))
+        );
+        const hasOtherTurnEnding = (current.latestActions ?? []).some(action =>
+            action.action.type === "END_TURN" &&
+            String(action.id) !== String(event.id) &&
+            !previousActionIDs.has(String(action.id))
+        );
+        if (hasOtherTurnEnding) return;
+
         const friendly = current.yourTurn;
 
         const beforeBoard = friendly
@@ -899,151 +735,117 @@ const GameAnimations = (() => {
         }
     }
 
-    function prepareLifeLeech(event, ability, current, previous) {
-        if (!previous) return;
+    function holdHeroChange(change) {
+        if (!change) return null;
+        return {
+            ...change,
+            hold: holdHealth(`${change.side}-hp`, change.before, change.after)
+        };
+    }
 
-        const friendly = event.from !== current.opponent.username;
+    function applyHeroHealth(change) {
+        if (!change?.hold) return;
+        const { hold, side } = change;
+        releaseHealth(hold);
+        change.hold = null;
 
-        const receiverSide = friendly ? "friendly" : "enemy";
-        const victimSide = friendly ? "enemy" : "friendly";
-
-        const receiverBefore = friendly
-            ? previous.hp
-            : previous.opponent.hp;
-
-        const receiverAfter = friendly
-            ? current.hp
-            : current.opponent.hp;
-
-        const victimBefore = friendly
-            ? previous.opponent.hp
-            : previous.hp;
-
-        const victimAfter = friendly
-            ? current.opponent.hp
-            : current.hp;
-
-        const damage = victimBefore - victimAfter;
-        const healing = receiverAfter - receiverBefore;
-
-        // Avoid attributing unrelated HP changes to this ability.
-        if (
-            damage <= 0 ||
-            damage > ability.amount ||
-            healing < 0 ||
-            healing > ability.amount
-        ) {
-            return;
+        const health = document.getElementById(hold.key);
+        if (health) {
+            const latest = GameState.getCurrent();
+            const hero = side === "friendly" ? latest : latest?.opponent;
+            health.textContent = getDisplayedHealth(hold.key, hero?.hp ?? hold.entry.after);
         }
+    }
 
-        const damageHold = holdHealth(
-            `${victimSide}-hp`,
-            victimBefore,
-            victimAfter
-        );
+    function showHeroHealthChange(change) {
+        applyHeroHealth(change);
+        const hero = document.getElementById(`${change.side}-hero`);
+        if (change.delta > 0) {
+            playHealingEffect(hero);
+        } else {
+            playImpact(hero, 0, 0);
+        }
+        showDamage(hero, Math.abs(change.delta), change.delta > 0);
+    }
 
-        const healingHold = healing > 0
-            ? holdHealth(
-                `${receiverSide}-hp`,
-                receiverBefore,
-                receiverAfter
-            )
-            : null;
+    function prepareHeroBattlecry(event, card, current, previous) {
+        const plan = AbilityInterpreter.heroBattlecry(event, card, previous, current);
+        if (!plan) return;
 
-        enqueue("LIFE_LEECH", {
-            sourceUID: event.action.uid,
-            receiverSide,
-            victimSide,
-            damage,
-            healing,
-            damageHold,
-            healingHold
+        enqueue("HERO_BATTLECRY", {
+            ...plan,
+            damage: holdHeroChange(plan.damage),
+            healing: holdHeroChange(plan.healing)
         });
     }
 
-    async function playLifeLeech({
-        sourceUID,
-        receiverSide,
-        victimSide,
-        damage,
-        healing,
-        damageHold,
-        healingHold
-    }) {
-        function applyHealth(hold) {
-            if (!hold) return;
-
-            releaseHealth(hold);
-
-            const element = document.getElementById(hold.key);
-
-            if (element) {
-                element.textContent = getDisplayedHealth(
-                    hold.key,
-                    hold.entry.after
-                );
-            }
-        }
-
+    async function playHeroBattlecry({ sourceUID, damage, healing, transferTo }) {
         try {
-            // Wait for rendering and the original summon.
             await Promise.resolve();
             await activeSummons.get(String(sourceUID));
 
             const source = document.getElementById(sourceUID);
-
-            const victim = document.getElementById(
-                `${victimSide}-hero`
-            );
-
-            const receiver = document.getElementById(
-                `${receiverSide}-hero`
-            );
-
-            // Signal Battlecry activation.
-            if (source?.isConnected) {
-                playBuffPulse(source);
+            if (transferTo) {
+                if (source?.isConnected) playBuffPulse(source);
+                await new Promise(resolve => setTimeout(resolve, 250));
+                showHeroHealthChange(damage);
+                await playBuffTransfer(
+                    document.getElementById(`${damage.side}-hero`),
+                    document.getElementById(`${transferTo}-hero`),
+                    "leech-particle"
+                );
+            } else if (damage) {
+                const hero = document.getElementById(`${damage.side}-hero`);
+                const container = document.querySelector(".game-container");
+                if (container && source?.isConnected && hero?.isConnected) {
+                    const boardRect = container.getBoundingClientRect();
+                    const sourceRect = source.getBoundingClientRect();
+                    await playFireball({
+                        x: sourceRect.left - boardRect.left + sourceRect.width / 2,
+                        y: sourceRect.top - boardRect.top + sourceRect.height / 2
+                    }, hero);
+                }
+                showHeroHealthChange(damage);
+            } else {
+                if (source?.isConnected) playBuffPulse(source);
+                await new Promise(resolve => setTimeout(resolve, 300));
             }
 
-            await new Promise(
-                resolve => setTimeout(resolve, 250)
-            );
-
-            // Extract health from the opposing hero.
-            applyHealth(damageHold);
-
-            showDamage(victim, damage);
-            playImpact(victim, 0, 0);
-
-            // Transfer the stolen life energy.
-            await playBuffTransfer(
-                victim,
-                receiver,
-                "leech-particle"
-            );
-
-            // Restore health to the receiving hero.
-            applyHealth(healingHold);
-
-            if (healing > 0) {
-                playHealingEffect(receiver);
-                showDamage(receiver, healing, true);
-            }
-
-            await new Promise(
-                resolve => setTimeout(
-                    resolve,
-                    healing > 0 ? 650 : 250
-                )
-            );
-
+            if (healing) showHeroHealthChange(healing);
+            const duration = healing ? 650 : transferTo ? 250 : 400;
+            await new Promise(resolve => setTimeout(resolve, duration));
         } finally {
-            releaseHealth(damageHold);
-
-            if (healingHold) {
-                releaseHealth(healingHold);
-            }
+            applyHeroHealth(damage);
+            applyHeroHealth(healing);
         }
+    }
+
+    function queueDeathrattleSummons(event, current, previous, affectedUIDs) {
+        if (!AbilityInterpreter.isOnlyFreshAction(event, previous, current)) return;
+
+        const diff = StateDiff.compare(previous, current);
+        const affected = new Set(affectedUIDs.map(String));
+        if (diff.ownershipChanged.length || diff.modified.some(change => change.changes.cardId) ||
+            diff.leftBoard.some(entry => !affected.has(String(entry.card.uid)))) {
+            return;
+        }
+
+        const sources = diff.leftBoard.filter(({ card }) =>
+            (card.mechanics ?? []).some(mechanic =>
+                /^Deathrattle\s*:\s*(Spawn|Summon)\b/i.test(mechanic)
+            )
+        );
+        if (sources.length !== 1) return;
+
+        const spawnedUIDs = diff.enteredBoard
+            .filter(({ side, card }) =>
+                side === sources[0].side && String(card.uid) !== String(event.action.uid)
+            )
+            .map(({ card }) => String(card.uid));
+        if (!spawnedUIDs.length || spawnedUIDs.some(uid => pendingSummons.has(uid))) return;
+
+        spawnedUIDs.forEach(uid => pendingSummons.add(uid));
+        enqueue("DEATHRATTLE_SUMMON", spawnedUIDs);
     }
 
     function prepareSpawnBattlecry(event, card, current, previous) {
@@ -1056,65 +858,57 @@ const GameAnimations = (() => {
 
         if (!hasSpawnBattlecry) return;
 
-        const friendly = event.from !== current.opponent.username;
+        if (!AbilityInterpreter.isOnlyFreshAction(event, previous, current)) return;
 
-        const beforeBoard = friendly
-            ? previous.board
-            : previous.opponent.board;
+        const diff = StateDiff.compare(previous, current);
+        // These changes can signal another effect with its own summons.
+        if (diff.leftBoard.length || diff.ownershipChanged.length ||
+            diff.modified.some(change => change.changes.cardId)) {
+            return;
+        }
 
-        const afterBoard = friendly
-            ? current.board
-            : current.opponent.board;
+        const side = event.from === current.opponent.username ? "enemy" : "friendly";
+        const spawnedUIDs = diff.enteredBoard
+            .filter(entry => entry.side === side && String(entry.card.uid) !== String(card.uid))
+            .map(entry => String(entry.card.uid));
+        if (!spawnedUIDs.length || spawnedUIDs.some(uid => pendingSummons.has(uid))) return;
 
-        const previousUIDs = new Set(
-            beforeBoard.map(minion => String(minion.uid))
-        );
-
-        const playedUIDs = new Set(
-            (current.latestActions ?? [])
-                .filter(action => action.action.type === "PLAY")
-                .map(action => String(action.action.uid))
-        );
-
-        const spawnedCards = afterBoard.filter(minion =>
-            !previousUIDs.has(String(minion.uid)) &&
-            !playedUIDs.has(String(minion.uid)) &&
-            String(minion.uid) !== String(card.uid)
-        );
-
-        if (spawnedCards.length !== 1) return;
-
-        const spawnedUID = String(spawnedCards[0].uid);
-
-        if (pendingSummons.has(spawnedUID)) return;
-
-        pendingSummons.add(spawnedUID);
-
+        spawnedUIDs.forEach(uid => pendingSummons.add(uid));
         enqueue("SPAWN_BATTLECRY", {
             sourceUID: card.uid,
-            spawnedUID
+            spawnedUIDs
         });
     }
 
-    async function playSpawnBattlecry({
-        sourceUID,
-        spawnedUID
-    }) {
-        let materialized = false;
+    async function materializeSummons(spawnedUIDs) {
+        let nextSpawn = 0;
 
-        function materialize() {
-            if (materialized) return;
+        async function materialize(uid) {
+            pendingSummons.delete(uid);
 
-            materialized = true;
-            pendingSummons.delete(String(spawnedUID));
-
-            const element = document.getElementById(spawnedUID);
+            const element = document.getElementById(uid);
 
             if (element?.isConnected) {
                 return BoardRenderer.materializeMinion(element);
             }
         }
 
+        try {
+            // Reconcile the new snapshot even if the preceding effect completed immediately.
+            await Promise.resolve();
+            // Let each reposition finish before inserting the next minion.
+            while (nextSpawn < spawnedUIDs.length) {
+                const uid = spawnedUIDs[nextSpawn];
+                nextSpawn++;
+                await materialize(uid);
+            }
+        } finally {
+            // Attempt all remaining insertions even if one animation failed.
+            await Promise.allSettled(spawnedUIDs.slice(nextSpawn).map(materialize));
+        }
+    }
+
+    async function playSpawnBattlecry({ sourceUID, spawnedUIDs }) {
         try {
             // Allow the board renderer to finish first.
             await Promise.resolve();
@@ -1131,77 +925,76 @@ const GameAnimations = (() => {
                     resolve => setTimeout(resolve, 300)
                 );
             }
-
-            // Materialize the additional minion.
-            await materialize();
-
         } finally {
-            // Never leave the spawned minion permanently hidden.
-            await materialize();
+            await materializeSummons(spawnedUIDs);
+        }
+    }
+
+    function prepareStatBuffs(event, current, previous) {
+        const plan = AbilityInterpreter.statBuffs(event, previous, current);
+        if (!plan.length) return false;
+        const targets = plan.map(({card, before, sourceUID}) => ({
+            card, sourceUID,
+            attackHold: card.atk > before.atk
+                ? AnimationOverrides.holdAttack(card.uid, before.atk, card.atk) : null,
+            healthHold: card.hp > before.hp
+                ? holdHealth(card.uid, before.hp, card.hp) : null,
+            attackGain: card.atk - before.atk,
+            healthGain: card.baseHP - before.baseHP
+        }));
+        enqueue("STAT_BUFF", targets);
+        return true;
+    }
+
+    async function playStatBuff(targets) {
+        function release(t) {
+            if (t.attackHold) AnimationOverrides.releaseAttack(t.attackHold);
+            if (t.healthHold) releaseHealth(t.healthHold);
+        }
+        try {
+            await Promise.resolve();
+            await Promise.all([...new Set(targets.map(t => String(t.sourceUID)))].map(uid => activeSummons.get(uid)));
+            const source = document.getElementById(targets[0].sourceUID);
+            if (source?.isConnected) playBuffPulse(source);
+            await Promise.all(targets.map(async t => {
+                const target = document.getElementById(t.card.uid);
+                if (source?.isConnected && target?.isConnected && source !== target) {
+                    await playBuffTransfer(source, target);
+                }
+            }));
+            for (const t of targets) {
+                release(t);
+                const target = document.getElementById(t.card.uid);
+                if (!target?.isConnected) continue;
+                const state = GameState.getCurrent();
+                const card = [...state.board, ...state.opponent.board].find(c => String(c.uid) === String(t.card.uid)) ?? t.card;
+                BoardRenderer.updateStats(target, card);
+                const hp = getDisplayedHealth(card.uid, card.hp);
+                target.querySelector(".card-hp")?.classList.toggle("is-damaged", hp < card.baseHP);
+                playBuffPulse(target);
+                const label = t.attackGain && t.healthGain ? `+${t.attackGain}/+${t.healthGain}` : t.attackGain ? `+${t.attackGain} ATK` : `+${t.healthGain} HP`;
+                showDamage(target, Math.max(t.attackGain, t.healthGain), false, true, label);
+            }
+            await new Promise(resolve => setTimeout(resolve, 650));
+        } finally {
+            targets.forEach(release);
         }
     }
 
     function process(event, current, previous) {
-        if (previous && event.action.type === "PLAY") {
-            const playedCard = [
-                ...current.board,
-                ...current.opponent.board
-            ].find(card =>
-                String(card.uid) === String(event.action.uid)
-            );
-
-            if (Number(playedCard?.id) === 52) {
-                const friendly =
-                    event.from !== current.opponent.username;
-
-                const beforeBoard = friendly
-                    ? previous.board
-                    : previous.opponent.board;
-
-                const afterBoard = friendly
-                    ? current.board
-                    : current.opponent.board;
-
-                console.log("[Conditional Buff Debug]", {
-                    event,
-                    playedCard,
-                    oneAttackMinionsBefore: beforeBoard.filter(
-                        card => card.atk === 1
-                    ).length
-                });
-
-                console.table(afterBoard.map(card => {
-                    const before = beforeBoard.find(
-                        minion => minion.uid === card.uid
-                    );
-
-                    return {
-                        id: card.id,
-                        uid: card.uid,
-                        previousATK: before?.atk,
-                        currentATK: card.atk,
-                        previousHP: before?.hp,
-                        currentHP: card.hp,
-                        previousBaseHP: before?.baseHP,
-                        currentBaseHP: card.baseHP,
-                        mechanics: card.mechanics?.join(", ")
-                    };
-                }));
-            }
-        }
-
         if (prepareBoardDestruction(event, current, previous)) {
             return;
         }
 
-        prepareTurnBuffs(event, current, previous);
+        if (event.action.type === "END_TURN" && !prepareStatBuffs(event, current, previous)) {
+            prepareTurnBuffs(event, current, previous);
+        }
         debugDeathrattles(event, current, previous);
         if (event.action.type === "PLAY") {
             const playedCard = [
                 ...current.board,
                 ...current.opponent.board
             ].find(card => Number(card.uid) === Number(event.action.uid));
-            const ability = parseBattlecry(playedCard);
             console.log("[Ability Debug]", {
                 event: event,
                 playedCard: playedCard,
@@ -1225,6 +1018,8 @@ const GameAnimations = (() => {
                 queueEnemySummon(card);
             }
 
+            prepareStatBuffs(event, current, previous);
+
             // Handle Battlecry minion spawning
             prepareSpawnBattlecry(
                 event,
@@ -1233,13 +1028,8 @@ const GameAnimations = (() => {
                 previous
             );
 
-            if (ability?.type === "AREA_DAMAGE") {
-                prepareAreaDamage(event, ability, current, previous);
-            } else if (ability?.type === "LIFE_LEECH") {
-                prepareLifeLeech(event, ability, current, previous);
-            } else if (ability?.type === "SELF_DAMAGE") {
-                prepareSelfDamage(event, ability, current, previous);
-            }
+            prepareAreaDamage(event, playedCard, current, previous);
+            prepareHeroBattlecry(event, playedCard, current, previous);
 
             return;
         }
@@ -1275,7 +1065,56 @@ const GameAnimations = (() => {
         }
         if (event.action.type !== "ATTACK") return;
 
-        prepareAttackEvent(event, current, previous);
+        const { uid, targetuid } = event.action;
+        if (event.from === current.opponent.username && Number(targetuid) === 0 &&
+            current.hp > 0 && previous?.hp > current.hp) {
+            lastObservedEnemyHeroAttack = event.id;
+        }
+
+        const attacker = document.getElementById(uid);
+        const defender = document.getElementById(targetuid);
+        const blast = attacker?.classList.contains("minion") && defender?.classList.contains("minion")
+            ? AbilityInterpreter.areaDamageDeathrattle(event, previous, current)
+            : null;
+        if (blast) {
+            const originRect = document.getElementById(blast.sourceUID)?.getBoundingClientRect();
+            prepareAttackEvent(event, blast.intermediate, previous);
+            queueAreaDamage(event, blast.plan, current, blast.intermediate, blast.sourceUID, originRect);
+        } else {
+            prepareAttackEvent(event, current, previous);
+            queueDeathrattleSummons(event, current, previous, [uid, targetuid]);
+        }
+    }
+
+    function queueOpponentFinisher(snapshot) {
+        if (!snapshot || snapshot.yourTurn !== false || !Number.isFinite(snapshot.hp) ||
+            snapshot.hp <= 0 || snapshot.board.some(card => card.mechanics?.includes("Taunt"))) return;
+
+        // The terminal result can omit the last action. Only infer a continuation
+        // of an observed enemy attack on this hero when one candidate remains.
+        const lastEvent = [...(snapshot.latestActions ?? [])].sort((a, b) => b.id - a.id)[0];
+        if (!lastEvent || lastObservedEnemyHeroAttack == null ||
+            String(lastEvent.id) !== String(lastObservedEnemyHeroAttack) ||
+            lastEvent.from !== snapshot.opponent.username ||
+            lastEvent.action.type !== "ATTACK" || Number(lastEvent.action.targetuid) !== 0) return;
+
+        const candidates = snapshot.opponent.board.filter(card =>
+            String(card.uid) !== String(lastEvent.action.uid) &&
+            Number.isFinite(card.atk) && card.atk >= snapshot.hp &&
+            Number.isFinite(card.hp) && card.hp > 0 &&
+            typeof card.state === "string" && card.state !== "SLEEP" &&
+            !(card.mechanics ?? []).some(text => /^Cannot attack\b/i.test(text))
+        );
+        if (candidates.length !== 1) return;
+
+        const [attacker] = candidates;
+        if (!document.getElementById(attacker.uid)?.classList.contains("minion") ||
+            !document.getElementById("friendly-hero")?.isConnected) return;
+
+        prepareAttackEvent({
+            from: snapshot.opponent.username,
+            action: { type: "ATTACK", uid: attacker.uid, targetuid: 0 }
+        }, { ...snapshot, hp: 0 }, snapshot);
     }
 
     function removeAndRecenter(element) {
@@ -1287,6 +1126,7 @@ const GameAnimations = (() => {
             .filter(child =>
                 child !== element &&
                 child.classList.contains("minion") &&
+                !child.classList.contains("summon-pending") &&
                 !child.classList.contains("animation-pending-removal")
             );
 
@@ -1328,26 +1168,60 @@ const GameAnimations = (() => {
 
     async function playAreaDamage({
         sourceUID,
+        originRect,
+        visual,
         targets,
+        heroHits,
         deathrattles = []
     }) {
-        // Allow the current board reconciliation to finish.
-        await Promise.resolve();
-
-        // Wait for the source minion's summon animation, if active.
-        await activeSummons.get(String(sourceUID));
-
         const deathAnimations = [];
 
-        try {
-            // Engulf all affected minions simultaneously.
-            for (const target of targets) {
-                playFireEffect(target.element);
+        function applyTarget(target) {
+            if (!target.healthHold && !target.shieldBroken) return;
+
+            const latest = GameState.getCurrent();
+            const card = [...(latest?.board ?? []), ...(latest?.opponent.board ?? [])]
+                .find(minion => String(minion.uid) === String(target.uid)) ?? target.after;
+
+            if (target.healthHold) {
+                releaseHealth(target.healthHold);
+                target.healthHold = null;
+                const health = target.element.querySelector(".card-hp");
+                if (target.element.isConnected && health) {
+                    const hp = getDisplayedHealth(target.uid, card.hp);
+                    health.textContent = hp;
+                    health.classList.toggle("is-damaged", hp < card.baseHP);
+                }
             }
 
-            // Let the flames build before applying damage.
-            await new Promise(resolve => setTimeout(resolve, 250));
+            if (target.shieldBroken) {
+                releaseShield(target.uid);
+                target.shieldBroken = false;
+                const hasShield = (card.mechanics ?? []).some(mechanic => /^Divine Shield/i.test(mechanic));
+                if (target.element.isConnected && !getDisplayedShield(target.uid, hasShield)) {
+                    removeShield(target.element);
+                }
+            }
+        }
 
+        try {
+            // Allow reconciliation and the source's summon to finish first.
+            await Promise.resolve();
+            await activeSummons.get(String(sourceUID));
+
+            if (visual === "fel-wave") {
+                playFelWave(document.getElementById(sourceUID), originRect);
+            } else {
+                for (const target of targets) {
+                    playFireEffect(target.element);
+                }
+            }
+
+            // Give the effect time to spread before applying damage.
+            const impactDelay = visual === "fel-wave" ? 350 : 250;
+            await new Promise(resolve => setTimeout(resolve, impactDelay));
+
+            heroHits.forEach(showHeroHealthChange);
             for (const target of targets) {
                 const { element } = target;
 
@@ -1355,21 +1229,10 @@ const GameAnimations = (() => {
 
                 if (target.shieldBroken) {
                     playShieldBreak(element);
-                    removeShield(element);
                 }
+                applyTarget(target);
 
                 if (target.damage > 0) {
-                    const health = element.querySelector(".card-hp");
-
-                    if (health) {
-                        health.textContent = target.afterHP;
-
-                        health.classList.toggle(
-                            "is-damaged",
-                            target.afterHP < target.baseHP
-                        );
-                    }
-
                     showDamage(element, target.damage);
 
                     playImpact(element, 0, 0);
@@ -1409,21 +1272,23 @@ const GameAnimations = (() => {
             await new Promise(resolve => setTimeout(resolve, 250));
 
         } finally {
-            for (const target of targets) {
-                if (target.healthHold) {
-                    releaseHealth(target.healthHold);
+            try {
+                heroHits.forEach(applyHeroHealth);
+                for (const target of targets) {
+                    applyTarget(target);
+                    if (target.died && target.element.isConnected) {
+                        removeAndRecenter(target.element);
+                    }
                 }
-
-                if (target.shieldBroken) {
-                    releaseShield(target.uid);
-                }
-
-                if (target.died && target.element.isConnected) {
-                    removeAndRecenter(target.element);
+                await playDeathrattles(deathrattles);
+            } finally {
+                for (const deathrattle of deathrattles) {
+                    for (const target of deathrattle.targets) {
+                        releaseHealth(target.healthHold);
+                    }
                 }
             }
         }
-        await playDeathrattles(deathrattles);
     }
 
     function playSummon(element) {
@@ -1626,18 +1491,19 @@ const GameAnimations = (() => {
         AnimationQueue.register("AREA_DAMAGE", playAreaDamage);
 
         AnimationQueue.register("HEALTH_BUFF", playHealthBuff);
+        AnimationQueue.register("STAT_BUFF", playStatBuff);
 
         AnimationQueue.register("SPAWN_BATTLECRY", playSpawnBattlecry);
+        AnimationQueue.register("DEATHRATTLE_SUMMON", materializeSummons);
 
-        AnimationQueue.register("LIFE_LEECH", playLifeLeech);
-
-        AnimationQueue.register("SELF_DAMAGE", playSelfDamage);
+        AnimationQueue.register("HERO_BATTLECRY", playHeroBattlecry);
 
         AnimationQueue.register("BOARD_DESTRUCTION", playBoardDestruction);
 
 
     return {
         process,
+        queueOpponentFinisher,
         getDisplayedHealth,
         getDisplayedShield,
         waitUntilIdle,

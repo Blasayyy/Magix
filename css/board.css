@@ -1388,6 +1388,20 @@
     will-change: transform, opacity;
 }
 
+.game-container .fel-wave {
+    position: absolute;
+    z-index: 1550;
+    pointer-events: none;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    box-sizing: border-box;
+    border: 0.45cqh solid #b4f46d;
+    box-shadow:
+        0 0 1.3cqh #85e251cc,
+        0 0 2.5cqh #438a36aa,
+        inset 0 0 1.4cqh #68c447bb;
+}
+
 .game-container .destruction-particle {
     position: absolute;
     z-index: 1650;

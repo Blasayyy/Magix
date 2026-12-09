@@ -40,6 +40,14 @@ window.addEventListener("load", () => {
 
     GameEvents.subscribe(GameAnimations.process);
 
+    GameState.subscribe((current, previous) => {
+        const diff = StateDiff.compare(previous, current);
+
+        if (StateDiff.hasChanges(diff)) {
+            console.log("[StateDiff]", diff);
+        }
+    });
+
     GameState.subscribe(GameEvents.process);
     GameState.subscribe(renderGameState);
 
@@ -506,6 +514,14 @@ const endGame = async (result) => {
     endingGame = true;
 
     const won = result === "LAST_GAME_WON";
+
+    if (!won) {
+        try {
+            GameAnimations.queueOpponentFinisher(GameState.getCurrent());
+        } catch (error) {
+            console.error("[Endgame] Finishing attack animation failed:", error);
+        }
+    }
 
     try {
         await GameAnimations.waitUntilIdle();

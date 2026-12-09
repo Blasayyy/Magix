@@ -1,0 +1,265 @@
+const AbilityInterpreter = (() => {
+    // Only attribute a snapshot to an ability when exactly one new action is visible.
+    function isOnlyFreshAction(event, previous, current) {
+        if (!previous || !current) return false;
+        const oldIds = new Set((previous.latestActions ?? []).map(e => String(e.id)));
+        const fresh = (current.latestActions ?? []).filter(e => !oldIds.has(String(e.id)));
+        return fresh.length === 1 && String(fresh[0].id) === String(event.id);
+    }
+
+    function heroBattlecry(event, card, previous, current) {
+        if (event.action.type !== "PLAY" || !card || !isOnlyFreshAction(event, previous, current)) {
+            return null;
+        }
+
+        const battlecry = (card.mechanics ?? []).find(text => /^Battlecry\s*:/i.test(text));
+        if (!battlecry) return null;
+
+        const direct = battlecry.match(
+            /^Battlecry\s*:\s*(Deal|Restore)\s+(\d+)(?:\s+(?:HP|health))?\s+to\s+(your|the opponent's) hero\.?$/i
+        );
+        const leech = battlecry.match(
+            /^Battlecry\s*:\s*Leech\s+(\d+)(?:\s+HP)?\s+from the opponent's hero\.?$/i
+        );
+        if (!direct && !leech) return null;
+
+        const casterSide = event.from === current.opponent.username ? "enemy" : "friendly";
+        const otherSide = casterSide === "friendly" ? "enemy" : "friendly";
+        function heroChange(side) {
+            const before = side === "friendly" ? previous.hp : previous.opponent.hp;
+            const after = side === "friendly" ? current.hp : current.opponent.hp;
+            return { side, before, after, delta: after - before };
+        }
+        const caster = heroChange(casterSide);
+        const other = heroChange(otherSide);
+        if (![caster.before, caster.after, other.before, other.after].every(Number.isFinite)) {
+            return null;
+        }
+
+        if (leech) {
+            const limit = Number(leech[1]);
+            if (other.delta >= 0 || -other.delta > limit || caster.delta < 0 || caster.delta > limit) {
+                return null;
+            }
+            return {
+                sourceUID: card.uid,
+                damage: other,
+                healing: caster.delta > 0 ? caster : null,
+                transferTo: casterSide
+            };
+        }
+
+        const ownHero = direct[3].toLowerCase() === "your";
+        const target = ownHero ? caster : other;
+        const unrelated = ownHero ? other : caster;
+        const healing = direct[1].toLowerCase() === "restore";
+        const amount = healing ? target.delta : -target.delta;
+        if (amount <= 0 || amount > Number(direct[2]) || unrelated.delta !== 0) return null;
+        return {
+            sourceUID: card.uid,
+            damage: healing ? null : target,
+            healing: healing ? target : null
+        };
+    }
+
+    function areaDamageBattlecry(event, card, previous, current) {
+        if (event.action.type !== "PLAY" || !card || !isOnlyFreshAction(event, previous, current)) {
+            return { minions: [], heroes: [] };
+        }
+
+        const battlecry = (card.mechanics ?? []).find(text => /^Battlecry\s*:/i.test(text));
+        const match = battlecry?.match(
+            /^Battlecry\s*:\s*Deal\s+(\d+)(?:\s+(?:damage|HP))?\s+to all (enemy minions|other characters)\.?$/i
+        );
+        if (!match) return { minions: [], heroes: [] };
+
+        const hitsHeroes = match[2].toLowerCase() === "other characters";
+        const enemySide = event.from === current.opponent.username ? "friendly" : "enemy";
+        return planAreaDamage(StateDiff.compare(previous, current), {
+            limit: Number(match[1]),
+            hitsHeroes,
+            enemySide,
+            sourceUID: String(event.action.uid)
+        });
+    }
+
+    const isShield = mechanic => /^Divine Shield/i.test(mechanic);
+    const hasShield = card => (card.mechanics ?? []).some(isShield);
+
+    function planAreaDamage(diff, { limit, hitsHeroes, enemySide, sourceUID }) {
+        const minions = [];
+        const heroes = [];
+        const plan = { minions, heroes, visual: hitsHeroes ? "fel-wave" : "fire" };
+        if (!Number.isSafeInteger(limit) || limit <= 0) return plan;
+
+        const includesMinion = (side, uid) =>
+            (hitsHeroes || side === enemySide) && String(uid) !== sourceUID;
+        const movedUIDs = new Set(diff.ownershipChanged.map(entry => String(entry.uid)));
+        const isSummonDeathrattle = text => /^Deathrattle\s*:\s*(Spawn|Summon)\b/i.test(text);
+
+        for (const change of diff.modified) {
+            const { before, after, changes } = change;
+            if (!includesMinion(change.side, change.uid) || movedUIDs.has(String(change.uid)) ||
+                changes.cardId || changes.baseHealth ||
+                !Number.isFinite(before.hp) || !Number.isFinite(after.hp) ||
+                before.hp <= 0 || after.hp <= 0) continue;
+
+            const damage = before.hp - after.hp;
+            const shieldBefore = hasShield(before);
+            const shieldAfter = hasShield(after);
+            if (shieldBefore && !shieldAfter && damage === 0) {
+                minions.push({ before, after, damage: 0, shieldBroken: true });
+            } else if (!shieldBefore && !shieldAfter && damage > 0 && damage <= limit) {
+                minions.push({ before, after, damage });
+            }
+        }
+
+        // A departure is compatible with lethal damage only within the hit's limit.
+        const possibleDeaths = diff.leftBoard
+            .filter(({ side, card: before }) => includesMinion(side, before.uid) &&
+                !hasShield(before) && Number.isFinite(before.hp) && before.hp > 0 && before.hp <= limit);
+        for (const { side, card: before } of possibleDeaths) {
+            const hasReplacementCandidates = diff.enteredBoard.some(entry =>
+                entry.side === side && includesMinion(entry.side, entry.card.uid)
+            );
+            const hasSummoner = possibleDeaths.some(entry => entry.side === side &&
+                (entry.card.mechanics ?? []).some(isSummonDeathrattle));
+            if (!hasReplacementCandidates || hasSummoner) {
+                minions.push({ before, after: null, damage: before.hp });
+            }
+        }
+
+        // Other Deathrattles can change hero HP within the same snapshot.
+        const hasCompetingDeathrattle = diff.leftBoard.some(({ card }) =>
+            (card.mechanics ?? []).some(text => /^Deathrattle\s*:/i.test(text) && !isSummonDeathrattle(text))
+        );
+        if (hitsHeroes && !hasCompetingDeathrattle) {
+            for (const side of ["friendly", "enemy"]) {
+                const change = diff.heroes[side].health;
+                if (change && change.delta < 0 && -change.delta <= limit) {
+                    heroes.push({ side, ...change });
+                }
+            }
+        }
+        return plan;
+    }
+
+    function areaDamageDeathrattle(event, previous, current) {
+        if (event.action.type !== "ATTACK" || !event.action.targetuid ||
+            !isOnlyFreshAction(event, previous, current)) return null;
+
+        const cards = [...previous.board, ...previous.opponent.board];
+        const attacker = cards.find(card => String(card.uid) === String(event.action.uid));
+        const defender = cards.find(card => String(card.uid) === String(event.action.targetuid));
+        if (!attacker || !defender ||
+            previous.board.includes(attacker) === previous.board.includes(defender) ||
+            ![attacker.atk, attacker.hp, defender.atk, defender.hp].every(Number.isFinite) ||
+            attacker.hp <= 0 || defender.hp <= 0 || attacker.atk < 0 || defender.atk < 0) return null;
+
+        function afterHit(card, damage) {
+            if (damage === 0) return card;
+            if (hasShield(card)) {
+                return { ...card, mechanics: card.mechanics.filter(mechanic => !isShield(mechanic)) };
+            }
+            return card.hp > damage ? { ...card, hp: card.hp - damage } : null;
+        }
+
+        const combat = new Map([
+            [String(attacker.uid), afterHit(attacker, defender.atk)],
+            [String(defender.uid), afterHit(defender, attacker.atk)]
+        ]);
+        const directDeaths = [attacker, defender].filter(card => !combat.get(String(card.uid)));
+        const triggers = directDeaths.flatMap(card => (card.mechanics ?? [])
+            .filter(mechanic => /^Deathrattle\s*:/i.test(mechanic))
+            .map(text => ({ card, text })));
+        if (triggers.length !== 1) return null;
+
+        const { card: source, text } = triggers[0];
+        const match = text.match(
+            /^Deathrattle\s*:\s*Deal\s+(\d+)(?:\s+(?:damage|HP))?\s+to all (?:other )?characters\.?$/i
+        );
+        if (!match) return null;
+
+        const finalBoard = [...current.board, ...current.opponent.board];
+        if (directDeaths.some(card => finalBoard.some(after => String(after.uid) === String(card.uid)))) {
+            return null;
+        }
+        const applyCombat = board => board.map(card => {
+            const uid = String(card.uid);
+            return combat.has(uid) ? combat.get(uid) : card;
+        }).filter(Boolean);
+        const intermediate = {
+            ...previous,
+            board: applyCombat(previous.board),
+            opponent: { ...previous.opponent, board: applyCombat(previous.opponent.board) }
+        };
+        const blastDiff = StateDiff.compare(intermediate, current);
+        if (blastDiff.ownershipChanged.length || blastDiff.modified.some(change => change.changes.cardId)) {
+            return null;
+        }
+        const plan = planAreaDamage(blastDiff, {
+            limit: Number(match[1]), hitsHeroes: true, sourceUID: String(source.uid)
+        });
+        if (!plan.minions.length && !plan.heroes.length) return null;
+
+        // A participant must match the combat estimate or have an attributable blast hit.
+        for (const [uid, beforeBlast] of combat) {
+            if (!beforeBlast || plan.minions.some(target => String(target.before.uid) === uid)) continue;
+            const after = finalBoard.find(card => String(card.uid) === uid);
+            if (!after || after.id !== beforeBlast.id || after.hp !== beforeBlast.hp ||
+                hasShield(after) !== hasShield(beforeBlast)) return null;
+        }
+        // A predicted departure can be a death only if either hit accounts for it.
+        const blastDeaths = new Set(plan.minions.filter(target => !target.after).map(target => String(target.before.uid)));
+        if (blastDiff.leftBoard.some(({ card }) => !blastDeaths.has(String(card.uid)))) {
+            return null;
+        }
+        return { intermediate, sourceUID: source.uid, plan };
+    }
+
+    function statBuffs(event, previous, current) {
+        if (!isOnlyFreshAction(event, previous, current)) return [];
+        const type = event.action.type;
+        if (type !== "PLAY" && type !== "END_TURN") return [];
+        const friendly = type === "PLAY" ? event.from !== current.opponent.username : current.yourTurn;
+        const side = friendly ? "friendly" : "enemy";
+        const before = friendly ? previous.board : previous.opponent.board;
+        const after = friendly ? current.board : current.opponent.board;
+        const uid = c => String(c.uid);
+        const mechanics = c => c.mechanics ?? [];
+        const diff = StateDiff.compare(previous, current);
+        let sources;
+        if (type === "PLAY") {
+            sources = after.filter(c => uid(c) === String(event.action.uid) && mechanics(c).some(m => /^Battlecry\s*:/i.test(m) && /(?:\+\d+\s*\/\s*\+\d+|increase.*(?:attack|HP|health))/i.test(m)));
+        } else {
+            if (previous.yourTurn === current.yourTurn) return [];
+            sources = before.filter(c => mechanics(c).some(m => /^At the start of your turn/i.test(m) && /(?:\+\d+\s*\/\s*\+\d+|\+\d+\s*HP)/i.test(m)));
+        }
+        if (sources.length !== 1) return [];
+        const source = sources[0];
+        const text = mechanics(source).find(m => (type === "PLAY" ? /^Battlecry\s*:/i : /^At the start of your turn/i).test(m) && /(?:\+\d+\s*\/\s*\+\d+|increase.*(?:attack|HP|health)|\+\d+\s*HP)/i.test(m)) ?? "";
+        const self = /\bgain\b/i.test(text);
+        const restriction = /taunt minions/i.test(text) ? "Taunt" : /stealth minions/i.test(text) ? "Stealth" : /divine shield minions/i.test(text) ? "Divine Shield" : null;
+        const result = [];
+        for (const change of diff.modified) {
+            if (change.side !== side || change.changes.cardId) continue;
+            const a = change.after, b = change.before;
+            if (self && uid(a) !== uid(source)) continue;
+            if (restriction && !mechanics(b).includes(restriction)) continue;
+            const atk = a.atk - b.atk, hp = a.hp - b.hp, base = a.baseHP - b.baseHP;
+            if (![atk,hp,base].every(Number.isFinite) || atk < 0 || base < 0 || hp !== base || !(atk || base)) continue;
+            result.push({card:a,before:b,sourceUID:source.uid});
+        }
+        // Newly played self-buff cards have no previous board entry. Use the
+        // friendly hand's actual stats when available, never guess enemy stats.
+        if (type === "PLAY" && self && friendly) {
+            const b = previous.hand.find(c => uid(c) === uid(source));
+            if (b && [b.atk,b.hp,b.baseHP,source.atk,source.hp,source.baseHP].every(Number.isFinite)) {
+                const atk = source.atk-b.atk, hp = source.hp-b.hp, base = source.baseHP-b.baseHP;
+                if (atk >= 0 && base >= 0 && hp === base && (atk || base)) result.push({card:source,before:b,sourceUID:source.uid});
+            }
+        }
+        return result;
+    }
+    return { isOnlyFreshAction, heroBattlecry, areaDamageBattlecry, areaDamageDeathrattle, statBuffs };
+})();

@@ -1,5 +1,6 @@
 
 const AnimationOverrides = (() => {
+    const attackOverrides = new Map();
     const healthOverrides = new Map();
     const shieldOverrides = new Map();
 
@@ -71,7 +72,54 @@ const AnimationOverrides = (() => {
         }
     }
 
+    function getDisplayedAttack(key, actualAttack) {
+        const pending = attackOverrides.get(String(key));
+
+        return pending?.[0]?.before ?? actualAttack;
+    }
+
+    function getPendingAttack(key, actualAttack) {
+        const pending = attackOverrides.get(String(key));
+
+        return pending?.length
+            ? pending[pending.length - 1].after
+            : actualAttack;
+    }
+
+    function holdAttack(key, before, after) {
+        key = String(key);
+
+        if (!attackOverrides.has(key)) {
+            attackOverrides.set(key, []);
+        }
+
+        const entry = { before, after };
+
+        attackOverrides.get(key).push(entry);
+
+        return { key, entry };
+    }
+
+    function releaseAttack(hold) {
+        const pending = attackOverrides.get(hold.key);
+
+        if (!pending) return;
+
+        const index = pending.indexOf(hold.entry);
+
+        if (index !== -1) {
+            pending.splice(index, 1);
+        }
+
+        if (pending.length === 0) {
+            attackOverrides.delete(hold.key);
+        }
+    }
+
     return {
+        getDisplayedAttack,
+        holdAttack,
+        releaseAttack,
         holdShield,
         releaseShield,
         getDisplayedShield,

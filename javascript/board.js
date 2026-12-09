@@ -156,7 +156,8 @@ const BoardRenderer = (() => {
 
     function updateStats(element, card) {
         updateText(element, ".mana-cost", card.cost);
-        updateText(element, ".card-attack", card.atk);
+        updateText(element, ".card-attack",
+            AnimationOverrides.getDisplayedAttack(card.uid, card.atk));
         const displayedHP = GameAnimations.getDisplayedHealth(
             card.uid,
             card.hp

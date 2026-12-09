@@ -11,6 +11,8 @@
         <script src="javascript/javascript.js"></script>
         <script src="javascript/api.js"></script>
         <script src="javascript/state.js"></script>
+        <script src="javascript/state-diff.js"></script>
+        <script src="javascript/ability-interpreter.js"></script>
         <script src="javascript/events.js"></script>
         <script src="javascript/card-definitions.js"></script>
         <script src="javascript/card-catalog.js"></script>

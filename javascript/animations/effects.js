@@ -638,6 +638,47 @@ const AnimationEffects = (() => {
             .finally(() => wave.remove());
     }
 
+    function playFelWave(source, originRect) {
+        const container = document.querySelector(".game-container");
+        const rect = originRect ?? (source?.isConnected ? source.getBoundingClientRect() : null);
+        if (!container || !rect) return;
+
+        const board = container.getBoundingClientRect();
+        const x = rect.left - board.left + rect.width / 2;
+        const y = rect.top - board.top + rect.height / 2;
+        const reach = Math.hypot(Math.max(x, board.width - x), Math.max(y, board.height - y));
+        const initialSize = `${rect.height * 0.4}px`;
+        const finalSize = `${reach * 2}px`;
+
+        const wave = document.createElement("div");
+        wave.className = "fel-wave";
+        wave.style.left = `${x}px`;
+        wave.style.top = `${y}px`;
+        wave.style.width = initialSize;
+        wave.style.height = initialSize;
+        container.appendChild(wave);
+
+        try {
+            const animation = wave.animate([
+                { width: initialSize, height: initialSize, opacity: 0.95 },
+                {
+                    width: `${reach * 1.15}px`,
+                    height: `${reach * 1.15}px`,
+                    opacity: 0.78,
+                    offset: 0.5
+                },
+                { width: finalSize, height: finalSize, opacity: 0 }
+            ], {
+                duration: 720,
+                easing: "ease-out"
+            });
+            animation.finished.then(() => wave.remove(), () => wave.remove());
+        } catch (error) {
+            wave.remove();
+            throw error;
+        }
+    }
+
     async function playDisintegration(element) {
         if (!element?.isConnected) return;
 
@@ -735,7 +776,8 @@ const AnimationEffects = (() => {
         target,
         amount,
         healing = false,
-        buff = false
+        buff = false,
+        customLabel = null
     ) {
         if (!target?.isConnected || !(amount > 0)) return;
 
@@ -753,9 +795,9 @@ const AnimationEffects = (() => {
             indicator.classList.add("healing-indicator");
         }
 
-        indicator.textContent = buff
+        indicator.textContent = customLabel ?? (buff
             ? `+${amount} HP`
-            : `${healing ? "+" : "-"}${amount}`;
+            : `${healing ? "+" : "-"}${amount}`);
 
         indicator.style.left = `${
             targetRect.left - boardRect.left + targetRect.width / 2
@@ -1158,6 +1200,7 @@ const AnimationEffects = (() => {
         playBuffPulse,
         playBuffTransfer,
         playDestructionWave,
+        playFelWave,
         playDisintegration,
         showDamage,
         playImpact,
