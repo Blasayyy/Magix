@@ -1,74 +1,38 @@
 const GameAnimations = (() => {
 
-    const queue = [];
+    const {
+        enqueue,
+        waitUntilIdle
+    } = AnimationQueue;
 
-    let playing = false;
-
-    const healthOverrides = new Map();
-    const shieldOverrides = new Map();
     const pendingSummons = new Set();
     const activeSummons = new Map();
     const preparedDeathrattles = new Set();
 
-    function holdShield(uid) {
-        const key = String(uid);
+    const {
+        holdShield,
+        releaseShield,
+        getDisplayedShield,
+        getDisplayedHealth,
+        getPendingHealth,
+        holdHealth,
+        releaseHealth
+    } = AnimationOverrides;
 
-        shieldOverrides.set(
-            key,
-            (shieldOverrides.get(key) ?? 0) + 1
-        );
-    }
-
-    function releaseShield(uid) {
-        const key = String(uid);
-        const count = shieldOverrides.get(key) ?? 0;
-
-        if (count <= 1) {
-            shieldOverrides.delete(key);
-        } else {
-            shieldOverrides.set(key, count - 1);
-        }
-    }
-
-    function getDisplayedShield(uid, actualShield) {
-        return shieldOverrides.has(String(uid)) || actualShield;
-    }
-
-    function getDisplayedHealth(key, actualHealth) {
-        const pending = healthOverrides.get(String(key));
-
-        return pending?.[0]?.before ?? actualHealth;
-    }
-
-    function holdHealth(key, before, after) {
-        key = String(key);
-
-        if (!healthOverrides.has(key)) {
-            healthOverrides.set(key, []);
-        }
-
-        const entry = { before, after };
-
-        healthOverrides.get(key).push(entry);
-
-        return { key, entry };
-    }
-
-    function releaseHealth(hold) {
-        const pending = healthOverrides.get(hold.key);
-
-        if (!pending) return;
-
-        const index = pending.indexOf(hold.entry);
-
-        if (index !== -1) {
-            pending.splice(index, 1);
-        }
-
-        if (pending.length === 0) {
-            healthOverrides.delete(hold.key);
-        }
-    }
+    const {
+        playFireball,
+        playHealingEffect,
+        playBuffPulse,
+        playBuffTransfer,
+        playDestructionWave,
+        playDisintegration,
+        showDamage,
+        playImpact,
+        playShieldBreak,
+        removeShield,
+        playFireEffect,
+        playSummonEffects
+    } = AnimationEffects;
 
     function calculateCombatDamage(uid, targetuid, previous) {
         if (!previous) return null;
@@ -416,9 +380,10 @@ const GameAnimations = (() => {
 
             const pending = healthOverrides.get(healthKey);
 
-            const displayedBefore = pending?.length
-                ? pending[pending.length - 1].after
-                : before;
+            const displayedBefore = getPendingHealth(
+                healthKey,
+                before
+            );
 
             const difference = after - displayedBefore;
 
@@ -462,432 +427,6 @@ const GameAnimations = (() => {
             targets,
             origin
         };
-    }
-
-    function playExplosion(target) {
-        if (!target?.isConnected) return;
-
-        const container = document.querySelector(".game-container");
-        const boardRect = container.getBoundingClientRect();
-        const rect = target.getBoundingClientRect();
-
-        const x = rect.left - boardRect.left + rect.width / 2;
-        const y = rect.top - boardRect.top + rect.height / 2;
-
-        const size = rect.width;
-
-        // Initial explosive flash
-        const flash = document.createElement("div");
-        flash.className = "explosion-flash";
-
-        flash.style.left = `${x}px`;
-        flash.style.top = `${y}px`;
-        flash.style.width = `${size * 1.6}px`;
-        flash.style.height = `${size * 1.6}px`;
-
-        container.appendChild(flash);
-
-        const flashAnimation = flash.animate([
-            {
-                transform: "translate(-50%, -50%) scale(0.2)",
-                opacity: 1,
-                offset: 0
-            },
-            {
-                transform: "translate(-50%, -50%) scale(1.2)",
-                opacity: 1,
-                offset: 0.2
-            },
-            {
-                transform: "translate(-50%, -50%) scale(1.6)",
-                opacity: 0.4,
-                offset: 0.5
-            },
-            {
-                transform: "translate(-50%, -50%) scale(1.9)",
-                opacity: 0,
-                offset: 1
-            }
-        ], {
-            duration: 300,
-            easing: "ease-out"
-        });
-
-        flashAnimation.finished
-            .catch(() => {})
-            .finally(() => flash.remove());
-
-        // Sparks bursting outward
-        for (let i = 0; i < 22; i++) {
-            const spark = document.createElement("div");
-            spark.className = "explosion-spark";
-
-            const angle = Math.random() * Math.PI * 2;
-            const distance = size * (0.5 + Math.random() * 0.9);
-
-            const dx = Math.cos(angle) * distance;
-            const dy = Math.sin(angle) * distance;
-
-            const sparkSize = size * (0.025 + Math.random() * 0.05);
-
-            spark.style.left = `${x}px`;
-            spark.style.top = `${y}px`;
-            spark.style.width = `${sparkSize}px`;
-            spark.style.height = `${sparkSize}px`;
-
-            container.appendChild(spark);
-
-            const animation = spark.animate([
-                {
-                    transform: "translate(-50%, -50%) scale(1.4)",
-                    opacity: 1
-                },
-                {
-                    transform: `translate(
-                        calc(-50% + ${dx * 0.7}px),
-                        calc(-50% + ${dy * 0.7}px)
-                    ) scale(0.8)`,
-                    opacity: 0.9,
-                    offset: 0.4
-                },
-                {
-                    transform: `translate(
-                        calc(-50% + ${dx}px),
-                        calc(-50% + ${dy}px)
-                    ) scale(0.1)`,
-                    opacity: 0
-                }
-            ], {
-                duration: 300 + Math.random() * 250,
-                easing: "cubic-bezier(0.1, 0.7, 0.3, 1)"
-            });
-
-            animation.finished
-                .catch(() => {})
-                .finally(() => spark.remove());
-        }
-
-        // Expanding smoke puffs
-        for (let i = 0; i < 7; i++) {
-            const smoke = document.createElement("div");
-            smoke.className = "explosion-smoke";
-
-            const angle = Math.random() * Math.PI * 2;
-            const distance = size * (0.2 + Math.random() * 0.5);
-
-            const dx = Math.cos(angle) * distance;
-            const dy = Math.sin(angle) * distance;
-
-            const smokeSize = size * (0.4 + Math.random() * 0.5);
-
-            smoke.style.left = `${x}px`;
-            smoke.style.top = `${y}px`;
-            smoke.style.width = `${smokeSize}px`;
-            smoke.style.height = `${smokeSize}px`;
-            smoke.style.opacity = "0";
-
-            container.appendChild(smoke);
-
-            const animation = smoke.animate([
-                {
-                    transform: "translate(-50%, -50%) scale(0.3)",
-                    opacity: 0
-                },
-                {
-                    transform: `translate(
-                        calc(-50% + ${dx * 0.5}px),
-                        calc(-50% + ${dy * 0.5}px)
-                    ) scale(1)`,
-                    opacity: 0.8,
-                    offset: 0.25
-                },
-                {
-                    transform: `translate(
-                        calc(-50% + ${dx}px),
-                        calc(-50% + ${dy}px)
-                    ) scale(1.6)`,
-                    opacity: 0
-                }
-            ], {
-                duration: 500 + Math.random() * 100,
-                delay: 60,
-                easing: "ease-out"
-            });
-
-            animation.finished
-                .catch(() => {})
-                .finally(() => smoke.remove());
-        }
-    }
-
-    async function playFireball(origin, target) {
-        if (!origin || !target?.isConnected) return;
-
-        const container = document.querySelector(".game-container");
-        const boardRect = container.getBoundingClientRect();
-        const rect = target.getBoundingClientRect();
-
-        const endX = rect.left - boardRect.left + rect.width / 2;
-        const endY = rect.top - boardRect.top + rect.height / 2;
-
-        const dx = endX - origin.x;
-        const dy = endY - origin.y;
-
-        const fireball = document.createElement("div");
-        fireball.className = "deathrattle-fireball";
-
-        fireball.style.left = `${origin.x}px`;
-        fireball.style.top = `${origin.y}px`;
-
-        container.appendChild(fireball);
-
-        // Brief charge-up before launching.
-        const charge = fireball.animate([
-            {
-                transform: "translate(-50%, -50%) scale(0.2)",
-                opacity: 0
-            },
-            {
-                transform: "translate(-50%, -50%) scale(1.2)",
-                opacity: 1
-            },
-            {
-                transform: "translate(-50%, -50%) scale(1)",
-                opacity: 1
-            }
-        ], {
-            duration: 200,
-            fill: "forwards",
-            easing: "ease-out"
-        });
-
-        const duration = 400;
-        let trailTimer;
-
-        try {
-            await charge.finished;
-
-            const startTime = performance.now();
-
-            // Generate a trail behind the travelling fireball.
-            trailTimer = setInterval(() => {
-                const progress = Math.min(
-                    (performance.now() - startTime) / duration,
-                    1
-                );
-
-                const trail = document.createElement("div");
-                trail.className = "fireball-trail";
-
-                const size = 2 + Math.random() * 2;
-
-                trail.style.width = `${size}cqh`;
-                trail.style.height = `${size}cqh`;
-
-                trail.style.left =
-                    `${origin.x + dx * progress}px`;
-
-                trail.style.top =
-                    `${origin.y + dy * progress}px`;
-
-                container.appendChild(trail);
-
-                const animation = trail.animate([
-                    {
-                        transform: "translate(-50%, -50%) scale(1)",
-                        opacity: 0.9
-                    },
-                    {
-                        transform: "translate(-50%, -50%) scale(0.2)",
-                        opacity: 0
-                    }
-                ], {
-                    duration: 250,
-                    easing: "ease-out"
-                });
-
-                animation.finished
-                    .catch(() => {})
-                    .finally(() => trail.remove());
-
-            }, 20);
-
-            const flight = fireball.animate([
-                {
-                    transform: "translate(-50%, -50%) scale(1)",
-                    opacity: 1
-                },
-                {
-                    transform: `translate(
-                        calc(-50% + ${dx}px),
-                        calc(-50% + ${dy}px)
-                    ) scale(1.3)`,
-                    opacity: 1
-                }
-            ], {
-                duration,
-                easing: "linear",
-                fill: "forwards"
-            });
-
-            await flight.finished;
-
-        } finally {
-            clearInterval(trailTimer);
-            fireball.remove();
-        }
-
-        playExplosion(target);
-    }
-
-    function playHealingEffect(target) {
-        if (!target?.isConnected) return;
-
-        const container = document.querySelector(".game-container");
-        const boardRect = container.getBoundingClientRect();
-        const rect = target.getBoundingClientRect();
-
-        const x = rect.left - boardRect.left + rect.width / 2;
-        const y = rect.top - boardRect.top + rect.height / 2;
-
-        const size = rect.width;
-
-        // Soft green magical aura
-        const aura = document.createElement("div");
-        aura.className = "healing-aura";
-
-        aura.style.left = `${x}px`;
-        aura.style.top = `${y}px`;
-        aura.style.width = `${rect.width * 1.8}px`;
-        aura.style.height = `${rect.height * 1.8}px`;
-
-        container.appendChild(aura);
-
-        const auraAnimation = aura.animate([
-            {
-                transform: "translate(-50%, -50%) scale(0.7)",
-                opacity: 0,
-                offset: 0
-            },
-            {
-                transform: "translate(-50%, -50%) scale(1)",
-                opacity: 1,
-                offset: 0.25
-            },
-            {
-                transform: "translate(-50%, -50%) scale(1.1)",
-                opacity: 0.8,
-                offset: 0.6
-            },
-            {
-                transform: "translate(-50%, -50%) scale(1.3)",
-                opacity: 0,
-                offset: 1
-            }
-        ], {
-            duration: 1000,
-            easing: "ease-out"
-        });
-
-        auraAnimation.finished
-            .catch(() => {})
-            .finally(() => aura.remove());
-
-        // Expanding magical ring
-        const ring = document.createElement("div");
-        ring.className = "healing-ring";
-
-        ring.style.left = `${x}px`;
-        ring.style.top = `${y}px`;
-        ring.style.width = `${rect.width}px`;
-        ring.style.height = `${rect.height}px`;
-
-        container.appendChild(ring);
-
-        const ringAnimation = ring.animate([
-            {
-                transform: "translate(-50%, -50%) scale(0.65)",
-                opacity: 0
-            },
-            {
-                transform: "translate(-50%, -50%) scale(1)",
-                opacity: 0.9,
-                offset: 0.25
-            },
-            {
-                transform: "translate(-50%, -50%) scale(1.5)",
-                opacity: 0
-            }
-        ], {
-            duration: 750,
-            easing: "ease-out"
-        });
-
-        ringAnimation.finished
-            .catch(() => {})
-            .finally(() => ring.remove());
-
-        // Rising magical particles
-        for (let i = 0; i < 24; i++) {
-            const particle = document.createElement("div");
-            particle.className = "healing-particle";
-
-            const angle = Math.random() * Math.PI * 2;
-            const radius = size * (0.25 + Math.random() * 0.4);
-
-            const startX = x + Math.cos(angle) * radius;
-            const startY = y + Math.sin(angle) * radius * 0.7;
-
-            const drift = (Math.random() - 0.5) * size * 0.5;
-            const rise = size * (0.5 + Math.random() * 0.7);
-
-            const particleSize = size * (
-                0.04 + Math.random() * 0.09
-            );
-
-            particle.style.left = `${startX}px`;
-            particle.style.top = `${startY}px`;
-            particle.style.width = `${particleSize}px`;
-            particle.style.height = `${particleSize}px`;
-            particle.style.opacity = "0";
-
-            container.appendChild(particle);
-
-            const animation = particle.animate([
-                {
-                    transform: "translate(-50%, -50%) scale(0.3)",
-                    opacity: 0
-                },
-                {
-                    transform: "translate(-50%, -50%) scale(1.2)",
-                    opacity: 1,
-                    offset: 0.2
-                },
-                {
-                    transform: `translate(
-                        calc(-50% + ${drift * 0.5}px),
-                        calc(-50% - ${rise * 0.5}px)
-                    ) scale(0.9)`,
-                    opacity: 0.8,
-                    offset: 0.6
-                },
-                {
-                    transform: `translate(
-                        calc(-50% + ${drift}px),
-                        calc(-50% - ${rise}px)
-                    ) scale(0.2)`,
-                    opacity: 0
-                }
-            ], {
-                duration: 650 + Math.random() * 450,
-                delay: Math.random() * 250,
-                easing: "ease-out"
-            });
-
-            animation.finished
-                .catch(() => {})
-                .finally(() => particle.remove());
-        }
     }
 
     async function playDeathrattles(deathrattles) {
@@ -1083,140 +622,6 @@ const GameAnimations = (() => {
                 currentEnemyHP: current.opponent.hp
             });
         }
-    }
-
-    function playBuffPulse(target) {
-        if (!target?.isConnected) return;
-
-        const container = document.querySelector(".game-container");
-        const boardRect = container.getBoundingClientRect();
-        const rect = target.getBoundingClientRect();
-
-        const aura = document.createElement("div");
-        aura.className = "buff-aura";
-
-        aura.style.left =
-            `${rect.left - boardRect.left + rect.width / 2}px`;
-
-        aura.style.top =
-            `${rect.top - boardRect.top + rect.height / 2}px`;
-
-        aura.style.width = `${rect.width * 1.8}px`;
-        aura.style.height = `${rect.height * 1.8}px`;
-
-        container.appendChild(aura);
-
-        const animation = aura.animate([
-            {
-                transform: "translate(-50%, -50%) scale(0.5)",
-                opacity: 0
-            },
-            {
-                transform: "translate(-50%, -50%) scale(1)",
-                opacity: 1,
-                offset: 0.25
-            },
-            {
-                transform: "translate(-50%, -50%) scale(1.3)",
-                opacity: 0
-            }
-        ], {
-            duration: 650,
-            easing: "ease-out"
-        });
-
-        animation.finished
-            .catch(() => {})
-            .finally(() => aura.remove());
-    }
-
-    async function playBuffTransfer(
-        source,
-        target,
-        particleClass = "buff-particle"
-    ) {
-        if (!source?.isConnected || !target?.isConnected) {
-            return;
-        }
-
-        const container = document.querySelector(".game-container");
-        const boardRect = container.getBoundingClientRect();
-
-        const sourceRect = source.getBoundingClientRect();
-        const targetRect = target.getBoundingClientRect();
-
-        const x = sourceRect.left - boardRect.left
-            + sourceRect.width / 2;
-
-        const y = sourceRect.top - boardRect.top
-            + sourceRect.height / 2;
-
-        const dx = targetRect.left + targetRect.width / 2
-            - sourceRect.left - sourceRect.width / 2;
-
-        const dy = targetRect.top + targetRect.height / 2
-            - sourceRect.top - sourceRect.height / 2;
-
-        const animations = [];
-
-        for (let i = 0; i < 18; i++) {
-            const particle = document.createElement("div");
-            particle.className = particleClass;
-
-            const size = 0.8 + Math.random() * 1.5;
-            const spread = (Math.random() - 0.5)
-                * sourceRect.height * 0.7;
-
-            particle.style.width = `${size}cqh`;
-            particle.style.height = `${size}cqh`;
-            particle.style.left = `${x}px`;
-            particle.style.top = `${y}px`;
-            particle.style.opacity = "0";
-
-            container.appendChild(particle);
-
-            const animation = particle.animate([
-                {
-                    transform: "translate(-50%, -50%) scale(0.3)",
-                    opacity: 0
-                },
-                {
-                    transform: `translate(
-                        calc(-50% + ${dx * 0.2}px),
-                        calc(-50% + ${dy * 0.2 + spread}px)
-                    ) scale(1.2)`,
-                    opacity: 1,
-                    offset: 0.25
-                },
-                {
-                    transform: `translate(
-                        calc(-50% + ${dx * 0.7}px),
-                        calc(-50% + ${dy * 0.7 + spread}px)
-                    ) scale(0.9)`,
-                    opacity: 1,
-                    offset: 0.7
-                },
-                {
-                    transform: `translate(
-                        calc(-50% + ${dx}px),
-                        calc(-50% + ${dy}px)
-                    ) scale(0.3)`,
-                    opacity: 0
-                }
-            ], {
-                duration: 400 + Math.random() * 100,
-                delay: i * 15,
-                easing: "ease-in-out"
-            });
-
-            animations.push(
-                animation.finished
-                    .catch(() => {})
-                    .finally(() => particle.remove())
-            );
-        }
-
-        await Promise.all(animations);
     }
 
     async function playHealthBuff({
@@ -1541,177 +946,6 @@ const GameAnimations = (() => {
         }
     }
 
-    async function playDestructionWave(source) {
-        if (!source?.isConnected) return;
-
-        const container = document.querySelector(".game-container");
-        const boardRect = container.getBoundingClientRect();
-        const rect = source.getBoundingClientRect();
-
-        const x = rect.left - boardRect.left + rect.width / 2;
-        const y = rect.top - boardRect.top + rect.height / 2;
-
-        const aura = document.createElement("div");
-        aura.className = "destruction-aura";
-
-        aura.style.left = `${x}px`;
-        aura.style.top = `${y}px`;
-        aura.style.width = `${rect.height * 2.5}px`;
-        aura.style.height = `${rect.height * 2.5}px`;
-
-        container.appendChild(aura);
-
-        try {
-            await aura.animate([
-                {
-                    transform: "translate(-50%, -50%) scale(0.2)",
-                    opacity: 0
-                },
-                {
-                    transform: "translate(-50%, -50%) scale(1.1)",
-                    opacity: 1,
-                    offset: 0.65
-                },
-                {
-                    transform: "translate(-50%, -50%) scale(0.65)",
-                    opacity: 1
-                }
-            ], {
-                duration: 700,
-                easing: "ease-in-out",
-                fill: "forwards"
-            }).finished;
-        } finally {
-            aura.remove();
-        }
-
-        const wave = document.createElement("div");
-        wave.className = "destruction-wave";
-
-        wave.style.left = `${x}px`;
-        wave.style.top = `${y}px`;
-        wave.style.width = `${rect.height}px`;
-        wave.style.height = `${rect.height}px`;
-
-        container.appendChild(wave);
-
-        const expansion = Math.hypot(
-            boardRect.width,
-            boardRect.height
-        ) * 2 / rect.height;
-
-        const animation = wave.animate([
-            {
-                transform: "translate(-50%, -50%) scale(0.2)",
-                opacity: 1
-            },
-            {
-                transform: `translate(-50%, -50%) scale(${expansion})`,
-                opacity: 0
-            }
-        ], {
-            duration: 650,
-            easing: "ease-out"
-        });
-
-        animation.finished
-            .catch(() => {})
-            .finally(() => wave.remove());
-    }
-
-    async function playDisintegration(element) {
-        if (!element?.isConnected) return;
-
-        const container = document.querySelector(".game-container");
-        const boardRect = container.getBoundingClientRect();
-        const rect = element.getBoundingClientRect();
-
-        const x = rect.left - boardRect.left + rect.width / 2;
-        const y = rect.top - boardRect.top + rect.height / 2;
-
-        const animations = [];
-
-        for (let i = 0; i < 12; i++) {
-            const particle = document.createElement("div");
-            particle.className = "destruction-particle";
-
-            const size = 0.8 + Math.random() * 2;
-
-            const angle = Math.random() * Math.PI * 2;
-
-            const distance = rect.height *
-                (0.4 + Math.random() * 0.8);
-
-            const dx = Math.cos(angle) * distance;
-            const dy = Math.sin(angle) * distance;
-
-            particle.style.width = `${size}cqh`;
-            particle.style.height = `${size}cqh`;
-
-            particle.style.left = `${x}px`;
-            particle.style.top = `${y}px`;
-
-            container.appendChild(particle);
-
-            const animation = particle.animate([
-                {
-                    transform: "translate(-50%, -50%) scale(0.3)",
-                    opacity: 0
-                },
-                {
-                    transform: "translate(-50%, -50%) scale(1)",
-                    opacity: 1,
-                    offset: 0.15
-                },
-                {
-                    transform: `translate(
-                        calc(-50% + ${dx}px),
-                        calc(-50% + ${dy}px)
-                    ) rotate(${Math.random() * 360}deg) scale(0.2)`,
-                    opacity: 0
-                }
-            ], {
-                duration: 500 + Math.random() * 250,
-                easing: "ease-out"
-            });
-
-            animations.push(
-                animation.finished
-                    .catch(() => {})
-                    .finally(() => particle.remove())
-            );
-        }
-
-        const destruction = element.animate([
-            {
-                opacity: 1,
-                scale: "1",
-                filter: "brightness(1)"
-            },
-            {
-                opacity: 1,
-                scale: "1.08",
-                filter: "brightness(2) saturate(0.3)",
-                offset: 0.25
-            },
-            {
-                opacity: 0,
-                scale: "0.45",
-                filter: "brightness(0.2)"
-            }
-        ], {
-            duration: 550,
-            easing: "ease-in",
-            fill: "forwards"
-        });
-
-        animations.push(
-            destruction.finished.catch(() => {})
-        );
-
-        await Promise.all(animations);
-    }
-
     function prepareTurnBuffs(event, current, previous) {
         if (!previous) return;
         if (event.action.type !== "END_TURN") return;
@@ -1925,7 +1159,7 @@ const GameAnimations = (() => {
         if (!previous || !card) return;
 
         const hasSpawnBattlecry = (card.mechanics ?? []).some(
-            mechanic => /^Battlecry\s*:\s*Spawn a minion$/i
+            mechanic => /^Battlecry\s*:\s*(Spawn|Summon)\b/i
                 .test(mechanic)
         );
 
@@ -2358,97 +1592,6 @@ const GameAnimations = (() => {
             deathrattles
         };
     }
-    
-    function enqueue(type, data) {
-        queue.push({
-            type,
-            data
-        });
-
-        console.log("[Animation] Queued", {
-            type: type,
-            pending: queue.length,
-            playing: playing
-        });
-
-        playQueue();
-    }
-
-    async function playQueue() {
-        if (playing) return;
-
-        playing = true;
-
-        try {
-            while (queue.length > 0) {
-                const animation = queue.shift();
-
-                try {
-                    switch (animation.type) {
-                        case "ATTACK":
-                            await playAttack(animation.data);
-                            break;
-
-                        case "DEFERRED_ATTACK": {
-                            const attack = await animation.data;
-
-                            if (attack) {
-                                await playAttack(attack);
-                            }
-
-                            break;
-                        }
-                        case "CARD_REVEAL":
-                            await playEnemySummon(animation.data);
-                            break;
-
-                        case "AREA_DAMAGE":
-                            await playAreaDamage(animation.data);
-                            break;
-
-                        case "HEALTH_BUFF":
-                            await playHealthBuff(animation.data);
-                            break;
-
-                        case "SPAWN_BATTLECRY":
-                            await playSpawnBattlecry(animation.data);
-                            break;
-
-                        case "LIFE_LEECH":
-                            await playLifeLeech(animation.data);
-                            break;
-
-                        case "SELF_DAMAGE":
-                            await playSelfDamage(animation.data);
-                            break;
-
-                        case "BOARD_DESTRUCTION":
-                            await playBoardDestruction(animation.data);
-                            break;
-
-                        default:
-                            console.warn(
-                                "[GameAnimations] Unknown animation type:",
-                                animation.type
-                            );
-                    }
-                } catch (error) {
-                    console.error(
-                        `[GameAnimations] ${animation.type} failed:`,
-                        error
-                    );
-                }
-            }
-        } finally {
-            playing = false;
-        }
-    }
-
-    async function waitUntilIdle() {
-        while (playing || queue.length > 0) {
-            await new Promise(resolve => setTimeout(resolve, 50));
-        }
-    }
 
     function removeAndRecenter(element) {
         const board = element.parentElement;
@@ -2498,128 +1641,6 @@ const GameAnimations = (() => {
         }
     }
 
-    function showDamage(
-        target,
-        amount,
-        healing = false,
-        buff = false
-    ) {
-        if (!target?.isConnected || !(amount > 0)) return;
-
-        const container = document.querySelector(".game-container");
-        const boardRect = container.getBoundingClientRect();
-        const targetRect = target.getBoundingClientRect();
-
-        const indicator = document.createElement("div");
-
-        indicator.className = "damage-indicator";
-
-        if (buff) {
-            indicator.classList.add("buff-indicator");
-        } else if (healing) {
-            indicator.classList.add("healing-indicator");
-        }
-
-        indicator.textContent = buff
-            ? `+${amount} HP`
-            : `${healing ? "+" : "-"}${amount}`;
-
-        indicator.style.left = `${
-            targetRect.left - boardRect.left + targetRect.width / 2
-        }px`;
-
-        indicator.style.top = `${
-            targetRect.top - boardRect.top + targetRect.height / 2
-        }px`;
-
-        container.appendChild(indicator);
-
-        const animation = indicator.animate([
-            {
-                transform: "translate(-50%, -50%) scale(0.4)",
-                opacity: 0,
-                offset: 0
-            },
-            {
-                transform: "translate(-50%, -50%) scale(1.3)",
-                opacity: 1,
-                offset: 0.15
-            },
-            {
-                transform: "translate(-50%, -65%) scale(1)",
-                opacity: 1,
-                offset: 0.35
-            },
-            {
-                transform: "translate(-50%, -100%) scale(1)",
-                opacity: 1,
-                offset: 0.65
-            },
-            {
-                transform: "translate(-50%, -160%) scale(0.9)",
-                opacity: 0,
-                offset: 1
-            }
-        ], {
-            duration: 900,
-            easing: "ease-out"
-        });
-
-        animation.finished
-            .catch(() => {})
-            .finally(() => indicator.remove());
-    }
-
-    function playImpact(target, dx, dy) {
-        if (!target?.isConnected) return;
-
-        const distance = Math.hypot(dx, dy) || 1;
-        const recoil = target.getBoundingClientRect().height * 0.08;
-
-        const recoilX = (dx / distance) * recoil;
-        const recoilY = (dy / distance) * recoil;
-
-        target.animate([
-            {
-                translate: "0px 0px"
-            },
-            {
-                translate: `${recoilX}px ${recoilY}px`,
-                offset: 0.25
-            },
-            {
-                translate: `${-recoilX * 0.3}px ${-recoilY * 0.3}px`,
-                offset: 0.6
-            },
-            {
-                translate: "0px 0px"
-            }
-        ], {
-            duration: 250,
-            easing: "ease-out"
-        });
-
-        target.animate([
-            {
-                filter: "brightness(1)"
-            },
-            {
-                filter: "brightness(1.8)",
-                offset: 0.15
-            },
-            {
-                filter: "brightness(1.3)",
-                offset: 0.4
-            },
-            {
-                filter: "brightness(1)"
-            }
-        ], {
-            duration: 200,
-            easing: "ease-out"
-        });
-    }
-
     function applyCombatHealth(healthHolds, attacker, clone, target, targetClone) {
         for (const hold of healthHolds) {
             releaseHealth(hold);
@@ -2664,70 +1685,6 @@ const GameAnimations = (() => {
         }
     }
 
-    function playShieldBreak(element) {
-        if (!element?.isConnected) return;
-
-        const shield = element.querySelector(".divine-shield");
-
-        if (!shield) return;
-
-        const container = document.querySelector(".game-container");
-        const boardRect = container.getBoundingClientRect();
-        const shieldRect = shield.getBoundingClientRect();
-
-        const effect = shield.cloneNode(true);
-
-        effect.classList.add("shield-break-effect");
-
-        effect.style.left = `${shieldRect.left - boardRect.left}px`;
-        effect.style.top = `${shieldRect.top - boardRect.top}px`;
-        effect.style.width = `${shieldRect.width}px`;
-        effect.style.height = `${shieldRect.height}px`;
-
-        container.appendChild(effect);
-
-        const animation = effect.animate([
-            {
-                transform: "scale(1)",
-                opacity: 1,
-                filter: "brightness(1.5)",
-                offset: 0
-            },
-            {
-                transform: "scale(1.15)",
-                opacity: 1,
-                filter: "brightness(3)",
-                offset: 0.2
-            },
-            {
-                transform: "scale(1.4)",
-                opacity: 0.6,
-                filter: "brightness(2)",
-                offset: 0.5
-            },
-            {
-                transform: "scale(1.7)",
-                opacity: 0,
-                filter: "brightness(1.5)",
-                offset: 1
-            }
-        ], {
-            duration: 400,
-            easing: "ease-out"
-        });
-
-        animation.finished
-            .catch(() => {})
-            .finally(() => effect.remove());
-    }
-
-    function removeShield(element) {
-        if (!element) return;
-
-        element.classList.remove("has-divine-shield");
-        element.querySelector(".divine-shield")?.remove();
-    }
-
     function positionCombatClone(clone, rect, boardRect) {
         clone.style.left =
             `${rect.left - boardRect.left}px`;
@@ -2737,151 +1694,6 @@ const GameAnimations = (() => {
 
         clone.style.width = `${rect.width}px`;
         clone.style.height = `${rect.height}px`;
-    }
-
-    function playFireEffect(element) {
-        if (!element?.isConnected) return;
-
-        const container = document.querySelector(".game-container");
-        const boardRect = container.getBoundingClientRect();
-        const rect = element.getBoundingClientRect();
-
-        const x = rect.left - boardRect.left + rect.width / 2;
-        const y = rect.top - boardRect.top + rect.height / 2;
-
-        // Orange glow surrounding the minion
-        const glow = document.createElement("div");
-        glow.className = "fire-glow";
-
-        glow.style.left = `${x}px`;
-        glow.style.top = `${y}px`;
-        glow.style.width = `${rect.width * 1.8}px`;
-        glow.style.height = `${rect.height * 1.6}px`;
-
-        container.appendChild(glow);
-
-        const glowAnimation = glow.animate([
-            {
-                transform: "translate(-50%, -50%) scale(0.6)",
-                opacity: 0
-            },
-            {
-                transform: "translate(-50%, -50%) scale(1)",
-                opacity: 1,
-                offset: 0.2
-            },
-            {
-                transform: "translate(-50%, -50%) scale(1.2)",
-                opacity: 0
-            }
-        ], {
-            duration: 900,
-            easing: "ease-out"
-        });
-
-        glowAnimation.finished
-            .catch(() => {})
-            .finally(() => glow.remove());
-
-        // Rising flames
-        for (let i = 0; i < 14; i++) {
-            const flame = document.createElement("div");
-            flame.className = "fire-flame";
-
-            const width = rect.width * (0.3 + Math.random() * 0.4);
-            const height = rect.height * (0.5 + Math.random() * 0.6);
-
-            const offsetX = (Math.random() - 0.5) * rect.width;
-            const offsetY = rect.height * (0.1 + Math.random() * 0.3);
-
-            flame.style.left = `${x + offsetX}px`;
-            flame.style.top = `${y + offsetY}px`;
-            flame.style.width = `${width}px`;
-            flame.style.height = `${height}px`;
-            flame.style.opacity = "0";
-
-            container.appendChild(flame);
-
-            const drift = (Math.random() - 0.5) * rect.width * 0.5;
-            const rise = rect.height * (0.6 + Math.random() * 0.5);
-
-            const animation = flame.animate([
-                {
-                    transform: "translate(-50%, -100%) scale(0.3)",
-                    opacity: 0
-                },
-                {
-                    transform: "translate(-50%, -100%) scale(1)",
-                    opacity: 0.95,
-                    offset: 0.25
-                },
-                {
-                    transform: `translate(calc(-50% + ${drift}px),
-                        calc(-100% - ${rise * 0.5}px)) scale(0.8, 1.2)`,
-                    opacity: 0.7,
-                    offset: 0.6
-                },
-                {
-                    transform: `translate(calc(-50% + ${drift}px),
-                        calc(-100% - ${rise}px)) scale(0.2)`,
-                    opacity: 0
-                }
-            ], {
-                duration: 500 + Math.random() * 300,
-                delay: Math.random() * 200,
-                easing: "ease-out"
-            });
-
-            animation.finished
-                .catch(() => {})
-                .finally(() => flame.remove());
-        }
-
-        // Floating embers
-        for (let i = 0; i < 12; i++) {
-            const ember = document.createElement("div");
-            ember.className = "fire-ember";
-
-            const size = rect.width * (0.02 + Math.random() * 0.04);
-
-            ember.style.left =
-                `${x + (Math.random() - 0.5) * rect.width}px`;
-
-            ember.style.top =
-                `${y + Math.random() * rect.height * 0.4}px`;
-
-            ember.style.width = `${size}px`;
-            ember.style.height = `${size}px`;
-            ember.style.opacity = "0";
-
-            container.appendChild(ember);
-
-            const dx = (Math.random() - 0.5) * rect.width * 1.4;
-            const dy = -rect.height * (0.7 + Math.random());
-
-            const animation = ember.animate([
-                {
-                    transform: "translate(0, 0) scale(0.5)",
-                    opacity: 0
-                },
-                {
-                    opacity: 1,
-                    offset: 0.15
-                },
-                {
-                    transform: `translate(${dx}px, ${dy}px) scale(0.2)`,
-                    opacity: 0
-                }
-            ], {
-                duration: 700 + Math.random() * 400,
-                delay: Math.random() * 150,
-                easing: "ease-out"
-            });
-
-            animation.finished
-                .catch(() => {})
-                .finally(() => ember.remove());
-        }
     }
 
     async function playAreaDamage({
@@ -3186,96 +1998,6 @@ const GameAnimations = (() => {
         await playDeathrattles(deathrattles);
     }
 
-    function playSummonEffects(element) {
-        const container = document.querySelector(".game-container");
-
-        if (!container || !element.isConnected) return;
-
-        const boardRect = container.getBoundingClientRect();
-        const rect = element.getBoundingClientRect();
-
-        const x = rect.left - boardRect.left + rect.width / 2;
-        const y = rect.top - boardRect.top + rect.height / 2;
-
-        // Summoning glow
-        const glow = document.createElement("div");
-
-        glow.className = "summon-glow";
-        glow.style.left = `${x}px`;
-        glow.style.top = `${y}px`;
-        glow.style.width = `${rect.width * 1.8}px`;
-        glow.style.height = `${rect.height * 1.8}px`;
-
-        container.appendChild(glow);
-
-        const glowAnimation = glow.animate([
-            {
-                transform: "translate(-50%, -50%) scale(0.3)",
-                opacity: 0
-            },
-            {
-                transform: "translate(-50%, -50%) scale(0.85)",
-                opacity: 1,
-                offset: 0.3
-            },
-            {
-                transform: "translate(-50%, -50%) scale(1.3)",
-                opacity: 0
-            }
-        ], {
-            duration: 600,
-            easing: "ease-out"
-        });
-
-        glowAnimation.finished
-            .catch(() => {})
-            .finally(() => glow.remove());
-
-        // Summoning particles
-        for (let i = 0; i < 14; i++) {
-            const particle = document.createElement("div");
-
-            particle.className = "summon-particle";
-
-            const angle = Math.random() * Math.PI * 2;
-            const distance = rect.width * (0.4 + Math.random() * 0.7);
-
-            const dx = Math.cos(angle) * distance;
-            const dy = Math.sin(angle) * distance;
-
-            const size = rect.width * (0.02 + Math.random() * 0.04);
-
-            particle.style.left = `${x}px`;
-            particle.style.top = `${y}px`;
-            particle.style.width = `${size}px`;
-            particle.style.height = `${size}px`;
-
-            container.appendChild(particle);
-
-            const animation = particle.animate([
-                {
-                    transform: "translate(-50%, -50%) scale(0.5)",
-                    opacity: 0
-                },
-                {
-                    opacity: 1,
-                    offset: 0.15
-                },
-                {
-                    transform: `translate(${dx}px, ${dy}px) scale(0.2)`,
-                    opacity: 0
-                }
-            ], {
-                duration: 400 + Math.random() * 250,
-                easing: "ease-out"
-            });
-
-            animation.finished
-                .catch(() => {})
-                .finally(() => particle.remove());
-        }
-    }
-
     function playSummon(element) {
         if (!element?.isConnected) return;
 
@@ -3451,6 +2173,34 @@ const GameAnimations = (() => {
         hero.style.visibility = "hidden";
         destruction.cancel();
     }
+    
+
+        // Register animation handlers
+
+        AnimationQueue.register("ATTACK", playAttack);
+
+        AnimationQueue.register("DEFERRED_ATTACK", async preparation => {
+            const attack = await preparation;
+
+            if (attack) {
+                await playAttack(attack);
+            }
+        });
+
+        AnimationQueue.register("CARD_REVEAL", playEnemySummon);
+
+        AnimationQueue.register("AREA_DAMAGE", playAreaDamage);
+
+        AnimationQueue.register("HEALTH_BUFF", playHealthBuff);
+
+        AnimationQueue.register("SPAWN_BATTLECRY", playSpawnBattlecry);
+
+        AnimationQueue.register("LIFE_LEECH", playLifeLeech);
+
+        AnimationQueue.register("SELF_DAMAGE", playSelfDamage);
+
+        AnimationQueue.register("BOARD_DESTRUCTION", playBoardDestruction);
+
 
     return {
         process,

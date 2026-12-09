@@ -19,6 +19,10 @@
         <script src="javascript/card-preview.js"></script>
         <script src="javascript/board.js"></script>
         <script src="javascript/targeting.js"></script>
+        <script src="javascript/animations/overrides.js"></script>
+        <script src="javascript/animations/queue.js"></script>
+        <script src="javascript/animations/effects.js"></script>
         <script src="javascript/animations.js"></script>
         <script src="javascript/game-js.js"></script>
+        
     </head>
