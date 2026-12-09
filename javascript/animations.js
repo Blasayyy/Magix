@@ -299,6 +299,28 @@ const GameAnimations = (() => {
             };
         }
 
+        const leech = battlecry.match(
+            /^Battlecry\s*:\s*Leech\s+(\d+)\s+HP from the opponent's hero$/i
+        );
+
+        if (leech) {
+            return {
+                type: "LIFE_LEECH",
+                amount: Number(leech[1])
+            };
+        }
+
+        const selfDamage = battlecry.match(
+            /^Battlecry\s*:\s*Deal\s+(\d+)\s+HP to your hero$/i
+        );
+
+        if (selfDamage) {
+            return {
+                type: "SELF_DAMAGE",
+                amount: Number(selfDamage[1])
+            };
+        }
+
         return null;
     }
 
@@ -1108,7 +1130,11 @@ const GameAnimations = (() => {
             .finally(() => aura.remove());
     }
 
-    async function playBuffTransfer(source, target) {
+    async function playBuffTransfer(
+        source,
+        target,
+        particleClass = "buff-particle"
+    ) {
         if (!source?.isConnected || !target?.isConnected) {
             return;
         }
@@ -1135,7 +1161,7 @@ const GameAnimations = (() => {
 
         for (let i = 0; i < 18; i++) {
             const particle = document.createElement("div");
-            particle.className = "buff-particle";
+            particle.className = particleClass;
 
             const size = 0.8 + Math.random() * 1.5;
             const spread = (Math.random() - 0.5)
@@ -1248,6 +1274,99 @@ const GameAnimations = (() => {
         }
     }
 
+    function prepareSelfDamage(event, ability, current, previous) {
+        if (!previous) return;
+
+        const friendly = event.from !== current.opponent.username;
+        const side = friendly ? "friendly" : "enemy";
+
+        const before = friendly
+            ? previous.hp
+            : previous.opponent.hp;
+
+        const after = friendly
+            ? current.hp
+            : current.opponent.hp;
+
+        const damage = before - after;
+
+        if (damage <= 0 || damage > ability.amount) return;
+
+        const healthHold = holdHealth(
+            `${side}-hp`,
+            before,
+            after
+        );
+
+        enqueue("SELF_DAMAGE", {
+            sourceUID: event.action.uid,
+            side,
+            damage,
+            healthHold
+        });
+    }
+
+    async function playSelfDamage({
+        sourceUID,
+        side,
+        damage,
+        healthHold
+    }) {
+        try {
+            // Wait for the board renderer and summon animation.
+            await Promise.resolve();
+            await activeSummons.get(String(sourceUID));
+
+            const container = document.querySelector(
+                ".game-container"
+            );
+
+            const source = document.getElementById(sourceUID);
+
+            const hero = document.getElementById(
+                `${side}-hero`
+            );
+
+            if (source?.isConnected && hero?.isConnected) {
+                const boardRect = container.getBoundingClientRect();
+                const sourceRect = source.getBoundingClientRect();
+
+                const origin = {
+                    x: sourceRect.left - boardRect.left
+                        + sourceRect.width / 2,
+
+                    y: sourceRect.top - boardRect.top
+                        + sourceRect.height / 2
+                };
+
+                await playFireball(origin, hero);
+            }
+
+            releaseHealth(healthHold);
+
+            const health = document.getElementById(
+                healthHold.key
+            );
+
+            if (health) {
+                health.textContent = getDisplayedHealth(
+                    healthHold.key,
+                    healthHold.entry.after
+                );
+            }
+
+            showDamage(hero, damage);
+            playImpact(hero, 0, 0);
+
+            await new Promise(
+                resolve => setTimeout(resolve, 400)
+            );
+
+        } finally {
+            releaseHealth(healthHold);
+        }
+    }
+
     function prepareTurnBuffs(event, current, previous) {
         if (!previous) return;
         if (event.action.type !== "END_TURN") return;
@@ -1310,6 +1429,248 @@ const GameAnimations = (() => {
         }
     }
 
+    function prepareLifeLeech(event, ability, current, previous) {
+        if (!previous) return;
+
+        const friendly = event.from !== current.opponent.username;
+
+        const receiverSide = friendly ? "friendly" : "enemy";
+        const victimSide = friendly ? "enemy" : "friendly";
+
+        const receiverBefore = friendly
+            ? previous.hp
+            : previous.opponent.hp;
+
+        const receiverAfter = friendly
+            ? current.hp
+            : current.opponent.hp;
+
+        const victimBefore = friendly
+            ? previous.opponent.hp
+            : previous.hp;
+
+        const victimAfter = friendly
+            ? current.opponent.hp
+            : current.hp;
+
+        const damage = victimBefore - victimAfter;
+        const healing = receiverAfter - receiverBefore;
+
+        // Avoid attributing unrelated HP changes to this ability.
+        if (
+            damage <= 0 ||
+            damage > ability.amount ||
+            healing < 0 ||
+            healing > ability.amount
+        ) {
+            return;
+        }
+
+        const damageHold = holdHealth(
+            `${victimSide}-hp`,
+            victimBefore,
+            victimAfter
+        );
+
+        const healingHold = healing > 0
+            ? holdHealth(
+                `${receiverSide}-hp`,
+                receiverBefore,
+                receiverAfter
+            )
+            : null;
+
+        enqueue("LIFE_LEECH", {
+            sourceUID: event.action.uid,
+            receiverSide,
+            victimSide,
+            damage,
+            healing,
+            damageHold,
+            healingHold
+        });
+    }
+
+    async function playLifeLeech({
+        sourceUID,
+        receiverSide,
+        victimSide,
+        damage,
+        healing,
+        damageHold,
+        healingHold
+    }) {
+        function applyHealth(hold) {
+            if (!hold) return;
+
+            releaseHealth(hold);
+
+            const element = document.getElementById(hold.key);
+
+            if (element) {
+                element.textContent = getDisplayedHealth(
+                    hold.key,
+                    hold.entry.after
+                );
+            }
+        }
+
+        try {
+            // Wait for rendering and the original summon.
+            await Promise.resolve();
+            await activeSummons.get(String(sourceUID));
+
+            const source = document.getElementById(sourceUID);
+
+            const victim = document.getElementById(
+                `${victimSide}-hero`
+            );
+
+            const receiver = document.getElementById(
+                `${receiverSide}-hero`
+            );
+
+            // Signal Battlecry activation.
+            if (source?.isConnected) {
+                playBuffPulse(source);
+            }
+
+            await new Promise(
+                resolve => setTimeout(resolve, 250)
+            );
+
+            // Extract health from the opposing hero.
+            applyHealth(damageHold);
+
+            showDamage(victim, damage);
+            playImpact(victim, 0, 0);
+
+            // Transfer the stolen life energy.
+            await playBuffTransfer(
+                victim,
+                receiver,
+                "leech-particle"
+            );
+
+            // Restore health to the receiving hero.
+            applyHealth(healingHold);
+
+            if (healing > 0) {
+                playHealingEffect(receiver);
+                showDamage(receiver, healing, true);
+            }
+
+            await new Promise(
+                resolve => setTimeout(
+                    resolve,
+                    healing > 0 ? 650 : 250
+                )
+            );
+
+        } finally {
+            releaseHealth(damageHold);
+
+            if (healingHold) {
+                releaseHealth(healingHold);
+            }
+        }
+    }
+
+    function prepareSpawnBattlecry(event, card, current, previous) {
+        if (!previous || !card) return;
+
+        const hasSpawnBattlecry = (card.mechanics ?? []).some(
+            mechanic => /^Battlecry\s*:\s*Spawn a minion$/i
+                .test(mechanic)
+        );
+
+        if (!hasSpawnBattlecry) return;
+
+        const friendly = event.from !== current.opponent.username;
+
+        const beforeBoard = friendly
+            ? previous.board
+            : previous.opponent.board;
+
+        const afterBoard = friendly
+            ? current.board
+            : current.opponent.board;
+
+        const previousUIDs = new Set(
+            beforeBoard.map(minion => String(minion.uid))
+        );
+
+        const playedUIDs = new Set(
+            (current.latestActions ?? [])
+                .filter(action => action.action.type === "PLAY")
+                .map(action => String(action.action.uid))
+        );
+
+        const spawnedCards = afterBoard.filter(minion =>
+            !previousUIDs.has(String(minion.uid)) &&
+            !playedUIDs.has(String(minion.uid)) &&
+            String(minion.uid) !== String(card.uid)
+        );
+
+        if (spawnedCards.length !== 1) return;
+
+        const spawnedUID = String(spawnedCards[0].uid);
+
+        if (pendingSummons.has(spawnedUID)) return;
+
+        pendingSummons.add(spawnedUID);
+
+        enqueue("SPAWN_BATTLECRY", {
+            sourceUID: card.uid,
+            spawnedUID
+        });
+    }
+
+    async function playSpawnBattlecry({
+        sourceUID,
+        spawnedUID
+    }) {
+        let materialized = false;
+
+        function materialize() {
+            if (materialized) return;
+
+            materialized = true;
+            pendingSummons.delete(String(spawnedUID));
+
+            const element = document.getElementById(spawnedUID);
+
+            if (element?.isConnected) {
+                return BoardRenderer.materializeMinion(element);
+            }
+        }
+
+        try {
+            // Allow the board renderer to finish first.
+            await Promise.resolve();
+
+            // Wait for the original minion's summon animation.
+            await activeSummons.get(String(sourceUID));
+
+            const source = document.getElementById(sourceUID);
+
+            if (source?.isConnected) {
+                playBuffPulse(source);
+
+                await new Promise(
+                    resolve => setTimeout(resolve, 300)
+                );
+            }
+
+            // Materialize the additional minion.
+            await materialize();
+
+        } finally {
+            // Never leave the spawned minion permanently hidden.
+            await materialize();
+        }
+    }
+
     function process(event, current, previous) {
         prepareTurnBuffs(event, current, previous);
         debugDeathrattles(event, current, previous);
@@ -1319,10 +1680,6 @@ const GameAnimations = (() => {
                 ...current.opponent.board
             ].find(card => Number(card.uid) === Number(event.action.uid));
             const ability = parseBattlecry(playedCard);
-
-            if (ability) {
-                
-            }
             console.log("[Ability Debug]", {
                 event: event,
                 playedCard: playedCard,
@@ -1346,8 +1703,20 @@ const GameAnimations = (() => {
                 queueEnemySummon(card);
             }
 
+            // Handle Battlecry minion spawning
+            prepareSpawnBattlecry(
+                event,
+                playedCard,
+                current,
+                previous
+            );
+
             if (ability?.type === "AREA_DAMAGE") {
                 prepareAreaDamage(event, ability, current, previous);
+            } else if (ability?.type === "LIFE_LEECH") {
+                prepareLifeLeech(event, ability, current, previous);
+            } else if (ability?.type === "SELF_DAMAGE") {
+                prepareSelfDamage(event, ability, current, previous);
             }
 
             return;
@@ -1642,6 +2011,18 @@ const GameAnimations = (() => {
 
                         case "HEALTH_BUFF":
                             await playHealthBuff(animation.data);
+                            break;
+
+                        case "SPAWN_BATTLECRY":
+                            await playSpawnBattlecry(animation.data);
+                            break;
+
+                        case "LIFE_LEECH":
+                            await playLifeLeech(animation.data);
+                            break;
+
+                        case "SELF_DAMAGE":
+                            await playSelfDamage(animation.data);
                             break;
 
                         default:

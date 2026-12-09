@@ -1331,3 +1331,23 @@
         0 0 1cqh #ffb300,
         0 0.3cqh 0.5cqh #000a;
 }
+
+/* Life leech effects */
+
+.game-container .leech-particle {
+    position: absolute;
+    z-index: 1750;
+    pointer-events: none;
+    border-radius: 50%;
+
+    background: radial-gradient(
+        circle,
+        #ffe0f0 0%,
+        #ff6595 20%,
+        #e60046 40%,
+        #850040 60%,
+        transparent 80%
+    );
+
+    will-change: transform, opacity;
+}
