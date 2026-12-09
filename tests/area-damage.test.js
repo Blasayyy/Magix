@@ -79,7 +79,15 @@ function loadClient({ failFire = false, realCombat = false } = {}) {
             })
         },
         AnimationCombat: { create: () => ({}) },
+        CardRenderer: {
+            create(card) {
+                const reveal = createMinion(card, "enemy");
+                reveal.removeAttribute("id");
+                return reveal;
+            }
+        },
         AnimationEffects: {
+            playSummonEffects() {},
             playFireEffect(element) {
                 if (failFire) throw new Error("fire failed");
                 areaEffects.push(["fire", element.id]);
@@ -351,4 +359,163 @@ test("a defending Deathrattle source can finish off the attacker in the blast", 
     assert.equal(result.intermediate.board[0].hp, 1);
     assert.equal(result.plan.minions[0].before.uid, 1);
     assert.equal(result.plan.minions[0].after, null);
+});
+
+function powerSnapshots({ enemy = false, heroClass = "Paladin", extraTrigger = false, batch = false } = {}) {
+    const trigger = ["When you use your Hero Power, deal 2 damage to all enemies."];
+    const sourceCard = minion(1, 3, trigger);
+    const shielded = minion(2, 2, [shield]);
+    const target = minion(3, 3);
+    const powerSummon = minion(4, 1, heroClass === "Rogue" ? ["Charge", "Stealth"] : [shield]);
+    const event = { id: 1, from: enemy ? "opponent" : "player", action: { type: "HERO_POWER" } };
+    const caster = { heroClass, hp: 20, board: extraTrigger
+        ? [sourceCard, minion(5, 3, ["After using your Hero Power: Deal 1 to all enemies."])]
+        : [sourceCard] };
+    const victim = { hp: 20, board: [shielded, target] };
+    const previous = {
+        stateCounter: 1, hand: [], latestActions: [],
+        ...(enemy ? victim : caster),
+        opponent: { username: "opponent", ...(enemy ? caster : victim) }
+    };
+    const casterAfter = { ...caster, board: [...caster.board, powerSummon] };
+    const victimAfter = { hp: 18, board: [{ ...shielded, mechanics: [] }, { ...target, hp: 1 }] };
+    const current = {
+        ...previous,
+        stateCounter: 2,
+        latestActions: batch ? [event, { id: 2, action: { type: "END_TURN" } }] : [event],
+        ...(enemy ? victimAfter : casterAfter),
+        opponent: { username: "opponent", ...(enemy ? casterAfter : victimAfter) }
+    };
+    return { event, previous, current, powerSummon };
+}
+
+test("a summoning Hero Power supports one area trigger and targets its enemy side", () => {
+    const { AbilityInterpreter } = loadClient();
+    for (const [enemy, heroClass] of [[false, "Paladin"], [true, "Rogue"]]) {
+        const { event, previous, current } = powerSnapshots({ enemy, heroClass });
+        const result = AbilityInterpreter.areaDamageAfterHeroPower(event, previous, current);
+        assert.deepEqual(Array.from(result.sourceUIDs), [1]);
+        assert.deepEqual(Array.from(result.summonUIDs), [4]);
+        assert.deepEqual(Array.from(result.plan.minions, target => [
+            target.before.uid, target.damage, Boolean(target.shieldBroken)
+        ]), [[2, 0, true], [3, 2, false]]);
+        assert.deepEqual(Array.from(result.plan.heroes, hit => [hit.side, hit.delta]), [
+            [enemy ? "friendly" : "enemy", -2]
+        ]);
+    }
+});
+
+test("the one-damage Paladin trigger also produces an area plan on its own", () => {
+    const { AbilityInterpreter } = loadClient();
+    const { event, previous, current } = powerSnapshots();
+    previous.board[0].mechanics = ["Whenever you use your hero power, deal 1 to all enemies."];
+    current.opponent.hp = 19;
+    current.opponent.board[1].hp = 2;
+
+    const result = AbilityInterpreter.areaDamageAfterHeroPower(event, previous, current);
+    assert.deepEqual(Array.from(result.sourceUIDs), [1]);
+    assert.deepEqual(Array.from(result.plan.minions, target => target.damage), [0, 1]);
+    assert.equal(result.plan.heroes[0].delta, -1);
+});
+
+test("Hero Power triggers work without a summon and skip batched or out-of-range damage", () => {
+    const { AbilityInterpreter } = loadClient();
+    const batch = powerSnapshots({ batch: true });
+    assert.equal(AbilityInterpreter.areaDamageAfterHeroPower(batch.event, batch.previous, batch.current), null);
+    const { event, previous, current } = powerSnapshots({ heroClass: "Mage" });
+    current.board = previous.board;
+    current.opponent.hp = 17;
+    const result = AbilityInterpreter.areaDamageAfterHeroPower(event, previous, current);
+    assert.equal(result.plan.minions.length, 2);
+    assert.equal(result.plan.heroes.length, 0);
+    assert.equal(result.summonUIDs.length, 0);
+});
+
+test("Paladin's 1/1 Divine Shield summon plays before its triggered damage", async () => {
+    const client = loadClient();
+    const { GameState, GameEvents, GameAnimations, addMinion, elements, areaEffects, visuals, errors } = client;
+    const { previous, current, powerSummon } = powerSnapshots();
+    let finishSummon;
+    const summonFinished = new Promise(resolve => { finishSummon = resolve; });
+    previous.board.forEach(card => addMinion(card, "friendly"));
+    previous.opponent.board.forEach(card => addMinion(card, "enemy"));
+
+    let atRender;
+    GameEvents.subscribe(GameAnimations.process);
+    GameState.subscribe(GameEvents.process);
+    GameState.subscribe(state => {
+        if (state !== current) return;
+        atRender = [
+            GameAnimations.getDisplayedHealth(3, 1),
+            GameAnimations.getDisplayedHealth("enemy-hp", 18),
+            GameAnimations.getDisplayedShield(2, false)
+        ];
+        addMinion(powerSummon, "friendly");
+        const element = elements.get("4");
+        element.animate = () => ({ finished: summonFinished });
+        GameAnimations.playSummon(element);
+    });
+    GameState.update(previous);
+    GameState.update(current);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(atRender, [3, 20, true]);
+    assert.deepEqual(areaEffects, []);
+
+    finishSummon();
+    await GameAnimations.waitUntilIdle();
+    assert.deepEqual(areaEffects, [["fire", "2"], ["fire", "3"], ["fire", "enemy-hero"]]);
+    assert.deepEqual(visuals, [
+        ["damage", "enemy-hero", 2], ["shield break", "2"], ["shield removed", "2"], ["damage", "3", 2]
+    ]);
+    assert.equal(elements.get("enemy-hp").textContent, 18);
+    assert.deepEqual(errors, []);
+});
+
+test("two Hero Power triggers show the observed combined hit and break shields once", async () => {
+    const client = loadClient();
+    const { GameState, GameEvents, GameAnimations, addMinion, visuals, areaEffects, errors } = client;
+    const { previous, current, powerSummon } = powerSnapshots({ extraTrigger: true });
+    current.opponent.hp = 17;
+    // The first trigger consumes the shield and the second deals one HP of damage.
+    current.opponent.board[0].hp = 1;
+    previous.board.forEach(card => addMinion(card, "friendly"));
+    previous.opponent.board.forEach(card => addMinion(card, "enemy"));
+    GameEvents.subscribe(GameAnimations.process);
+    GameState.subscribe(GameEvents.process);
+    GameState.subscribe(state => {
+        if (state === current) addMinion(powerSummon, "friendly");
+    });
+    GameState.update(previous);
+    GameState.update(current);
+    await GameAnimations.waitUntilIdle();
+    assert.deepEqual(areaEffects, [["fire", "2"], ["fire", "3"], ["fire", "enemy-hero"]]);
+    assert.deepEqual(visuals, [
+        ["damage", "enemy-hero", 3], ["shield break", "2"], ["shield removed", "2"],
+        ["damage", "2", 1], ["damage", "3", 2]
+    ]);
+    assert.deepEqual(errors, []);
+});
+
+test("enemy Hero Power reveal and summon play before the triggered area damage", async () => {
+    const client = loadClient();
+    const { GameState, GameEvents, GameAnimations, addMinion, visuals, errors } = client;
+    const { previous, current, powerSummon } = powerSnapshots({ enemy: true });
+    previous.board.forEach(card => addMinion(card, "friendly"));
+    previous.opponent.board.forEach(card => addMinion(card, "enemy"));
+    GameEvents.subscribe(GameAnimations.process);
+    GameState.subscribe(GameEvents.process);
+    GameState.subscribe(state => {
+        if (state !== current) return;
+        assert.equal(GameAnimations.isSummonPending(4), true);
+        addMinion(powerSummon, "enemy");
+    });
+    GameState.update(previous);
+    GameState.update(current);
+    await GameAnimations.waitUntilIdle();
+    assert.deepEqual(visuals, [
+        ["summoned", "4"], ["damage", "friendly-hero", 2],
+        ["shield break", "2"], ["shield removed", "2"], ["damage", "3", 2]
+    ]);
+    assert.equal(GameAnimations.isSummonPending(4), false);
+    assert.deepEqual(errors, []);
 });

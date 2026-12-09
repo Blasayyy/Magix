@@ -341,7 +341,10 @@ const GameAnimations = (() => {
         queueAreaDamage(event, plan, current, previous, event.action.uid);
     }
 
-    function queueAreaDamage(event, plan, current, previous, sourceUID, originRect) {
+    function queueAreaDamage(event, plan, current, previous, sourceUID, {
+        originRect,
+        precedingSummonUIDs = []
+    } = {}) {
         const targets = [];
 
         for (const { before, after, damage, shieldBroken } of plan.minions) {
@@ -382,6 +385,7 @@ const GameAnimations = (() => {
         enqueue("AREA_DAMAGE", {
             sourceUID,
             originRect,
+            precedingSummonUIDs,
             visual: plan.visual,
             targets,
             heroHits,
@@ -1034,33 +1038,7 @@ const GameAnimations = (() => {
             return;
         }
         if (event.action.type === "HERO_POWER") {
-            if (event.from !== current.opponent.username || !previous) {
-                return;
-            }
-
-            const previousUIDs = new Set(
-                previous.opponent.board.map(card => Number(card.uid))
-            );
-
-            const playedUIDs = new Set(
-                (current.latestActions ?? [])
-                    .filter(action =>
-                        action.from === current.opponent.username &&
-                        action.action.type === "PLAY"
-                    )
-                    .map(action => Number(action.action.uid))
-            );
-
-            const summonedCards = current.opponent.board.filter(
-                card =>
-                    !previousUIDs.has(Number(card.uid)) &&
-                    !playedUIDs.has(Number(card.uid))
-            );
-
-            for (const card of summonedCards) {
-                queueEnemySummon(card);
-            }
-
+            prepareHeroPower(event, current, previous);
             return;
         }
         if (event.action.type !== "ATTACK") return;
@@ -1079,10 +1057,35 @@ const GameAnimations = (() => {
         if (blast) {
             const originRect = document.getElementById(blast.sourceUID)?.getBoundingClientRect();
             prepareAttackEvent(event, blast.intermediate, previous);
-            queueAreaDamage(event, blast.plan, current, blast.intermediate, blast.sourceUID, originRect);
+            queueAreaDamage(event, blast.plan, current, blast.intermediate, blast.sourceUID, { originRect });
         } else {
             prepareAttackEvent(event, current, previous);
             queueDeathrattleSummons(event, current, previous, [uid, targetuid]);
+        }
+    }
+
+    function prepareHeroPower(event, current, previous) {
+        if (!previous) return;
+
+        if (event.from === current.opponent.username) {
+            const previousUIDs = new Set(previous.opponent.board.map(card => String(card.uid)));
+            const playedUIDs = new Set((current.latestActions ?? [])
+                .filter(action => action.from === current.opponent.username && action.action.type === "PLAY")
+                .map(action => String(action.action.uid)));
+
+            for (const card of current.opponent.board) {
+                if (!previousUIDs.has(String(card.uid)) && !playedUIDs.has(String(card.uid))) {
+                    queueEnemySummon(card);
+                }
+            }
+        }
+
+        const triggered = AbilityInterpreter.areaDamageAfterHeroPower(event, previous, current);
+        if (triggered) {
+            const [sourceUID, ...otherSourceUIDs] = triggered.sourceUIDs;
+            queueAreaDamage(event, triggered.plan, current, previous, sourceUID, {
+                precedingSummonUIDs: [...triggered.summonUIDs, ...otherSourceUIDs]
+            });
         }
     }
 
@@ -1169,6 +1172,7 @@ const GameAnimations = (() => {
     async function playAreaDamage({
         sourceUID,
         originRect,
+        precedingSummonUIDs,
         visual,
         targets,
         heroHits,
@@ -1207,13 +1211,17 @@ const GameAnimations = (() => {
         try {
             // Allow reconciliation and the source's summon to finish first.
             await Promise.resolve();
-            await activeSummons.get(String(sourceUID));
+            const summonUIDs = [...precedingSummonUIDs, sourceUID];
+            await Promise.all(summonUIDs.map(uid => activeSummons.get(String(uid))));
 
             if (visual === "fel-wave") {
                 playFelWave(document.getElementById(sourceUID), originRect);
             } else {
                 for (const target of targets) {
                     playFireEffect(target.element);
+                }
+                for (const hit of heroHits) {
+                    playFireEffect(document.getElementById(`${hit.side}-hero`));
                 }
             }
 

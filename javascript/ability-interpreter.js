@@ -78,22 +78,67 @@ const AbilityInterpreter = (() => {
         return planAreaDamage(StateDiff.compare(previous, current), {
             limit: Number(match[1]),
             hitsHeroes,
-            enemySide,
+            enemySide: hitsHeroes ? null : enemySide,
             sourceUID: String(event.action.uid)
         });
+    }
+
+    function areaDamageAfterHeroPower(event, previous, current) {
+        if (event.action.type !== "HERO_POWER" || !isOnlyFreshAction(event, previous, current)) return null;
+
+        const enemyPower = event.from === current.opponent.username;
+        const beforeHero = enemyPower ? previous.opponent : previous;
+        const casterSide = enemyPower ? "enemy" : "friendly";
+        const enemySide = enemyPower ? "friendly" : "enemy";
+        const triggerPattern = /^(?:(?:After|When|Whenever|Each time) (?:you use|using) your hero power|After your hero power is used|After (?:your )?hero power)(?:\s*[,:]\s*|\s+)deal\s+(\d+)(?:\s+(?:damage|HP))?\s+to all (enemies|enemy characters|enemy minions)\.?$/i;
+        const triggers = beforeHero.board.flatMap(card =>
+            (card.mechanics ?? []).flatMap(text => {
+                const match = text.match(triggerPattern);
+                if (!match) return [];
+                const amount = Number(match[1]);
+                if (!Number.isSafeInteger(amount) || amount <= 0) return [];
+                return [{ uid: card.uid, amount, hitsHero: match[2].toLowerCase() !== "enemy minions" }];
+            })
+        );
+        if (!triggers.length) return null;
+
+        const diff = StateDiff.compare(previous, current);
+        if (diff.ownershipChanged.length || diff.modified.some(change => change.changes.cardId) ||
+            diff.leftBoard.some(entry => entry.side === casterSide)) return null;
+
+        // The snapshot contains the combined result of the power and its triggers.
+        // Animate observed changes within the triggers' range once per target.
+        const limit = triggers.reduce((total, trigger) => total + trigger.amount, 0);
+        const heroLimit = triggers.reduce((total, trigger) => total + (trigger.hitsHero ? trigger.amount : 0), 0);
+        const smallestHit = triggers.reduce((smallest, trigger) => Math.min(smallest, trigger.amount), limit);
+        const plan = planAreaDamage(diff, {
+            limit,
+            hitsHeroes: heroLimit > 0,
+            enemySide,
+            heroLimit,
+            shieldFollowUpLimit: limit - smallestHit
+        });
+        plan.visual = "fire";
+        return {
+            plan,
+            sourceUIDs: [...new Set(triggers.map(trigger => trigger.uid))],
+            summonUIDs: diff.enteredBoard.filter(entry => entry.side === casterSide).map(entry => entry.card.uid)
+        };
     }
 
     const isShield = mechanic => /^Divine Shield/i.test(mechanic);
     const hasShield = card => (card.mechanics ?? []).some(isShield);
 
-    function planAreaDamage(diff, { limit, hitsHeroes, enemySide, sourceUID }) {
+    function planAreaDamage(diff, {
+        limit, hitsHeroes, enemySide, sourceUID, heroLimit = limit, shieldFollowUpLimit = 0
+    }) {
         const minions = [];
         const heroes = [];
         const plan = { minions, heroes, visual: hitsHeroes ? "fel-wave" : "fire" };
         if (!Number.isSafeInteger(limit) || limit <= 0) return plan;
 
         const includesMinion = (side, uid) =>
-            (hitsHeroes || side === enemySide) && String(uid) !== sourceUID;
+            (!enemySide || side === enemySide) && String(uid) !== sourceUID;
         const movedUIDs = new Set(diff.ownershipChanged.map(entry => String(entry.uid)));
         const isSummonDeathrattle = text => /^Deathrattle\s*:\s*(Spawn|Summon)\b/i.test(text);
 
@@ -107,8 +152,8 @@ const AbilityInterpreter = (() => {
             const damage = before.hp - after.hp;
             const shieldBefore = hasShield(before);
             const shieldAfter = hasShield(after);
-            if (shieldBefore && !shieldAfter && damage === 0) {
-                minions.push({ before, after, damage: 0, shieldBroken: true });
+            if (shieldBefore && !shieldAfter && damage >= 0 && damage <= shieldFollowUpLimit) {
+                minions.push({ before, after, damage, shieldBroken: true });
             } else if (!shieldBefore && !shieldAfter && damage > 0 && damage <= limit) {
                 minions.push({ before, after, damage });
             }
@@ -117,7 +162,8 @@ const AbilityInterpreter = (() => {
         // A departure is compatible with lethal damage only within the hit's limit.
         const possibleDeaths = diff.leftBoard
             .filter(({ side, card: before }) => includesMinion(side, before.uid) &&
-                !hasShield(before) && Number.isFinite(before.hp) && before.hp > 0 && before.hp <= limit);
+                Number.isFinite(before.hp) && before.hp > 0 &&
+                before.hp <= (hasShield(before) ? shieldFollowUpLimit : limit));
         for (const { side, card: before } of possibleDeaths) {
             const hasReplacementCandidates = diff.enteredBoard.some(entry =>
                 entry.side === side && includesMinion(entry.side, entry.card.uid)
@@ -125,7 +171,7 @@ const AbilityInterpreter = (() => {
             const hasSummoner = possibleDeaths.some(entry => entry.side === side &&
                 (entry.card.mechanics ?? []).some(isSummonDeathrattle));
             if (!hasReplacementCandidates || hasSummoner) {
-                minions.push({ before, after: null, damage: before.hp });
+                minions.push({ before, after: null, damage: before.hp, shieldBroken: hasShield(before) });
             }
         }
 
@@ -134,9 +180,9 @@ const AbilityInterpreter = (() => {
             (card.mechanics ?? []).some(text => /^Deathrattle\s*:/i.test(text) && !isSummonDeathrattle(text))
         );
         if (hitsHeroes && !hasCompetingDeathrattle) {
-            for (const side of ["friendly", "enemy"]) {
+            for (const side of enemySide ? [enemySide] : ["friendly", "enemy"]) {
                 const change = diff.heroes[side].health;
-                if (change && change.delta < 0 && -change.delta <= limit) {
+                if (change && change.delta < 0 && -change.delta <= heroLimit) {
                     heroes.push({ side, ...change });
                 }
             }
@@ -261,5 +307,8 @@ const AbilityInterpreter = (() => {
         }
         return result;
     }
-    return { isOnlyFreshAction, heroBattlecry, areaDamageBattlecry, areaDamageDeathrattle, statBuffs };
+    return {
+        isOnlyFreshAction, heroBattlecry, areaDamageBattlecry, areaDamageAfterHeroPower,
+        areaDamageDeathrattle, statBuffs
+    };
 })();

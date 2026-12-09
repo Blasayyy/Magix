@@ -1,7 +1,7 @@
 # Magix — roadmap and next session
 
 ## Current checkpoint
-The user confirmed Step 21.9 area-damage Deathrattles and the enemy finishing attack fallback in the browser. Local fixtures pass (`node --test tests`). Check git status and diff before proceeding.
+Step 21.10 adds area damage after Hero Power use for all hero classes. The user confirmed the correction for Paladin and requested the fire effect. Local fixtures cover fire playback after the summon (`node --test tests`). The user validated Step 21.9 and the enemy finishing attack fix, pushed as b0cb2a5.
 
 ## Completed
 - API compatibility, polling, action throttling, victory/defeat screen.
@@ -17,9 +17,10 @@ The user confirmed Step 21.9 area-damage Deathrattles and the enemy finishing at
 - Mixed hero and minion area damage fixtures. Browser case: a Battlecry that deals damage to all other characters, with both heroes and minions on both sides. The source minion should be excluded.
 - Combat-triggered area Deathrattle fixtures. Verify a Deathrattle that damages all characters. The attack and source removal should precede the wave and its separate damage.
 - Defeat animation fixtures cover a finishing hit omitted by the terminal response, ambiguous attacker selection, and a finishing hit already present in a snapshot.
+- After-Hero-Power area damage fixtures cover both players, powers with and without summons, shield and HP timing, and combined damage when multiple matching triggers fire together.
 
 ## Recommended next increments (proposed, not mandatory)
-1. Step 21.10: extend the shared area-damage plan to a confirmed after-Hero-Power trigger. Verify how to distinguish damage from the power itself and damage from the triggered minion before enabling the animation.
+1. Step 21.11: extend the shared area-damage plan to a verified end-of-turn trigger. Keep the ending player's damage separate from effects at the start of the next turn.
 2. Generic destruction and mechanic changes (silence, shield, stealth, taunt, confusion, set stats); then hand/deck effects, control/transform, mana and hero-power refresh. Hero powers and end-turn effects. Verify server semantics before coding uncertain effects.
 3. Regression/performance pass: lethal event race, multiple events, rapid turns, pending cleanup, debug log reduction, responsive ultrawide and smaller screens, interaction readiness including Cannot attack. User chooses further polish.
 
