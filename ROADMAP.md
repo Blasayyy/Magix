@@ -26,11 +26,11 @@
 | 22.6 | Fel Cleave and separate after-power area damage, then Mage’s fallback projectile, shadow destruction, immediate Confusion attacks, Hero Power clicks during mana gain, and the new fireball sprite. User approved pushes `d4f13bd` and `0f84bcd`. |
 | 22.7 | Shaman’s delayed hit and illustrated lightning bolt. User approved push `d930152`. |
 
-## Next
+## Roadmap closeout
 
-**Step 22.10, targeting and readiness** is the next open gameplay step. Review valid-target feedback and verify the available server markers for **Cannot attack** before changing readiness.
+The user closed the planned work after Step 22.17 and moved to individual tweaks. Step 22.10, targeting and readiness, was retired from the plan at the user’s direction.
 
-Interactive tavern objects and ambient audio remain future work.
+The user confirmed the first follow-up tweak in the browser. The full-card frame now sits over the portrait so the name ribbon covers the artwork edge.
 
 ## Regression pointers
 

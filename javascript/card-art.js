@@ -66,7 +66,6 @@ const CardArt = (() => {
     }
 
     function applyArtwork(element, card) {
-        const frame = getFrame();
         const portrait = getPortrait(card);
         const portraitURL = new URL(
             portrait,
@@ -81,7 +80,8 @@ const CardArt = (() => {
         if (element.classList.contains("minion")) {
             updateMinionFrame(element, card);
         } else {
-            element.style.backgroundImage = `url("${frame}")`;
+            const frameURL = new URL(getFrame(), document.baseURI).href;
+            element.style.setProperty("--card-frame", `url("${frameURL}")`);
         }
     }
 

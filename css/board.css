@@ -1090,10 +1090,6 @@
 
 .game-container .card:not(.minion) {
     isolation: isolate;
-
-    background-size: 100% 100%;
-    background-position: center;
-    background-repeat: no-repeat;
 }
 
 .game-container .card:not(.minion)::before {
@@ -1114,6 +1110,16 @@
 
     clip-path: ellipse(47% 49% at 50% 50%);
 
+    pointer-events: none;
+    z-index: -1;
+}
+
+/* The transparent frame window reveals the portrait and the ribbon covers its edge. */
+.game-container .card:not(.minion)::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--card-frame) center / 100% 100% no-repeat;
     pointer-events: none;
     z-index: -1;
 }

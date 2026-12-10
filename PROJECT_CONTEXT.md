@@ -29,6 +29,8 @@ See [ROADMAP.md](ROADMAP.md) for the current checkpoint, shipped milestones, ver
 
 ## Board UI
 
+- Full cards paint the clipped portrait behind the transparent frame art. The frame covers the portrait at the name ribbon, with card text and stats above both layers. Battlefield minions use their own frame and portrait layout.
+
 - The centered board uses the 1920 × 1147 artwork and container-relative dimensions. Keep the artwork unchanged. Enemy card backs overlap progressively inside a bounded hand area, leaving the mana counter clear.
 - `mana-display.js` shows server current/max counters for both sides. The friendly artwork tray has stable crystal slots, capped at the reported maximum, with spent, refilled, and new-crystal visuals. Resource holds preserve impact timing. Excess temporary mana can appear in the number without creating an extra slot.
 - The local opponent nameplate shows `opponent.username` as plain text at the board’s top-left. Empty names hide it and long names truncate.
