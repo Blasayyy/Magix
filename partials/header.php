@@ -28,6 +28,7 @@
         <script src="javascript/animations/combat.js"></script>
         <script src="javascript/animations.js"></script>
         <script src="javascript/hero-power-tooltip.js"></script>
+        <script src="javascript/turn-display.js"></script>
         <script src="javascript/game-js.js"></script>
         
     </head>

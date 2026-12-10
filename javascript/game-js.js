@@ -10,6 +10,7 @@ let isYourTurn = false;
 let enemyHasTaunt = false;
 let chatOn = false;
 let heroPowerTooltip;
+let turnDisplay;
 
 window.addEventListener("load", () => {
     const page = window.location.pathname.split("/").pop();
@@ -28,7 +29,9 @@ window.addEventListener("load", () => {
     friendlyBoard.addEventListener("drop", dragDrop);
 
     Targeting.init();
-    heroPowerTooltip = HeroPowerTooltip.create(document.querySelector(".game-container"));
+    const board = document.querySelector(".game-container");
+    heroPowerTooltip = HeroPowerTooltip.create(board);
+    turnDisplay = TurnDisplay.create(board);
 
     GameEvents.subscribe(GameAnimations.process);
 
@@ -71,6 +74,7 @@ const state = async () => {
 
         // Wait for the match to begin
         if (data === "WAITING") {
+            turnDisplay?.reset();
             return;
         }
 
@@ -79,9 +83,15 @@ const state = async () => {
         throw new Error("Unexpected game state response");
     }
 
-    GameState.update(data);
+        if (!GameState.update(data)) {
+            const current = GameState.getCurrent();
+            if (current?.stateCounter === data.stateCounter && current.yourTurn === data.yourTurn) {
+                turnDisplay?.render(data);
+            }
+        }
 
     } catch (error) {
+        turnDisplay?.reset();
         console.error("Game state update failed:", error);
         nextPollDelay = 3000;
 
@@ -103,7 +113,8 @@ const renderGameState = (data) => {
     currentBoardEnemy = data.opponent.board;
 
     // Render the game
-    setTurn(data);
+    isYourTurn = data.yourTurn === true;
+    turnDisplay?.render(data);
     displayEnemyCards(data.opponent.handSize);
     displayFriendlyHand(data.hand);
     displayBoard(data.board, data.opponent.board);
@@ -111,8 +122,8 @@ const renderGameState = (data) => {
     setCardFaces(data);
     setMana(data);
     setCardsLeft(data);
-    setTimeLeft(data);
     setHP(data);
+    setOpponentName(data.opponent.username);
 
     heroPowerTooltip?.update(data);
 
@@ -123,6 +134,13 @@ const renderGameState = (data) => {
     }
 
     gameIsConnect = true;
+};
+
+const setOpponentName = username => {
+    const plate = document.getElementById("enemy-nameplate");
+    const name = typeof username === "string" ? username.trim() : "";
+    if (plate.textContent !== name) plate.textContent = name;
+    plate.hidden = !name;
 };
 
 
@@ -394,32 +412,6 @@ const setCardsLeft = data =>{
     container2.innerHTML = data["opponent"]["remainingCardsCount"];
 }
 
-const setTurn = data =>{
-    let container = document.getElementById("friendly-board");
-    let container2 = document.getElementById("enemy-board");
-    let endTurnButton = document.getElementById("end-turn-button");
-
-    if(data["yourTurn"] == true){
-        container.style.boxShadow = ("0px 0px 5px yellow");
-        container2.style.boxShadow = ("0px 0px 0px yellow");
-        endTurnButton.style.opacity = "100";
-        isYourTurn = true;
-    }
-    else{
-        container.style.boxShadow = ("0px 0px 0px yellow");
-        container2.style.boxShadow = ("0px 0px 5px yellow");
-        endTurnButton.style.opacity = "0";
-        isYourTurn = false;
-    }
-    
-}
-
-const setTimeLeft = data =>{
-    let div = document.getElementById("time-remaining");
-    let timeLeft = "Time left: " + data["remainingTurnTime"];
-    div.innerHTML = timeLeft;
-}
-
 const setHP = data => {
     const hpfriendly = document.getElementById("friendly-hp");
     const hpenemy = document.getElementById("enemy-hp");
@@ -464,6 +456,7 @@ const surrender = async () => {
 };
 
 const endTurn = () => {
+    if (!isYourTurn || endingGame) return;
     const elem = document.getElementById("error-message");
     elem.style.opacity = "0";
 
@@ -477,6 +470,7 @@ const endGame = async (result) => {
 
     endingGame = true;
     heroPowerTooltip?.stop();
+    turnDisplay?.stop();
 
     const won = result === "LAST_GAME_WON";
 

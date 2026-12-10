@@ -30,8 +30,9 @@
     --friendly-hand-y: 91%;
     --friendly-hand-x: 39%;
     /* Gameplay control anchors */
-    --end-turn-x: 78.3%;
-    --end-turn-y: 45.2%;
+    /* Center of the 160 × 92 native-pixel socket trace at (1424, 472). */
+    --end-turn-x: 78.3333%;
+    --end-turn-y: 45.1613%;
 
     --deck-x: 81.3%;
     --enemy-deck-y: 32.5%;
@@ -86,6 +87,28 @@
 
 #enemy-hero {
     top: var(--enemy-hero-y);
+}
+
+#enemy-nameplate {
+    position: absolute;
+    left: clamp(8px, 1.1cqw, 16px);
+    top: clamp(8px, 1.1cqh, 16px);
+    z-index: 4;
+    box-sizing: border-box;
+    max-width: min(42cqw, 220px);
+    padding: 4px 10px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    pointer-events: none;
+    border: 1px solid #ac8951;
+    border-radius: 5px;
+    background: linear-gradient(170deg, #413029, #1a202b 65%);
+    box-shadow: inset 0 0 0 1px #181315, 0 2px 6px #08080aaa;
+    color: #f7dfaa;
+    font-size: clamp(11px, 1.8cqh, 15px);
+    line-height: 1.2;
+    text-shadow: 0 1px 2px #0d0a0a;
 }
 
 #friendly-hero {
@@ -249,24 +272,242 @@
 #end-turn-button {
     left: var(--end-turn-x);
     top: var(--end-turn-y);
-
-    width: 10cqw;
-    height: 5.5cqh;
-    padding: 0;
-
-    font-size: 2cqh;
+    width: 8.3333cqw;
+    aspect-ratio: 160 / 92;
+    padding: 0 0.35cqw;
+    border: 0;
     box-sizing: border-box;
+    background: transparent;
+    color: #e9e2d2;
+    font-size: clamp(5px, 1.9cqh, 22px);
+    font-weight: bold;
+    line-height: 1;
+    white-space: nowrap;
+    text-shadow: 0 1px 2px #0d141e, 0 0 3px #111724;
+    --turn-rim-light: #7f94a0;
+    --turn-rim-mid: #465762;
+    --turn-rim-dark: #253542;
+    --turn-rim-stroke: #24323d;
+    --turn-inlay: #83939d;
+    --turn-metal-top: #738794;
+    --turn-metal-light: #506575;
+    --turn-metal-mid: #40505e;
+    --turn-metal-dark: #283642;
+}
+
+.end-turn-art {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+.end-turn-label {
+    position: relative;
+}
+
+.end-turn-illumination {
+    opacity: 0;
+}
+
+#end-turn-button:enabled {
     cursor: pointer;
+    color: #fff3d9;
+    text-shadow: 0 1px 2px #311708, 0 0 3px #5e2500, 0 0 5px #492000;
+    transition: scale 120ms ease, filter 120ms ease;
+    --turn-rim-light: #ffd485;
+    --turn-rim-mid: #af7236;
+    --turn-rim-dark: #5e371d;
+    --turn-rim-stroke: #533017;
+    --turn-inlay: #f2c975;
+    --turn-metal-top: #f2bf6b;
+    --turn-metal-light: #bd8237;
+    --turn-metal-mid: #92521e;
+    --turn-metal-dark: #62361a;
+}
+
+#end-turn-button:enabled .end-turn-illumination {
+    opacity: 0.35;
+    animation: turn-idle 2.8s ease-in-out infinite alternate;
+}
+
+#end-turn-button:enabled:hover {
+    filter: drop-shadow(0 0 0.55cqh #ffb55bad);
+}
+
+#end-turn-button:enabled:active {
+    scale: 0.97;
+}
+
+#end-turn-button:focus-visible {
+    outline: 1px solid #ffe4a4;
+    outline-offset: 0.2cqh;
+}
+
+#end-turn-button:disabled {
+    opacity: 1;
+    cursor: default;
+}
+
+/* Turn illumination stays on the hero frame. */
+
+.game-container[data-active-turn="friendly"] #friendly-hero::after,
+.game-container[data-active-turn="enemy"] #enemy-hero::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 0.25cqh solid #ffdd83b5;
+    border-radius: 50% 50% 5% 5% / 48% 48% 5% 5%;
+    box-shadow: 0 0 0.7cqh #ffc55b9c, inset 0 0 0.55cqh #fff2bb68;
+    opacity: 0.65;
+    animation: turn-idle 3s ease-in-out infinite alternate;
+    pointer-events: none;
+}
+
+@keyframes turn-idle {
+    from { opacity: 0.45; }
+    to { opacity: 0.85; }
 }
 
 /* Remaining turn time */
 
 #time-remaining {
     left: var(--end-turn-x);
-    top: 51%;
-    font-size: 1.8cqh;
-    white-space: nowrap;
-    text-shadow: 0 1px 4px black;
+    top: calc(var(--end-turn-y) + 5.3cqh);
+    width: 7.9cqw;
+    box-sizing: border-box;
+    padding: 0.32cqh 0.44cqh;
+    border: 1px solid #73757a;
+    border-radius: 0.65cqh;
+    background: linear-gradient(#151923, #202733);
+    box-shadow: inset 0 1px 3px #05070b;
+    font-size: clamp(6px, 1.25cqh, 16px);
+    color: #f4eddd;
+    line-height: 1.1;
+    text-align: center;
+    pointer-events: none;
+    --turn-timer-color: #829bb1;
+}
+
+.game-container[data-active-turn="friendly"] #time-remaining {
+    --turn-timer-color: #e8bc66;
+    border-color: #9e814b;
+}
+
+.game-container[data-active-turn="friendly"] #time-remaining[data-urgency="warning"] {
+    --turn-timer-color: #f1a05a;
+}
+
+.game-container[data-active-turn="friendly"] #time-remaining[data-urgency="critical"] {
+    --turn-timer-color: #fa786a;
+}
+
+#time-remaining.has-progress:not([hidden]) {
+    display: flex;
+    align-items: center;
+    gap: 0.45cqh;
+}
+
+.turn-track {
+    display: none;
+    flex: 1;
+    min-width: 0;
+    height: 0.4cqh;
+    overflow: hidden;
+    border-radius: 1cqh;
+    background: #080d15;
+}
+
+.has-progress .turn-track { display: block; }
+
+.turn-fill {
+    display: block;
+    width: 100%;
+    height: 100%;
+    transform-origin: left center;
+    transform: scaleX(var(--turn-progress, 0));
+    background: var(--turn-timer-color);
+    transition: transform 220ms ease-out, background-color 220ms ease-out;
+}
+
+.turn-count {
+    min-width: 3ch;
+    color: var(--turn-timer-color);
+    font-variant-numeric: tabular-nums;
+}
+
+#time-remaining[data-urgency="critical"] .turn-count {
+    animation: turn-urgency 850ms ease-in-out infinite alternate;
+}
+
+@keyframes turn-urgency {
+    from { opacity: 0.73; }
+    to { opacity: 1; }
+}
+
+/* The banner is decorative and never enters the gameplay animation queue. */
+
+#turn-banner {
+    position: absolute;
+    left: var(--minion-x);
+    top: 45.4%;
+    translate: -50% -50%;
+    z-index: 1150;
+    width: 45cqw;
+    padding: 0.9cqh 0;
+    overflow: hidden;
+    pointer-events: none;
+    text-align: center;
+    font-size: 4.3cqh;
+    line-height: 1.1;
+    color: #e0ecf4;
+    text-shadow: 0 0.2cqh 0.45cqh #070b12, 0 0 0.9cqh #93bfd37a;
+    background: linear-gradient(90deg, transparent, #142839c9 27%, #172430ec 50%, #142839c9 73%, transparent);
+    --banner-border: #a8c1d2bb;
+}
+
+.game-container[data-active-turn="friendly"] #turn-banner {
+    color: #ffebbf;
+    text-shadow: 0 0.2cqh 0.45cqh #08070b, 0 0 1cqh #fbbc647a;
+    background: linear-gradient(90deg, transparent, #362820c9 27%, #201c22ec 50%, #362820c9 73%, transparent);
+    --banner-border: #edbe74cc;
+}
+
+#turn-banner::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, var(--banner-border), transparent) top / 100% 1px no-repeat,
+        linear-gradient(90deg, transparent, var(--banner-border), transparent) bottom / 100% 1px no-repeat;
+}
+
+.game-container[data-active-turn="friendly"] #turn-banner:not([hidden])::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(105deg, transparent 35%, #ffdea650 50%, transparent 65%);
+    animation: turn-sweep 640ms ease-out 90ms both;
+}
+
+@keyframes turn-sweep {
+    from { transform: translateX(-70%); opacity: 0; }
+    30% { opacity: 0.64; }
+    to { transform: translateX(70%); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #end-turn-button:enabled,
+    .turn-fill { transition: none; }
+    #end-turn-button:enabled .end-turn-illumination,
+    .game-container[data-active-turn="friendly"] #friendly-hero::after,
+    .game-container[data-active-turn="enemy"] #enemy-hero::after,
+    #time-remaining[data-urgency="critical"] .turn-count,
+    .game-container[data-active-turn="friendly"] #turn-banner:not([hidden])::after {
+        animation: none;
+    }
+    #end-turn-button:enabled:active { scale: 1; }
+    .game-container[data-active-turn="friendly"] #turn-banner::after { display: none; }
 }
 
 /* Remaining cards */

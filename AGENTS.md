@@ -1,27 +1,18 @@
-# Magix — agent instructions
+# Magix — development instructions
 
-## Mission
-Refresh the existing Hearthstone-like PHP/JavaScript game client for the professor's recurring tournament. Preserve gameplay compatibility while improving reliability, responsive layout, animation quality and maintainability. The professor owns the remote backend; this repository is the client, not the game rules engine.
+## Scope and workflow
 
-## Working agreement
-- Read PROJECT_CONTEXT.md and ROADMAP.md before substantial work. Inspect the actual working tree: these documents are a handoff, not a substitute for source code.
-- Work on the user's existing feature/magix-refresh branch. Check `git status` first; preserve uncommitted changes. Never reset, overwrite unrelated work, switch branches, commit or push without permission.
-- The user's standing instruction authorizes committing and pushing a step to feature/magix-refresh after they validate it. Keep the next step uncommitted until they validate it.
-- Explain the intended approach briefly, implement small coherent changes, and summarize changed files, rationale, checks and remaining risks. The user is learning and wants to understand the code.
-- Prefer direct edits and reusable modules over replacement ZIPs, large rewrites or per-card animation functions. Keep vanilla JS/PHP/CSS; do not introduce frameworks, bundlers or dependencies without agreement.
-- Do not change server contracts or invent action types, card stats or server behavior. Treat server snapshots as authoritative; animations only affect presentation.
-- Preserve existing public interfaces, script load order, CSS class contracts and animation sequencing unless explicitly changing them. Classic scripts use globals; dependencies must load first.
-- Avoid logging credentials, session keys or personal data. Do not send live game actions or use authenticated sessions without permission. Do not run destructive commands.
+- Magix is the PHP/JavaScript client for the professor’s recurring tournament. The professor owns the remote backend. Preserve gameplay compatibility and treat server snapshots as authoritative.
+- Read PROJECT_CONTEXT.md and ROADMAP.md before substantial work. Start with `git status --short --branch` and verify the actual code. Work on `feature/magix-refresh` and preserve local files and edits.
+- The user authorizes committing and pushing a step after they validate it, unless they give different instructions. Keep the next step uncommitted until validation. Never reset, switch branches, overwrite unrelated work, or perform destructive actions without authorization.
+- Explain the approach briefly, make focused changes, and use the roadmap step number. Summarize what changed, checks, remaining risks, and what to test. Give browser tests by ability or effect so the user can build a test deck quickly.
+- Keep vanilla PHP, JavaScript, and CSS. Reuse client modules and effect families. Avoid new dependencies, bundlers, large rewrites, and per-card animation functions. Preserve existing public interfaces, CSS class contracts, and classic-script load order.
+- Do not change server contracts or invent server actions, stats, or rules. Avoid logging credentials, session keys, or personal data. Do not send live game actions or use authenticated sessions without permission.
 
-## Validation
-- Local Windows development: PowerShell, VS Code, PHP 8.3, Firefox. From repository root: `php -S localhost:8000`. PHP must have OpenSSL enabled. No npm build is required for the known client.
-- Run `node --check` on changed JS and `php -l` on changed PHP when available. Prefer small deterministic fixture tests for pure state/ability logic. Syntax checks are not browser tests.
-- User tests against AI in the browser. Ask for targeted logs only when necessary; explain what to test and what success looks like. Do not claim live tests you did not run.
-- Regression priorities: attacks, shield, Deathrattles, reveal/summon order, stat holds, multi-action snapshots, victory/defeat, responsive board, targeting and hand drag.
-- Update ROADMAP.md and PROJECT_CONTEXT.md when significant behavior or architecture changes; distinguish confirmed behavior from hypotheses.
+## Animation and validation
 
-## Architecture rules
-- GameState owns snapshots; GameEvents deduplicates actions; StateDiff reports observed changes; AbilityInterpreter attributes changes conservatively; GameAnimations orchestrates; AnimationQueue sequences; AnimationOverrides holds presentation stats; AnimationEffects renders visuals; AnimationCombat handles attacks; BoardRenderer reconciles DOM.
-- Register pending removals/summons and stat holds synchronously before rendering the new snapshot. Do not insert an await before preparation. Always release holds and clean up pending elements even on errors.
-- Never assume a missing minion died, an HP increase is healing, or a snapshot belongs to a single action. Avoid double animation when legacy and generic paths overlap.
-- Prefer generic effect families and observed deltas. Keep fallback behavior for ambiguous batches and verify real API behavior with fixtures or user logs.
+- Register pending removals, summons, hand slots, and stat holds synchronously before rendering a new snapshot. Always release the exact holds and clean up pending elements when playback ends or fails.
+- Attribute effects from observed deltas and mechanic text. Treat departures, HP gains, and batched actions conservatively. Avoid double playback where legacy and generic paths overlap.
+- Use `node --test tests`, `node --check` on changed JavaScript, and `php -l` on changed PHP. Prefer deterministic fixtures for snapshot attribution and sequencing regressions.
+- The user validates live matches against AI in the browser. Keep local fixtures, visual checks, and live verification distinct. Ask for targeted logs only when necessary.
+- Check combat, shields, Deathrattles, reveals and summons, holds, batched actions, lethal flow, layout, targeting and hand drag as relevant. Update PROJECT_CONTEXT.md for durable implementation details and ROADMAP.md for step status and verification.
