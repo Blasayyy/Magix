@@ -37,7 +37,7 @@ See [ROADMAP.md](ROADMAP.md) for the current checkpoint, shipped milestones, ver
 ## Tavern menu
 
 - `menu.php` loads page-specific `css/tavern-menu.css` through the shared header. The 16:9 scene fits the viewport and uses the 3840 × 2160 `images/magix_tavern.png` artwork as its coordinate space. The text wordmark can accept an image inside the same heading. The main actions sit over the central window, with Play spanning both columns in narrow scenes. The upper-left profile displays the escaped username already supplied by `CommonAction`. Logout sits at the lower-right. Reduced motion disables the Play glow animation and button movement.
-- The existing hosted chat iframe sits along the scene’s lower edge when there is room and flows below the scene on smaller displays. This is the interim layout for Step 22.11. The gameplay iframe sends styling hints using `postMessage`. The tavern iframe’s supported options and usable minimum width still need verification before choosing a blackboard integration.
+- The hosted chat iframe is anchored inside the painted blackboard at 81.5–95.5% across and 14–51% down before the perspective transform. The heading and iframe share a scene-scaled perspective transform that makes the right edge taller. The menu-only `tavern-chat.js` sends a theme to the professor’s origin after the iframe loads. The [Magix API guide](https://notes-de-cours.com/content/3/travaux/45/Magix%20API.docx) documents the existing iframe route, a 700 × 240 example, and its supported `postMessage` styling options. The guide names `/chat`, `/chat/new`, `/stats`, and `/news` without specifying their request or response formats.
 
 ## Known limitations
 

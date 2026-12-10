@@ -23,11 +23,13 @@
                 <a href="deck-builder.php" id="editButton">Edit Deck</a>
             </nav>
             <a class="tavern-logout" href="logout.php" id="logoutButton">Logout</a>
-        </div>
-        <div class="tavern-chat">
-            <iframe title="Tavern Chat" width="700" height="240"
-                src="https://magix.apps-de-cours.com/server/chat/<?= htmlspecialchars($data['key'] ?? 'missing-key') ?>">
-            </iframe>
+            <script src="javascript/tavern-chat.js"></script>
+            <section class="tavern-chat" aria-labelledby="tavern-chat-title">
+                <h2 id="tavern-chat-title">Tavern Chat</h2>
+                <iframe title="Tavern Chat"
+                    src="https://magix.apps-de-cours.com/server/chat/<?= htmlspecialchars($data['key'] ?? 'missing-key') ?>">
+                </iframe>
+            </section>
         </div>
     </main>
 </body>
