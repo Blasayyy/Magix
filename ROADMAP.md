@@ -1,7 +1,7 @@
 # Magix — roadmap and next session
 
 ## Current checkpoint
-The user validated Step 21.14 Taunt and Stealth animations, Divine Shield stack colors, and live shield text in the browser. The separate double-Deathrattle follow-up still awaits verification. Step 21.13 was pushed as 611d34b.
+The user validated Step 21.15 Silence Battlecries and the diagonal, sparkling purple portrait bar in the browser. The separate double-Deathrattle follow-up still awaits verification. Step 21.14 grants and shield stacking were pushed as fdc935b.
 
 ## Completed
 - API compatibility, polling, action throttling, victory/defeat screen.
@@ -23,10 +23,11 @@ The user validated Step 21.14 Taunt and Stealth animations, Divine Shield stack 
 - Divine Shield grant fixtures cover friendly and enemy attribution, shield visibility before and after impact, and ordering with queued shield breaks.
 - Taunt and Stealth share the mechanic-grant sequence and have distinct steel-blue and violet cues. Fixtures cover alternate leftmost wording, state-only Stealth and immediate targeting rules.
 - Divine Shield stack fixtures cover a grant to a shielded minion, live hover text, blue for multiple shields, gold for one, and shield removal after the last charge is spent.
+- Silence fixtures cover observed losses on both sides, held visuals and stats, persistent marks, hover text, and cleanup on errors or minion replacement.
 
 ## Recommended next increments (proposed, not mandatory)
-1. Step 21.15: add a silence animation based on observed mechanic losses. Keep the latest server snapshot authoritative for which effects disappear.
-2. Extend mechanic changes to confusion and set stats. Continue with hand/deck effects, control/transform, mana and hero-power refresh as their server behavior is verified.
+1. Step 21.16: animate a Battlecry that sets minion attack and health. Use observed stat changes and show the new values at impact.
+2. Extend mechanic changes to confusion. Continue with hand/deck effects, control/transform, mana and hero-power refresh as their server behavior is verified.
 3. Regression/performance pass: lethal event race, multiple events, rapid turns, pending cleanup, debug log reduction, responsive ultrawide and smaller screens, interaction readiness including Cannot attack. User chooses further polish.
 
 ## Card mechanic inventory from prior game screenshots/discussion

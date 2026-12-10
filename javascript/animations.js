@@ -25,6 +25,7 @@ const GameAnimations = (() => {
         playHealingEffect,
         playBuffPulse,
         playBuffTransfer,
+        playSilenceBurst,
         playDestructionWave,
         playFelWave,
         playDisintegration,
@@ -1044,6 +1045,73 @@ const GameAnimations = (() => {
         }
     }
 
+    function prepareSilence(event, current, previous) {
+        const plan = AbilityInterpreter.silenceBattlecry(event, previous, current);
+        if (!plan) return false;
+
+        const targets = plan.targets.map(({ before, after }) => {
+            const uid = after.uid;
+            const oldMechanics = before.mechanics ?? [];
+            const newMechanics = after.mechanics ?? [];
+            const hasStealth = (card, mechanics) => card.state === "STEALTH" || mechanics.includes("Stealth");
+            const hasDeathrattle = mechanics => mechanics.some(text => /^Deathrattle\b/i.test(text));
+            const element = document.getElementById(uid);
+            const mechanicHolds = [
+                ["Divine Shield", StateDiff.countDivineShields(before), StateDiff.countDivineShields(after)],
+                ["Taunt", oldMechanics.includes("Taunt"), newMechanics.includes("Taunt")],
+                ["Stealth", hasStealth(before, oldMechanics), hasStealth(after, newMechanics)],
+                ["Deathrattle", hasDeathrattle(oldMechanics), hasDeathrattle(newMechanics)]
+            ].filter(([, oldValue, newValue]) => oldValue > newValue)
+                .map(([name, oldValue]) => AnimationOverrides.holdMechanic(uid, name, oldValue));
+
+            if (!element || !BoardRenderer.isSilenced(element, before)) {
+                mechanicHolds.push(AnimationOverrides.holdMechanic(uid, "Silenced", false));
+            }
+
+            const changed = (oldValue, newValue) =>
+                Number.isFinite(oldValue) && Number.isFinite(newValue) && oldValue !== newValue;
+            return {
+                uid, id: after.id, mechanicHolds,
+                healthHold: changed(before.hp, after.hp) ? holdHealth(uid, before.hp, after.hp) : null,
+                attackHold: changed(before.atk, after.atk)
+                    ? AnimationOverrides.holdAttack(uid, before.atk, after.atk) : null
+            };
+        });
+        enqueue("SILENCE", { sourceUID: plan.sourceUID, targets });
+        return true;
+    }
+
+    async function playSilence({ sourceUID, targets }) {
+        try {
+            await Promise.resolve();
+            await activeSummons.get(String(sourceUID));
+            playBuffPulse(document.getElementById(sourceUID), "silence");
+            await new Promise(resolve => setTimeout(resolve, 160));
+            for (const { uid } of targets) playSilenceBurst(document.getElementById(uid));
+            await new Promise(resolve => setTimeout(resolve, 210));
+        } finally {
+            for (const { mechanicHolds, healthHold, attackHold } of targets) {
+                mechanicHolds.forEach(AnimationOverrides.releaseMechanic);
+                if (healthHold) releaseHealth(healthHold);
+                if (attackHold) AnimationOverrides.releaseAttack(attackHold);
+            }
+
+            const latest = GameState.getCurrent();
+            for (const { uid, id } of targets) {
+                const matches = card => String(card.uid) === String(uid);
+                const friendlyCard = latest?.board.find(matches);
+                const card = friendlyCard ?? latest?.opponent.board.find(matches);
+                const element = document.getElementById(uid);
+                if (!card || !element?.isConnected) continue;
+                if (card.id === id) BoardRenderer.markSilenced(element, card);
+                BoardRenderer.updateStats(element, card);
+                BoardRenderer.updateBoardCard(element, card, Boolean(friendlyCard));
+                CardArt.updateMinionFrame(element, card);
+            }
+        }
+        await new Promise(resolve => setTimeout(resolve, 260));
+    }
+
     function process(event, current, previous) {
         if (prepareBoardDestruction(event, current, previous)) {
             return;
@@ -1095,6 +1163,8 @@ const GameAnimations = (() => {
                 queueBoardDestruction({ ...wipe, variant: "fracture" }, current, previous);
                 return;
             }
+
+            if (prepareSilence(event, current, previous)) return;
 
             prepareStatBuffs(event, current, previous);
             prepareMechanicGrant(event, playedCard, current, previous);
@@ -1573,6 +1643,7 @@ const GameAnimations = (() => {
         AnimationQueue.register("HEALTH_BUFF", playHealthBuff);
         AnimationQueue.register("STAT_BUFF", playStatBuff);
         AnimationQueue.register("MECHANIC_GRANT", playMechanicGrant);
+        AnimationQueue.register("SILENCE", playSilence);
 
         AnimationQueue.register("SPAWN_BATTLECRY", playSpawnBattlecry);
         AnimationQueue.register("DEATHRATTLE_SUMMON", materializeSummons);

@@ -1340,8 +1340,71 @@
     background: radial-gradient(ellipse, #64617c22 18%, #8c70c49c 48%, #31284090 62%, transparent 78%);
 }
 
+.game-container .buff-aura--silence {
+    background: radial-gradient(ellipse, #edf4fc55 20%, #c1d3e688 48%, #6c82903d 62%, transparent 77%);
+}
+
 .game-container .buff-particle--stealth {
     background: radial-gradient(circle, #ece2ff 10%, #ba9de6 28%, #7255a6 48%, transparent 76%);
+}
+
+.game-container .silence-burst {
+    position: absolute;
+    z-index: 1600;
+    pointer-events: none;
+    border: 0.23cqh solid #f3f8ff;
+    border-radius: 50%;
+    background: radial-gradient(ellipse, #fafcff38 20%, #dbebff85 54%, #9cb6cf12 72%);
+    box-shadow: 0 0 1.35cqh #c7e7fd99, inset 0 0 1.65cqh #cdddeb99;
+    will-change: transform, opacity;
+}
+
+.game-container .silence-burst::after {
+    content: "";
+    position: absolute;
+    inset: 12%;
+    border: 0.12cqh dashed #f3f8ffbf;
+    border-radius: inherit;
+}
+
+.game-container .minion.is-silenced::before {
+    background-color: #95869f;
+    background-blend-mode: soft-light;
+    filter: saturate(0.9);
+}
+
+.game-container .minion .silenced-mark {
+    position: absolute;
+    left: 50%;
+    top: 49%;
+    z-index: 3;
+    width: 68%;
+    height: 13%;
+    transform: translate(-50%, -50%) rotate(-24deg);
+    background: linear-gradient(90deg, transparent, #875ca670 20%, #a879c598 50%, #875ca670 80%, transparent);
+    pointer-events: none;
+}
+
+.game-container .minion .silenced-mark::after {
+    content: "";
+    position: absolute;
+    inset: -18% 0;
+    background:
+        radial-gradient(circle at 23% 55%, #f9eeffde 0.07cqh, #d6b9ef7a 0.13cqh, transparent 0.3cqh),
+        radial-gradient(circle at 43% 28%, #fff5ff 0.09cqh, #d6b9ef8c 0.18cqh, transparent 0.4cqh),
+        radial-gradient(circle at 60% 65%, #f3e5ffad 0.06cqh, transparent 0.23cqh),
+        radial-gradient(circle at 76% 40%, #fff5ffde 0.08cqh, #d6b9ef70 0.15cqh, transparent 0.34cqh);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .game-container .minion .silenced-mark::after {
+        animation: silence-twinkle 2.8s ease-in-out infinite;
+    }
+}
+
+@keyframes silence-twinkle {
+    0%, 100% { opacity: 0.6; }
+    50% { opacity: 1; }
 }
 
 .game-container .buff-indicator {

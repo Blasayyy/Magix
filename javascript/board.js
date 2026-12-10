@@ -1,6 +1,7 @@
 const BoardRenderer = (() => {
 
     const initializedBoards = new WeakSet();
+    const silencedCards = new WeakMap();
 
     function capturePositions(container) {
         const positions = new Map();
@@ -226,6 +227,36 @@ const BoardRenderer = (() => {
         }
     }
 
+    function isSilenced(element, card) {
+        const observed = silencedCards.get(element);
+        const actual = (observed && observed.uid === card.uid && observed.id === card.id) ||
+            (card.mechanics ?? []).includes("Silenced");
+        return AnimationOverrides.getDisplayedMechanic(card.uid, "Silenced", actual);
+    }
+
+    function updateSilenced(element, card) {
+        const observed = silencedCards.get(element);
+        if (observed && (observed.uid !== card.uid || observed.id !== card.id)) {
+            silencedCards.delete(element);
+        }
+        const silenced = isSilenced(element, card);
+        element.classList.toggle("is-silenced", silenced);
+        const marker = element.querySelector(".silenced-mark");
+        if (silenced && !marker) {
+            const badge = document.createElement("div");
+            badge.className = "silenced-mark";
+            badge.title = "Silenced";
+            element.appendChild(badge);
+        } else if (!silenced && marker) {
+            marker.remove();
+        }
+    }
+
+    function markSilenced(element, card) {
+        silencedCards.set(element, { uid: card.uid, id: card.id });
+        updateSilenced(element, card);
+    }
+
     function updateBoardCard(element, card, friendly) {
         const mechanics = card.mechanics ?? [];
         const yourTurn = GameState.getCurrent()?.yourTurn === true;
@@ -236,8 +267,9 @@ const BoardRenderer = (() => {
             mechanics.includes("Stealth") ||
             card.state === "STEALTH";
 
-        const hasDeathrattle = mechanics.some(
-            mechanic => mechanic.toLowerCase().startsWith("deathrattle")
+        const hasDeathrattle = AnimationOverrides.getDisplayedMechanic(
+            card.uid, "Deathrattle",
+            mechanics.some(mechanic => mechanic.toLowerCase().startsWith("deathrattle"))
         );
 
         const isSleeping = card.state === "SLEEP";
@@ -266,6 +298,7 @@ const BoardRenderer = (() => {
         element.classList.toggle("has-deathrattle", hasDeathrattle);
         updateShield(element, card);
         updateStealth(element, card);
+        updateSilenced(element, card);
 
         // Damaged health
         const health = element.querySelector(".card-hp");
@@ -287,6 +320,8 @@ const BoardRenderer = (() => {
         updateDescription,
         updateShield,
         updateStealth,
+        markSilenced,
+        isSilenced,
         updateBoardCard,
         materializeMinion
     };

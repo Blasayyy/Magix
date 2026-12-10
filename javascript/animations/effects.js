@@ -472,6 +472,33 @@ const AnimationEffects = (() => {
             .finally(() => aura.remove());
     }
 
+    function playSilenceBurst(target) {
+        const container = document.querySelector(".game-container");
+        if (!target?.isConnected || !container) return;
+
+        const board = container.getBoundingClientRect();
+        const rect = target.getBoundingClientRect();
+        const burst = document.createElement("div");
+        burst.className = "silence-burst";
+        burst.style.left = `${rect.left - board.left + rect.width / 2}px`;
+        burst.style.top = `${rect.top - board.top + rect.height / 2}px`;
+        burst.style.width = `${rect.width * 1.55}px`;
+        burst.style.height = `${rect.height * 1.4}px`;
+        container.appendChild(burst);
+
+        try {
+            const animation = burst.animate([
+                { transform: "translate(-50%, -50%) scale(0.38)", opacity: 0 },
+                { transform: "translate(-50%, -50%) scale(0.92)", opacity: 1, offset: 0.32 },
+                { transform: "translate(-50%, -50%) scale(1.2)", opacity: 0 }
+            ], { duration: 550, easing: "ease-out" });
+            animation.finished.then(() => burst.remove(), () => burst.remove());
+        } catch (error) {
+            burst.remove();
+            throw error;
+        }
+    }
+
     async function playBuffTransfer(
         source,
         target,
@@ -1208,6 +1235,7 @@ const AnimationEffects = (() => {
         playFireball,
         playHealingEffect,
         playBuffPulse,
+        playSilenceBurst,
         playBuffTransfer,
         playDestructionWave,
         playFelWave,

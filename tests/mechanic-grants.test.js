@@ -35,7 +35,7 @@ function fixture({ enemy = false, text = randomGrant, self = false, secondTarget
     return { event, played, previous, current };
 }
 
-function loadClient({ failTransfer = false } = {}) {
+function loadClient({ failTransfer = false, failSilence = false } = {}) {
     const elements = new Map();
     const events = [];
     const visualStyles = [];
@@ -104,6 +104,10 @@ function loadClient({ failTransfer = false } = {}) {
                 if (particles) visualStyles.push(particles);
                 await transfer;
                 if (failTransfer) throw new Error("transfer failed");
+            },
+            playSilenceBurst(element) {
+                if (failSilence) throw new Error("silence failed");
+                if (element?.isConnected) events.push(["silence burst", element.id]);
             }
         }
     });
@@ -340,4 +344,84 @@ test("an open hover preview follows the live shield count while retaining origin
     card = { ...card, mechanics: [] };
     BoardRenderer.updateShield(target, card);
     assert.deepEqual(labels(), ["Taunt"]);
+    BoardRenderer.markSilenced(target, card);
+    cardPreview.update();
+    assert.deepEqual(labels(), ["Silenced"]);
 });
+
+function silenceFixture(text = "Battlecry: Silence ALL minions.") {
+    const { event, played, previous, current } = fixture({ text });
+    const ward = { ...minion(2, ["Taunt", shield, "Deathrattle: Draw a card"]), atk: 4 };
+    const hidden = { ...minion(4), state: "STEALTH" };
+    const untouched = minion(3);
+    previous.board = [ward, untouched];
+    previous.opponent.board = [hidden];
+    current.board = [played, { ...ward, atk: 2, mechanics: ["Silenced"] }, untouched];
+    current.opponent.board = [{ ...hidden, state: "SLEEP" }];
+    return { event, previous, current };
+}
+
+test("silence checks the observed losses on both sides, including state-only Stealth", () => {
+    const { AbilityInterpreter } = loadClient();
+    const { event, previous, current } = silenceFixture();
+    const interpret = () => AbilityInterpreter.silenceBattlecry(event, previous, current);
+    assert.deepEqual(Array.from(interpret().targets, ({ after }) => after.uid), [2, 4]);
+
+    previous.hand[0].mechanics = ["Battlecry: Silence all enemy minions"];
+    assert.deepEqual(Array.from(interpret().targets, ({ after }) => after.uid), [4]);
+
+    current.latestActions.push({ id: 2, action: { type: "ATTACK" } });
+    assert.equal(interpret(), null);
+});
+
+for (const failSilence of [false, true]) {
+    test(failSilence ? "a failed silence burst still releases the held visuals and stats" :
+        "silence holds visuals until the burst and then leaves a persistent mark", async () => {
+        const { GameState, GameEvents, GameAnimations, AnimationOverrides, BoardRenderer, CardArt, addMinion,
+            finishSummon, events, errors } = loadClient({ failSilence });
+        const { previous, current } = silenceFixture();
+        const ward = addMinion(2);
+        const hidden = addMinion(4);
+        const untouched = addMinion(3);
+        let atRender;
+        GameEvents.subscribe(GameAnimations.process);
+        GameState.subscribe(GameEvents.process);
+        GameState.subscribe(snapshot => {
+            if (snapshot !== current) return;
+            BoardRenderer.updateBoardCard(ward, snapshot.board[1], true);
+            BoardRenderer.updateBoardCard(hidden, snapshot.opponent.board[0], false);
+            CardArt.updateMinionFrame(ward, snapshot.board[1]);
+            atRender = [
+                ward.classList.contains("has-taunt"), ward.classList.contains("has-divine-shield"),
+                ward.classList.contains("has-deathrattle"), hidden.classList.contains("has-stealth"),
+                ward.classList.contains("is-silenced"),
+                AnimationOverrides.getDisplayedAttack(2, 2)
+            ];
+            GameAnimations.playSummon(addMinion(1));
+        });
+        GameState.update(previous);
+        GameState.update(current);
+        await new Promise(resolve => setImmediate(resolve));
+        assert.deepEqual(atRender, [true, true, true, true, false, 4]);
+        assert.equal(events.some(([type]) => type === "silence burst"), false);
+
+        finishSummon();
+        await GameAnimations.waitUntilIdle();
+        assert.deepEqual(events.filter(([type]) => type === "silence burst"),
+            failSilence ? [] : [["silence burst", "2"], ["silence burst", "4"]]);
+        for (const mechanic of ["has-divine-shield", "has-deathrattle", "has-taunt"]) {
+            assert.equal(ward.classList.contains(mechanic), false);
+        }
+        assert.equal(hidden.querySelector(".stealth-effect"), null);
+        assert.equal(ward.querySelector(".silenced-mark")?.title, "Silenced");
+        assert.equal(hidden.classList.contains("is-silenced"), true);
+        assert.equal(untouched.classList.contains("is-silenced"), false);
+        assert.equal(AnimationOverrides.getDisplayedAttack(2, 2), 2);
+        assert.equal(errors.length, failSilence ? 1 : 0);
+
+        BoardRenderer.updateBoardCard(hidden, current.opponent.board[0], false);
+        assert.equal(hidden.classList.contains("is-silenced"), true);
+        BoardRenderer.updateBoardCard(hidden, { ...current.opponent.board[0], id: 55 }, false);
+        assert.equal(hidden.querySelector(".silenced-mark"), null);
+    });
+}

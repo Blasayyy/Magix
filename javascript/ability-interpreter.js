@@ -336,6 +336,52 @@ const AbilityInterpreter = (() => {
         return { intermediate, sourceUID: source.uid, plan };
     }
 
+    function silenceBattlecry(event, previous, current) {
+        if (event.action.type !== "PLAY" || !isOnlyFreshAction(event, previous, current)) return null;
+
+        const sourceUID = String(event.action.uid);
+        const friendly = event.from !== current.opponent.username;
+        const casterBoard = friendly ? current.board : current.opponent.board;
+        const played = casterBoard.find(card => String(card.uid) === sourceUID);
+        const handCopy = friendly ? previous.hand.find(card => String(card.uid) === sourceUID) : null;
+        const scope = [...(handCopy?.mechanics ?? []), ...(played?.mechanics ?? [])].map(text => text.match(
+            /^Battlecry\s*:\s*Silence all(?:\s+(other|enemy|friendly))?(?:\s+minions)?\.?$/i
+        )).find(Boolean);
+        if (!scope) return null;
+
+        const targetScope = scope[1]?.toLowerCase();
+        const targets = [];
+        for (const [side, before, after] of [
+            [true, previous.board, current.board],
+            [false, previous.opponent.board, current.opponent.board]
+        ]) {
+            if ((targetScope === "enemy" && side === friendly) ||
+                (targetScope === "friendly" && side !== friendly)) continue;
+            const oldByUID = new Map(before.map(card => [String(card.uid), card]));
+            for (const card of after) {
+                const uid = String(card.uid);
+                if (targetScope === "other" && uid === sourceUID) continue;
+                const old = oldByUID.get(uid) ?? (side === friendly && uid === sourceUID ? handCopy : null);
+                if (!old || old.id !== card.id) continue;
+
+                const mechanics = card.mechanics ?? [];
+                const removed = (old.mechanics ?? []).some(text => !mechanics.includes(text));
+                const shieldLost = StateDiff.countDivineShields(old) > StateDiff.countDivineShields(card);
+                const stealthLost = old.state === "STEALTH" && card.state !== "STEALTH" &&
+                    !mechanics.includes("Stealth");
+                const silenced = mechanics.includes("Silenced") && !old.mechanics?.includes("Silenced");
+                const statsReset = oldByUID.has(uid) && (
+                    (Number.isFinite(old.atk) && Number.isFinite(card.atk) && old.atk !== card.atk) ||
+                    (Number.isFinite(old.baseHP) && Number.isFinite(card.baseHP) && old.baseHP !== card.baseHP)
+                );
+                if (removed || shieldLost || stealthLost || silenced || statsReset) {
+                    targets.push({ before: old, after: card });
+                }
+            }
+        }
+        return targets.length ? { sourceUID: event.action.uid, targets } : null;
+    }
+
     function mechanicGrantBattlecry(event, card, previous, current) {
         if (event.action.type !== "PLAY" || !card || !isOnlyFreshAction(event, previous, current)) return null;
 
@@ -430,6 +476,7 @@ const AbilityInterpreter = (() => {
     }
     return {
         isOnlyFreshAction, heroBattlecry, areaDamageBattlecry, areaDamageAfterHeroPower,
-        areaDamageAtTurnEnd, areaDamageDeathrattle, destructionBattlecry, mechanicGrantBattlecry, statBuffs
+        areaDamageAtTurnEnd, areaDamageDeathrattle, destructionBattlecry, mechanicGrantBattlecry,
+        silenceBattlecry, statBuffs
     };
 })();

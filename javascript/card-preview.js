@@ -92,7 +92,11 @@ const CardPreview = (() => {
     }
 
     function updateDescription(card) {
-        BoardRenderer.updateDescription(preview, card, CardDefinitions.get(card).mechanics);
+        const silenced = BoardRenderer.isSilenced(activeMinion, card);
+        preview.classList.toggle("is-silenced", silenced);
+        const mechanics = silenced ? (card.mechanics ?? []) : CardDefinitions.get(card).mechanics;
+        const labels = silenced && !mechanics.includes("Silenced") ? [...mechanics, "Silenced"] : mechanics;
+        BoardRenderer.updateDescription(preview, card, labels);
     }
 
     window.addEventListener("resize", hide);
