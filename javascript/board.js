@@ -97,6 +97,9 @@ const BoardRenderer = (() => {
             }
 
             updateCard(element, card);
+            if (element.classList.contains("minion")) {
+                element.classList.toggle("control-transfer-pending", GameAnimations.isControlTransferPending(uid));
+            }
 
             // Maintain the correct card order
             const activeElements = Array.from(container.children)
@@ -118,9 +121,7 @@ const BoardRenderer = (() => {
                 !isInitialRender &&
                 element.classList.contains("minion")
             ) {
-                if (GameAnimations.isControlTransferPending(uid)) {
-                    element.classList.add("control-transfer-pending");
-                } else if (GameAnimations.isSummonPending(uid)) {
+                if (!element.classList.contains("control-transfer-pending") && GameAnimations.isSummonPending(uid)) {
                     element.classList.add("summon-pending");
                 }
 
@@ -159,7 +160,7 @@ const BoardRenderer = (() => {
     }
 
     function updateStats(element, card) {
-        updateText(element, ".mana-cost", card.cost);
+        updateText(element, ".mana-cost", AnimationOverrides.getDisplayedMechanic(card.uid, "Hand Cost", card.cost));
         updateText(element, ".card-attack",
             AnimationOverrides.getDisplayedAttack(card.uid, card.atk));
         const displayedHP = GameAnimations.getDisplayedHealth(

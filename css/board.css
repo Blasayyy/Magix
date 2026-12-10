@@ -175,6 +175,14 @@
     pointer-events: none;
 }
 
+.game-container .card-effect-proxy {
+    position: absolute;
+    margin: 0;
+    z-index: 1500;
+    pointer-events: none;
+    will-change: transform, opacity;
+}
+
 .game-container .draw-flight {
     position: absolute;
     z-index: 1680;

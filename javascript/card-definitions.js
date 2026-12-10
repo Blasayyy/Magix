@@ -5,7 +5,8 @@ const CardDefinitions = (() => {
     function register(card) {
         if (!card || card.uid == null) return;
 
-        if (!definitions.has(card.uid)) {
+        const existing = definitions.get(card.uid);
+        if (!existing || existing.id !== card.id) {
             definitions.set(card.uid, {
                 id: card.id,
                 uid: card.uid,

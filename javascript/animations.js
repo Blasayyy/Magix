@@ -29,7 +29,11 @@ const GameAnimations = (() => {
         playBuffTransfer,
         playSilenceBurst,
         createMinionPullProxy,
+        createCardEffectProxy,
         playMinionPull,
+        playMinionTransform,
+        playCardDiscard,
+        playHandCostChange,
         playCardDraw,
         playDestructionWave,
         playFelWave,
@@ -102,6 +106,91 @@ const GameAnimations = (() => {
         if (returnProxy?.isConnected) returnProxy.remove();
         const failed = results.find(result => result.status === "rejected");
         if (failed) throw failed.reason;
+    }
+
+    function prepareDiscard(event, card, current, previous) {
+        const plan = AbilityInterpreter.battlecryDiscards(event, card, previous, current);
+        if (!plan) return;
+        const proxies = plan.keys.map(key => createCardEffectProxy(getDrawSlot(plan.side, key))).filter(Boolean);
+        if (proxies.length) enqueue("DISCARD", { sourceUID: card.uid, side: plan.side, proxies });
+    }
+
+    async function playDiscard({ sourceUID, side, proxies }) {
+        try {
+            await Promise.resolve();
+            await activeSummons.get(String(sourceUID));
+            const results = await Promise.allSettled(proxies.map(async proxy => playCardDiscard(proxy, side)));
+            const failure = results.find(result => result.status === "rejected");
+            if (failure) throw failure.reason;
+        } finally {
+            for (const proxy of proxies) proxy.remove();
+        }
+    }
+
+    function prepareHandCosts(event, current, previous) {
+        const plan = AbilityInterpreter.turnEndHandCosts(event, previous, current);
+        if (!plan) return;
+        const costs = plan.costs.map(({ uid, before }) => ({
+            uid, hold: AnimationOverrides.holdMechanic(uid, "Hand Cost", before)
+        }));
+        enqueue("HAND_COSTS", { sourceUID: plan.sourceUID, costs });
+    }
+
+    async function playHandCosts({ sourceUID, costs }) {
+        try {
+            await Promise.resolve();
+            await activeSummons.get(String(sourceUID));
+            playBuffPulse(document.getElementById(sourceUID), "stat-set");
+            await new Promise(resolve => setTimeout(resolve, 250));
+        } finally {
+            for (const { hold } of costs) AnimationOverrides.releaseMechanic(hold);
+            const hand = GameState.getCurrent()?.hand ?? [];
+            for (const { uid } of costs) {
+                const element = getDrawSlot("friendly", String(uid));
+                const card = hand.find(card => String(card.uid) === String(uid));
+                if (element?.isConnected && card) {
+                    BoardRenderer.updateStats(element, card);
+                    playHandCostChange(element);
+                }
+            }
+        }
+    }
+
+    function queueTransforms(plan, sourceUID) {
+        const targets = [];
+        for (const { before, after } of plan) {
+            const uid = String(after.uid);
+            if (pendingControlTransfers.has(uid)) continue;
+            const old = document.getElementById(before.uid);
+            const proxy = createMinionPullProxy(old);
+            if (!proxy) continue;
+            if (old.classList.contains("animation-hidden")) proxy.style.visibility = "hidden";
+            pendingControlTransfers.add(uid);
+            targets.push({ uid, id: after.id, proxy });
+        }
+        if (targets.length) enqueue("TRANSFORM", { sourceUID, targets });
+    }
+
+    async function playTransforms({ sourceUID, targets }) {
+        try {
+            await Promise.resolve();
+            if (sourceUID != null) await activeSummons.get(String(sourceUID));
+            const latest = GameState.getCurrent();
+            const board = [...(latest?.board ?? []), ...(latest?.opponent.board ?? [])];
+            const results = await Promise.allSettled(targets.map(async ({ uid, id, proxy }) => {
+                if (!board.some(card => String(card.uid) === uid && card.id === id)) return;
+                proxy.style.visibility = "";
+                await playMinionTransform(proxy, document.getElementById(uid));
+            }));
+            const failure = results.find(result => result.status === "rejected");
+            if (failure) throw failure.reason;
+        } finally {
+            for (const { uid, proxy } of targets) {
+                pendingControlTransfers.delete(uid);
+                proxy.remove();
+                document.getElementById(uid)?.classList.remove("control-transfer-pending");
+            }
+        }
     }
 
     function queueEnemySummon(card) {
@@ -457,9 +546,9 @@ const GameAnimations = (() => {
             heroHits,
             deathrattles
         });
-        queueDeathrattleSummons(
-            event, current, previous, targets.filter(target => target.died).map(target => target.uid)
-        );
+        const deaths = targets.filter(target => target.died).map(target => target.uid);
+        queueDeathrattleSummons(event, current, previous, deaths);
+        queueCardDraws(AbilityInterpreter.deathrattleDrawAfterRemoval(event, previous, current, deaths));
     }
 
     function debugDeathrattles(event, current, previous) {
@@ -604,13 +693,13 @@ const GameAnimations = (() => {
             .filter(card => !beforeUIDs.has(String(card.uid)))
             .map(card => String(card.uid));
 
-        queueBoardDestruction({
+        queueBoardDestruction(event, {
             sourceUID: source.uid, destroyedCards, spawnedUIDs
         }, current, previous);
         return true;
     }
 
-    function queueBoardDestruction({
+    function queueBoardDestruction(event, {
         sourceUID, destroyedCards, spawnedUIDs, sourceBoardID, variant
     }, current, previous) {
         const targets = [];
@@ -655,6 +744,9 @@ const GameAnimations = (() => {
             deathrattles,
             spawnedUIDs: pendingUIDs
         });
+        queueCardDraws(AbilityInterpreter.deathrattleDrawAfterRemoval(
+            event, previous, current, targets.map(element => element.id)
+        ));
     }
 
     async function playBoardDestruction({
@@ -1078,7 +1170,9 @@ const GameAnimations = (() => {
     }
 
     function prepareMechanicGrant(event, source, current, previous) {
-        const plan = AbilityInterpreter.mechanicGrantBattlecry(event, source, previous, current);
+        const control = AbilityInterpreter.controlBattlecry(event, source, previous, current);
+        const plan = control ? { mechanic: null, targets: [control] } :
+            AbilityInterpreter.mechanicGrantBattlecry(event, source, previous, current);
         if (!plan) return;
 
         const { mechanic } = plan;
@@ -1089,13 +1183,14 @@ const GameAnimations = (() => {
                 proxy = createMinionPullProxy(document.getElementById(uid));
                 if (proxy) pendingControlTransfers.add(uid);
             }
-            return { uid, destinationBoardID, proxy, hold: AnimationOverrides.holdMechanic(uid, mechanic, before) };
+            const hold = mechanic ? AnimationOverrides.holdMechanic(uid, mechanic, before) : null;
+            return { uid, destinationBoardID, proxy, hold };
         });
         enqueue("MECHANIC_GRANT", { sourceUID: source.uid, mechanic, targets });
     }
 
     async function playMechanicGrant({ sourceUID, mechanic, targets }) {
-        const visual = { Taunt: "taunt", Stealth: "stealth", Confusion: "confusion" }[mechanic];
+        const visual = mechanic ? { Taunt: "taunt", Stealth: "stealth", Confusion: "confusion" }[mechanic] : "stat-set";
         const particles = visual ? `buff-particle buff-particle--${visual}` : undefined;
         const applyVisual = {
             "Divine Shield": BoardRenderer.updateShield,
@@ -1125,7 +1220,7 @@ const GameAnimations = (() => {
             }
         } finally {
             for (const { uid, proxy, hold } of targets) {
-                AnimationOverrides.releaseMechanic(hold);
+                if (hold) AnimationOverrides.releaseMechanic(hold);
                 if (proxy) {
                     pendingControlTransfers.delete(uid);
                     proxy.remove();
@@ -1137,7 +1232,7 @@ const GameAnimations = (() => {
             for (const { uid } of targets) {
                 const element = document.getElementById(uid);
                 const card = board.find(card => String(card.uid) === String(uid));
-                if (card && element?.isConnected) applyVisual(element, card);
+                if (card && element?.isConnected) applyVisual?.(element, card);
             }
         }
 
@@ -1216,6 +1311,7 @@ const GameAnimations = (() => {
     }
 
     function process(event, current, previous) {
+        if (event.action.type === "END_TURN") prepareHandCosts(event, current, previous);
         if (prepareBoardDestruction(event, current, previous)) {
             return;
         }
@@ -1263,7 +1359,7 @@ const GameAnimations = (() => {
 
             const wipe = AbilityInterpreter.destructionBattlecry(event, previous, current);
             if (wipe) {
-                queueBoardDestruction({ ...wipe, variant: "fracture" }, current, previous);
+                queueBoardDestruction(event, { ...wipe, variant: "fracture" }, current, previous);
                 return;
             }
 
@@ -1272,6 +1368,8 @@ const GameAnimations = (() => {
             const setStats = AbilityInterpreter.setStatsBattlecry(event, playedCard, previous, current);
             if (!queueStatChange(setStats, true)) prepareStatBuffs(event, current, previous);
             prepareMechanicGrant(event, playedCard, current, previous);
+            queueTransforms(AbilityInterpreter.battlecryTransforms(event, playedCard, previous, current), event.action.uid);
+            prepareDiscard(event, playedCard, current, previous);
 
             // Handle Battlecry minion spawning
             prepareSpawnBattlecry(
@@ -1313,6 +1411,13 @@ const GameAnimations = (() => {
             prepareAttackEvent(event, blast.intermediate, previous);
             queueAreaDamage(event, blast.plan, current, blast.intermediate, blast.sourceUID, { originRect });
         } else {
+            const transform = attacker?.classList.contains("minion") && defender?.classList.contains("minion")
+                ? AbilityInterpreter.combatTransforms(event, previous, current) : null;
+            if (transform) {
+                prepareAttackEvent(event, transform.intermediate, previous);
+                queueTransforms(transform.targets);
+                return;
+            }
             prepareAttackEvent(event, current, previous);
             queueDeathrattleSummons(event, current, previous, [uid, targetuid]);
             queueCardDraws(AbilityInterpreter.deathrattleDraws(event, previous, current));
@@ -1748,6 +1853,9 @@ const GameAnimations = (() => {
 
         AnimationQueue.register("CARD_REVEAL", playEnemySummon);
         AnimationQueue.register("CARD_DRAW", playQueuedDraws);
+        AnimationQueue.register("DISCARD", playDiscard);
+        AnimationQueue.register("HAND_COSTS", playHandCosts);
+        AnimationQueue.register("TRANSFORM", playTransforms);
 
         AnimationQueue.register("AREA_DAMAGE", playAreaDamage);
 

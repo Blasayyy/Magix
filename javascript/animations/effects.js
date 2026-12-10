@@ -541,12 +541,9 @@ const AnimationEffects = (() => {
         }
     }
 
-    function createMinionPullProxy(source) {
+    function createCardEffectProxy(source) {
         const container = document.querySelector(".game-container");
-        if (!container || !source?.isConnected ||
-            !source.classList.contains("minion") ||
-            source.classList.contains("animation-pending-removal") ||
-            source.classList.contains("summon-pending")) return null;
+        if (!container || !source?.isConnected) return null;
 
         const board = container.getBoundingClientRect();
         const rect = source.getBoundingClientRect();
@@ -555,15 +552,66 @@ const AnimationEffects = (() => {
         proxy.setAttribute("aria-hidden", "true");
         proxy.classList.remove(
             "is-ready", "is-targetable", "is-targeting", "targeting-hover",
-            "drag-over", "animation-hidden", "control-transfer-pending"
+            "drag-over", "animation-hidden", "control-transfer-pending", "card-draw-pending"
         );
-        proxy.classList.add("animation-minion", "control-transfer-proxy");
+        proxy.classList.add("card-effect-proxy");
+        proxy.draggable = false;
         proxy.style.left = `${rect.left - board.left}px`;
         proxy.style.top = `${rect.top - board.top}px`;
         proxy.style.width = `${rect.width}px`;
         proxy.style.height = `${rect.height}px`;
         container.appendChild(proxy);
         return proxy;
+    }
+
+    function createMinionPullProxy(source) {
+        if (!source?.classList.contains("minion") ||
+            source.classList.contains("animation-pending-removal") ||
+            source.classList.contains("summon-pending")) return null;
+        const proxy = createCardEffectProxy(source);
+        proxy?.classList.add("animation-minion", "control-transfer-proxy");
+        return proxy;
+    }
+
+    function playCardDiscard(proxy, side) {
+        const dy = side === "friendly" ? "-4cqh" : "4cqh";
+        return proxy.animate([
+            { transform: "scale(1)", opacity: 1 },
+            { transform: `translateY(${dy}) rotate(-9deg) scale(1.06)`, filter: "brightness(1.65) sepia(0.45)", offset: 0.38 },
+            { transform: `translate(5cqh, ${dy}) rotate(17deg) scale(0.4)`, filter: "brightness(0.65) sepia(0.8)", opacity: 0 }
+        ], { duration: 550, easing: "ease-in-out", fill: "forwards" }).finished;
+    }
+
+    function playHandCostChange(element) {
+        const gem = element.querySelector(".mana-cost");
+        if (!gem) return;
+        gem.animate([
+            { scale: "1", color: "#fff" },
+            { scale: "1.35", color: "#a1ffe9", offset: 0.28 },
+            { scale: "1", color: "#fff" }
+        ], { duration: 420, easing: "ease-out" }).finished.catch(() => {});
+    }
+
+    async function playMinionTransform(proxy, target) {
+        if (!target?.isConnected) return;
+        let replacement;
+        try {
+            await proxy.animate([
+                { transform: "scale(1)", opacity: 1 },
+                { transform: "scale(0.65, 1.12)", filter: "brightness(2) blur(0.35cqh)", opacity: 1, offset: 0.5 },
+                { transform: "scale(0.12, 0.8)", opacity: 0 }
+            ], { duration: 275, easing: "ease-in", fill: "forwards" }).finished;
+            replacement = createCardEffectProxy(target);
+            if (!replacement) return;
+            replacement.classList.add("animation-minion");
+            await replacement.animate([
+                { transform: "scale(0.12, 0.8)", filter: "brightness(2)", opacity: 0 },
+                { transform: "scale(1.1)", filter: "brightness(1.35)", opacity: 1, offset: 0.62 },
+                { transform: "scale(1)", opacity: 1 }
+            ], { duration: 285, easing: "ease-out", fill: "forwards" }).finished;
+        } finally {
+            replacement?.remove();
+        }
     }
 
     async function playMinionPull(proxy, destination) {
@@ -1351,6 +1399,10 @@ const AnimationEffects = (() => {
         playSilenceBurst,
         playCardDraw,
         createMinionPullProxy,
+        createCardEffectProxy,
+        playCardDiscard,
+        playHandCostChange,
+        playMinionTransform,
         playMinionPull,
         playBuffTransfer,
         playDestructionWave,

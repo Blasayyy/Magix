@@ -112,26 +112,83 @@ const AbilityInterpreter = (() => {
             after.remainingCardsCount === before.remainingCardsCount;
     }
 
+    function battlecryDiscards(event, card, previous, current) {
+        if (event.action.type !== "PLAY" || !card || !isOnlyFreshAction(event, previous, current) ||
+            previous.yourTurn !== current.yourTurn) return null;
+        const text = (card.mechanics ?? []).find(line => /^Battlecry\s*:/i.test(line));
+        const opponentDiscards = text?.match(
+            /^Battlecry\s*:\s*(?:(?:your|the) opponent discards?|(?:make|force) (?:your|the) opponent (?:to )?discard) (a|one|two|three|\d+) (?:random )?cards?(?: at random)?\.?$/i
+        ) ?? text?.match(
+            /^Battlecry\s*:\s*Discard (a|one|two|three|\d+) random cards? from (?:your|the) opponent['’]s hand\.?$/i
+        );
+        if (!opponentDiscards) return null;
+        const amount = readCardCount(opponentDiscards[1]);
+        if (!Number.isSafeInteger(amount) || amount <= 0) return null;
+        const friendly = event.from === current.opponent.username;
+        if (!unchangedDeck(friendly ? previous : previous.opponent, friendly ? current : current.opponent)) return null;
+        if (friendly) {
+            const { added, removed } = StateDiff.compare(previous, current).hands.friendly;
+            if (added.length || !removed.length || removed.length > amount) return null;
+            return { side: "friendly", keys: removed.map(card => String(card.uid)) };
+        }
+        const before = previous.opponent.handSize;
+        const after = current.opponent.handSize;
+        const count = before - after;
+        if (!Number.isSafeInteger(before) || !Number.isSafeInteger(after) ||
+            after < 0 || count <= 0 || count > amount) return null;
+        return { side: "enemy", keys: Array.from({ length: count }, (_, index) => after + index) };
+    }
+
+    function turnEndHandCosts(event, previous, current) {
+        if (event.action.type !== "END_TURN" || !isOnlyFreshAction(event, previous, current) ||
+            previous.yourTurn !== true || current.yourTurn !== false ||
+            event.from === current.opponent.username) return null;
+        const sources = previous.board.flatMap(card => (card.mechanics ?? []).flatMap(text => {
+            const match = text.match(
+                /^(?:At (?:the )?end of your turn|End of your turn)[,:]?\s+(?:reduce|decrease|lower) (?:the )?costs? of (?:(?:all )?cards in your hand|your hand cards|your hand) by (\d+)\.?$/i
+            );
+            return match ? [{ sourceUID: card.uid, amount: Number(match[1]) }] : [];
+        }));
+        if (sources.length !== 1 || !Number.isSafeInteger(sources[0].amount)) return null;
+        const diff = StateDiff.compare(previous, current);
+        const costs = diff.hands.friendly.modified.flatMap(({ uid, changes }) => {
+            const cost = changes.cost;
+            return cost && cost.after >= 0 && cost.delta < 0 && -cost.delta <= sources[0].amount
+                ? [{ uid, before: cost.before }]
+                : [];
+        });
+        return costs.length ? { sourceUID: sources[0].sourceUID, costs } : null;
+    }
+
     function deathrattleDraws(event, previous, current) {
         if (event.action.type !== "ATTACK" || !isOnlyFreshAction(event, previous, current) ||
             previous.yourTurn !== current.yourTurn) return null;
 
         const outcome = estimateMinionCombat(event, previous);
         if (!outcome?.directDeaths.length) return null;
-        const triggers = combatDeathrattles(outcome.directDeaths);
+        return deathrattleDrawAfterRemoval(event, previous, current, outcome.directDeaths.map(card => card.uid));
+    }
+
+    function deathrattleDrawAfterRemoval(event, previous, current, affectedUIDs) {
+        if (!isOnlyFreshAction(event, previous, current) || !affectedUIDs.length) return null;
+        const diff = StateDiff.compare(previous, current);
+        const directUIDs = new Set(affectedUIDs.map(String));
+        if (diff.leftBoard.length !== directUIDs.size ||
+            diff.leftBoard.some(entry => !directUIDs.has(String(entry.card.uid))) ||
+            diff.ownershipChanged.length || diff.modified.some(change => change.changes.cardId)) return null;
+
+        const triggers = combatDeathrattles(diff.leftBoard.map(entry => entry.card));
         if (triggers.length !== 1) return null;
         const [{ card, text }] = triggers;
         const draw = readDraw(text.replace(/^Deathrattle\s*:\s*/i, ""));
         if (!draw || draw.bothPlayers) return null;
 
-        const diff = StateDiff.compare(previous, current);
-        const directUIDs = new Set(outcome.directDeaths.map(minion => String(minion.uid)));
-        if (diff.leftBoard.length !== directUIDs.size ||
-            diff.leftBoard.some(entry => !directUIDs.has(String(entry.card.uid))) ||
-            diff.ownershipChanged.length || diff.modified.some(change => change.changes.cardId)) return null;
-
         const death = diff.leftBoard.find(entry => String(entry.card.uid) === String(card.uid));
-        return observedDraws(diff, death.side, previous, current, draw.limit);
+        // The incoming player's automatic draw can share a turn-change snapshot.
+        if (diff.turnChanged && death.side === (current.yourTurn ? "friendly" : "enemy")) return null;
+        const caster = event.from === current.opponent.username ? "enemy" : "friendly";
+        const spentUID = event.action.type === "PLAY" && caster === death.side ? String(event.action.uid) : null;
+        return observedDraws(diff, death.side, previous, current, draw.limit, spentUID);
     }
 
     function observedDraws(diff, side, previous, current, limit = Infinity, spentUID = null) {
@@ -614,6 +671,101 @@ const AbilityInterpreter = (() => {
         return { mechanic, targets };
     }
 
+    function controlBattlecry(event, card, previous, current) {
+        if (event.action.type !== "PLAY" || !card || !isOnlyFreshAction(event, previous, current)) return null;
+        if (!(card.mechanics ?? []).some(text =>
+            /^Battlecry\s*:\s*(?:Take control of|Gain control of|Steal) (?:(?:a|one|1) )?random (?:enemy(?: minion)?|opposing minion)\.?$/i.test(text)
+        )) return null;
+
+        const friendly = event.from !== current.opponent.username;
+        const destination = friendly ? "friendly" : "enemy";
+        const diff = StateDiff.compare(previous, current);
+        if (diff.ownershipChanged.length !== 1) return null;
+        const [move] = diff.ownershipChanged;
+        const oldBoard = friendly ? previous.opponent.board : previous.board;
+        const before = oldBoard.find(minion => String(minion.uid) === String(move.uid));
+        if (move.to !== destination || !before || before.id !== move.card.id) return null;
+        return { card: move.card, destinationBoardID: `${destination}-board` };
+    }
+
+    function battlecryTransforms(event, card, previous, current) {
+        if (event.action.type !== "PLAY" || !card || !isOnlyFreshAction(event, previous, current)) return [];
+        const text = (card.mechanics ?? []).find(line => /^Battlecry\s*:/i.test(line));
+        const scope = readTransformScope(text?.replace(/^Battlecry\s*:\s*/i, ""));
+        if (!scope) return [];
+        const side = event.from === current.opponent.username ? "enemy" : "friendly";
+        return observedTransforms(StateDiff.compare(previous, current), event.action.uid, side, scope);
+    }
+
+    function combatTransforms(event, previous, current) {
+        if (event.action.type !== "ATTACK" || !isOnlyFreshAction(event, previous, current)) return null;
+        const outcome = estimateMinionCombat(event, previous);
+        if (!outcome?.directDeaths.length) return null;
+        const triggers = combatDeathrattles(outcome.directDeaths);
+        if (triggers.length !== 1) return null;
+        const [{ card, text }] = triggers;
+        const scope = readTransformScope(text.replace(/^Deathrattle\s*:\s*/i, ""));
+        if (!scope) return null;
+
+        const applyCombat = board => board.map(minion => {
+            const uid = String(minion.uid);
+            return outcome.combat.has(uid) ? outcome.combat.get(uid) : minion;
+        }).filter(Boolean);
+        const intermediate = {
+            ...previous,
+            board: applyCombat(previous.board),
+            opponent: { ...previous.opponent, board: applyCombat(previous.opponent.board) }
+        };
+        const finalUIDs = new Set([...current.board, ...current.opponent.board].map(minion => String(minion.uid)));
+        if (outcome.directDeaths.some(minion => finalUIDs.has(String(minion.uid)))) return null;
+        const side = previous.board.includes(card) ? "friendly" : "enemy";
+        const diff = StateDiff.compare(intermediate, current);
+        const targets = observedTransforms(diff, card.uid, side, scope);
+        // If a combat participant received a new UID, the attack path cannot
+        // preserve its endpoint through reconciliation.
+        if (diff.leftBoard.some(entry => outcome.combat.has(String(entry.card.uid)))) return null;
+        return targets.length ? { intermediate, targets } : null;
+    }
+
+    function readTransformScope(text) {
+        const match = text?.match(
+            /^Transform (?:all(?: (other|friendly|enemy))? minions|(?:a )?random (friendly|enemy) minion) into (.+)$/i
+        );
+        if (!match) return null;
+        const savings = match[3].match(/\bcost(?:s|ing)?\s+(\d+)\s+less\b/i);
+        return {
+            targetSide: (match[1] ?? match[2])?.toLowerCase(),
+            single: Boolean(match[2]),
+            savings: savings ? Number(savings[1]) : null
+        };
+    }
+
+    function observedTransforms(diff, sourceUID, side, scope) {
+        const included = (card, owner) =>
+            (scope.targetSide !== "other" || String(card.uid) !== String(sourceUID)) &&
+            (scope.targetSide !== "friendly" || owner === side) &&
+            (scope.targetSide !== "enemy" || owner !== side);
+        const moved = new Set(diff.ownershipChanged.map(entry => String(entry.uid)));
+        const targets = diff.modified.filter(({ uid, side, before, changes }) =>
+            changes.cardId && !moved.has(String(uid)) && included(before, side)
+        ).map(({ before, after }) => ({ before, after }));
+
+        // A new UID is attributable only for one clear, same-side pair whose
+        // observed cost agrees with the stated discount.
+        const exits = diff.leftBoard.filter(entry => included(entry.card, entry.side));
+        const entries = diff.enteredBoard.filter(entry =>
+            String(entry.card.uid) !== String(sourceUID) && included(entry.card, entry.side)
+        );
+        if (exits.length === 1 && entries.length === 1 && diff.leftBoard.length === 1 &&
+            exits[0].side === entries[0].side && Number.isSafeInteger(scope.savings)) {
+            const before = exits[0].card;
+            const after = entries[0].card;
+            if (before.id !== after.id && Number.isFinite(before.cost) &&
+                after.cost === Math.max(0, before.cost - scope.savings)) targets.push({ before, after });
+        }
+        return scope.single && targets.length !== 1 ? [] : targets;
+    }
+
     function setStatsBattlecry(event, card, previous, current) {
         if (event.action.type !== "PLAY" || !isOnlyFreshAction(event, previous, current)) return [];
 
@@ -705,6 +857,8 @@ const AbilityInterpreter = (() => {
     }
     return {
         isOnlyFreshAction, turnDraws, battlecryDraws, deathrattleDraws, generatedHandCards, returnedHandCard,
+        battlecryDiscards, turnEndHandCosts, deathrattleDrawAfterRemoval, controlBattlecry,
+        battlecryTransforms, combatTransforms,
         heroBattlecry, areaDamageBattlecry, areaDamageAfterHeroPower,
         areaDamageAtTurnEnd, areaDamageDeathrattle, destructionBattlecry, mechanicGrantBattlecry,
         silenceBattlecry, setStatsBattlecry, statBuffs

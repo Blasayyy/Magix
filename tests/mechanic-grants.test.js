@@ -118,6 +118,7 @@ function loadClient({ failTransfer = false, failSilence = false, failPull = fals
                 return {
                     id: "proxy",
                     isConnected: true,
+                    style: {},
                     remove() { events.push(["proxy removed"]); }
                 };
             },
@@ -125,12 +126,16 @@ function loadClient({ failTransfer = false, failSilence = false, failPull = fals
                 events.push(["pulled", destination.id, destination.parentElement.id]);
                 await pullFinished;
                 if (failPull) throw new Error("pull failed");
+            },
+            async playMinionTransform(_proxy, destination) {
+                events.push(["transformed", destination.id]);
+                await pullFinished;
             }
         }
     });
 
     for (const script of [
-        "state.js", "events.js", "state-diff.js", "ability-interpreter.js", "board.js", "card-art.js",
+        "state.js", "events.js", "state-diff.js", "ability-interpreter.js", "board.js", "card-art.js", "card-definitions.js",
         "animations/overrides.js", "animations/queue.js", "animations.js"
     ]) {
         const filename = path.join(__dirname, "..", "javascript", script);
@@ -138,7 +143,7 @@ function loadClient({ failTransfer = false, failSilence = false, failPull = fals
     }
 
     const modules = vm.runInContext(
-        "({ GameState, GameEvents, GameAnimations, AnimationOverrides, BoardRenderer, CardArt, AbilityInterpreter, StateDiff })", context
+        "({ GameState, GameEvents, GameAnimations, AnimationOverrides, BoardRenderer, CardArt, CardDefinitions, AbilityInterpreter, StateDiff })", context
     );
     return { ...modules, context, elements, events, visualStyles, errors, addMinion, finishTransfer, finishSummon, finishPull };
 }
@@ -479,12 +484,17 @@ test("Confusion identifies the opposing minion when the same UID crosses boards"
     assert.equal(AbilityInterpreter.mechanicGrantBattlecry(event, played, previous, current), null);
 });
 
-for (const failPull of [false, true]) {
-    test(failPull ? "a failed pull still reveals the minion on its new board" :
+for (const [failPull, control] of [[false, false], [true, false], [false, true]]) {
+    test(control ? "a control Battlecry reuses the pull without adding Confusion" :
+        failPull ? "a failed pull still reveals the minion on its new board" :
         "Confusion pulls the minion into its new slot after the star transfer", async () => {
         const { GameState, GameEvents, GameAnimations, BoardRenderer, addMinion, elements, events,
             finishSummon, finishTransfer, finishPull, errors } = loadClient({ failPull });
-        const { previous, current } = movedConfusion();
+        const { previous, current, played, moved } = movedConfusion();
+        if (control) {
+            played.mechanics = ["Battlecry: Take control of a random enemy minion"];
+            moved.state = "SLEEP";
+        }
         const rect = () => ({ left: 0, top: 0 });
 
         function row(id) {
@@ -541,11 +551,77 @@ for (const failPull of [false, true]) {
         await GameAnimations.waitUntilIdle();
         assert.equal(GameAnimations.isControlTransferPending(4), false);
         assert.equal(destination.classList.contains("control-transfer-pending"), false);
-        assert.equal(destination.querySelector(".confusion-mark")?.title, "Confused");
+        assert.equal(destination.querySelector(".confusion-mark")?.title, control ? undefined : "Confused");
         assert.equal(events.some(([type]) => type === "proxy removed"), true);
         assert.equal(errors.length, failPull ? 1 : 0);
     });
 }
+
+test("a transform pairs changed UIDs only when a unique replacement matches the cost", () => {
+    const { AbilityInterpreter } = loadClient();
+    const { event, played, previous, current } = fixture({
+        text: "Battlecry: Transform all minions into minions costing 1 less"
+    });
+    previous.board[0].cost = 4;
+    current.board[1] = { ...current.board[1], id: 55, cost: 3 };
+    let plan = AbilityInterpreter.battlecryTransforms(event, played, previous, current);
+    assert.deepEqual(Array.from(plan, ({ before, after }) => [before.uid, after.uid]), [[2, 2]]);
+    current.board[1].uid = 9;
+    plan = AbilityInterpreter.battlecryTransforms(event, played, previous, current);
+    assert.deepEqual(Array.from(plan, ({ before, after }) => [before.uid, after.uid]), [[2, 9]]);
+    current.board[1].cost = 2;
+    assert.equal(AbilityInterpreter.battlecryTransforms(event, played, previous, current).length, 0);
+});
+
+test("a transform Deathrattle separates the combat hit from the replacement", () => {
+    const { AbilityInterpreter } = loadClient();
+    const attacker = { ...minion(1, ["Deathrattle: Transform all minions into one costing 1 less"]), atk: 2 };
+    const defender = { ...minion(2), atk: 2, hp: 5, cost: 4 };
+    const bystander = { ...minion(3), cost: 2 };
+    const event = { id: 1, from: "player", action: { type: "ATTACK", uid: 1, targetuid: 2 } };
+    const previous = {
+        hand: [], board: [attacker, bystander], latestActions: [],
+        opponent: { username: "opponent", board: [defender] }
+    };
+    const current = {
+        ...previous, board: [{ ...bystander, uid: 4, id: 80, cost: 1 }], latestActions: [event],
+        opponent: { ...previous.opponent, board: [{ ...defender, hp: 3, id: 81, cost: 3 }] }
+    };
+    const plan = AbilityInterpreter.combatTransforms(event, previous, current);
+    assert.equal(plan.intermediate.opponent.board[0].hp, 3);
+    assert.deepEqual(Array.from(plan.targets, ({ before, after }) => [before.uid, after.uid]), [[2, 2], [3, 4]]);
+});
+
+test("a same-UID transform animates the old form before showing the new definition", async () => {
+    const { GameState, GameEvents, GameAnimations, CardDefinitions, addMinion, events,
+        finishSummon, finishPull, errors } = loadClient();
+    const { previous, current } = fixture({ text: "Battlecry: Transform all minions into sheep" });
+    const target = addMinion(2);
+    previous.board[0].mechanics = ["Taunt"];
+    current.board[1] = { ...current.board[1], id: 50, mechanics: [] };
+    assert.deepEqual(Array.from(CardDefinitions.get(previous.board[0]).mechanics), ["Taunt"]);
+    assert.deepEqual(Array.from(CardDefinitions.get(current.board[1]).mechanics), []);
+
+    GameEvents.subscribe(GameAnimations.process);
+    GameState.subscribe(GameEvents.process);
+    GameState.subscribe(state => {
+        if (state !== current) return;
+        target.classList.toggle("control-transfer-pending", GameAnimations.isControlTransferPending(2));
+        GameAnimations.playSummon(addMinion(1));
+    });
+    GameState.update(previous);
+    GameState.update(current);
+    assert.equal(target.classList.contains("control-transfer-pending"), true);
+    assert.equal(events.some(([type]) => type === "transformed"), false);
+    finishSummon();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(events.at(-1), ["transformed", "2"]);
+    finishPull();
+    await GameAnimations.waitUntilIdle();
+    assert.equal(target.classList.contains("control-transfer-pending"), false);
+    assert.equal(events.at(-1)[0], "proxy removed");
+    assert.deepEqual(errors, []);
+});
 
 for (const failSilence of [false, true]) {
     test(failSilence ? "a failed silence burst still releases the held visuals and stats" :

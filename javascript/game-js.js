@@ -398,6 +398,8 @@ const setHeroPortraits = data =>{
     
 }
 
+const renderedCardIDs = new WeakMap();
+
 const setCardFaces = data => {
     const visibleCards = [
         ...data.hand,
@@ -409,6 +411,11 @@ const setCardFaces = data => {
         const element = document.getElementById(card.uid);
 
         if (element) {
+            if (renderedCardIDs.has(element) && renderedCardIDs.get(element) !== card.id) {
+                const name = element.querySelector(".card-name");
+                if (name) CardCatalog.applyName(name, card);
+            }
+            renderedCardIDs.set(element, card.id);
             CardArt.applyArtwork(element, card);
         }
     }

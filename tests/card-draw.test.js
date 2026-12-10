@@ -109,6 +109,10 @@ function loadClient({ rejected = false, realCombat = false } = {}) {
         CardRenderer: { create: () => makeElement("enemy-reveal") },
         BoardRenderer: {
             reconcile(container, cards, _create, update) {
+                const active = new Set(cards.map(card => String(card.uid)));
+                for (const element of [...container.children]) {
+                    if (!active.has(element.id)) element.remove();
+                }
                 for (const card of cards) {
                     const uid = String(card.uid);
                     let element = elements.get(uid);
@@ -137,10 +141,11 @@ function loadClient({ rejected = false, realCombat = false } = {}) {
             AnimationEffects.playSummonEffects = () => {};
             AnimationEffects.playImpact = () => {};
             AnimationEffects.showDamage = () => {};
+            AnimationEffects.playFireEffect = () => {};
         `, context);
     }
     const modules = vm.runInContext(
-        "({ GameState, GameEvents, AbilityInterpreter, GameAnimations, displayEnemyCards, displayFriendlyHand })",
+        "({ GameState, GameEvents, AbilityInterpreter, GameAnimations, AnimationOverrides, displayEnemyCards, displayFriendlyHand })",
         context
     );
     return { ...modules, board, elements, finish, finishSource, makeElement, animations, timeouts, errors };
@@ -233,6 +238,142 @@ test("a return requires one matching departure and one arrival with the deck unc
         const { event, played, previous, current } = fixture;
         assert.equal(AbilityInterpreter.returnedHandCard(event, played, previous, current), null);
     }
+});
+
+function discardStates({ enemy = false } = {}) {
+    const result = battlecryStates({ enemy, text: "Your opponent discards a card at random." });
+    const { previous, current } = result;
+    previous.hand = enemy ? [{ uid: 11, id: 7, mechanics: [] }] : previous.hand;
+    current.hand = enemy ? [] : previous.hand.filter(card => card.uid !== result.played.uid);
+    current.remainingCardsCount = previous.remainingCardsCount;
+    current.opponent.remainingCardsCount = previous.opponent.remainingCardsCount;
+    current.opponent.handSize = previous.opponent.handSize - 1;
+    return result;
+}
+
+test("discard attribution excludes a deck change and identifies the side that lost a card", () => {
+    const { AbilityInterpreter } = loadClient();
+    for (const enemy of [false, true]) {
+        const { event, played, previous, current } = discardStates({ enemy });
+        const plan = AbilityInterpreter.battlecryDiscards(event, played, previous, current);
+        assert.equal(plan.side, enemy ? "friendly" : "enemy");
+        assert.deepEqual(Array.from(plan.keys), enemy ? ["11"] : [1]);
+        if (enemy) current.remainingCardsCount--;
+        else current.opponent.remainingCardsCount--;
+        assert.equal(AbilityInterpreter.battlecryDiscards(event, played, previous, current), null);
+    }
+});
+
+test("discard uses a face-down proxy for the enemy hand and removes it after the effect", async () => {
+    const { GameState, GameEvents, GameAnimations, displayEnemyCards, displayFriendlyHand,
+        board, elements, finish, finishSource, makeElement, errors } = loadClient();
+    const { previous, current, played } = discardStates();
+    GameEvents.subscribe(GameAnimations.process);
+    GameState.subscribe(GameEvents.process);
+    GameState.subscribe(state => {
+        displayFriendlyHand(state.hand);
+        displayEnemyCards(state.opponent.handSize);
+        if (state === current) {
+            const caster = makeElement(String(played.uid));
+            caster.className = "minion";
+            elements.set(caster.id, caster);
+            GameAnimations.playSummon(caster);
+        }
+    });
+    GameState.update(previous);
+    GameState.update(current);
+    assert.equal(elements.get("enemy-cards").children.length, 1);
+    const proxy = board.children[0];
+    assert.equal(proxy.classList.contains("cardback"), true);
+    assert.equal(proxy.children.length, 0);
+    finishSource();
+    finish();
+    await GameAnimations.waitUntilIdle();
+    assert.equal(proxy.isConnected, false);
+    assert.deepEqual(errors, []);
+});
+
+test("end-of-turn hand discounts hold the old cost until the effect resolves", async () => {
+    const { GameState, GameEvents, GameAnimations, AnimationOverrides, makeElement, elements, finish, errors } = loadClient();
+    const source = { uid: 21, id: 8, mechanics: ["At the end of your turn, reduce the cost of all cards in your hand by 1"] };
+    const previous = {
+        stateCounter: 1, yourTurn: true, latestActions: [], hp: 20,
+        hand: [{ uid: 10, id: 1, cost: 3 }], board: [source], opponent: { username: "opponent", board: [] }
+    };
+    const current = {
+        ...previous, stateCounter: 2, yourTurn: false,
+        hand: [{ ...previous.hand[0], cost: 2 }],
+        latestActions: [{ id: 1, from: "player", action: { type: "END_TURN" } }]
+    };
+    const caster = makeElement("21");
+    elements.set("21", caster);
+    GameEvents.subscribe(GameAnimations.process);
+    GameState.subscribe(GameEvents.process);
+    GameState.update(previous);
+    GameState.update(current);
+    assert.equal(AnimationOverrides.getDisplayedMechanic(10, "Hand Cost", 2), 3);
+    finish();
+    await GameAnimations.waitUntilIdle();
+    assert.equal(AnimationOverrides.getDisplayedMechanic(10, "Hand Cost", 2), 2);
+    assert.deepEqual(errors, []);
+});
+
+test("an area-damage death can draw for the minion's owner after removal", async () => {
+    const { GameState, GameEvents, GameAnimations, displayEnemyCards, displayFriendlyHand,
+        board, elements, finish, finishSource, makeElement, errors } = loadClient();
+    const { previous, current, event, played } = battlecryStates({ text: "Deal 2 to all enemy minions" });
+    const dying = { uid: 2, id: 63, hp: 2, baseHP: 2, mechanics: ["Deathrattle: Draw a card"] };
+    previous.opponent.board = [dying];
+    current.opponent.board = [];
+    current.opponent.remainingCardsCount = previous.opponent.remainingCardsCount - 1;
+    current.opponent.handSize = previous.opponent.handSize + 1;
+    current.remainingCardsCount = previous.remainingCardsCount;
+    current.hand = previous.hand.filter(card => card.uid !== played.uid);
+    const node = makeElement(String(dying.uid));
+    node.className = "minion";
+    elements.set(node.id, node);
+    elements.get("enemy-board").appendChild(node);
+    GameEvents.subscribe(GameAnimations.process);
+    GameState.subscribe(GameEvents.process);
+    GameState.subscribe(state => {
+        displayFriendlyHand(state.hand);
+        displayEnemyCards(state.opponent.handSize);
+    });
+    GameState.update(previous);
+    GameState.update({ ...current, latestActions: [event] });
+    const slot = elements.get("enemy-cards").children[2];
+    assert.equal(slot.classList.contains("card-draw-pending"), true);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(node.isConnected, true);
+    assert.equal(board.children.some(child => child.className === "draw-flight"), false);
+    finishSource();
+    await new Promise(resolve => setImmediate(() => setImmediate(() => setImmediate(resolve))));
+    assert.equal(node.isConnected, false);
+    assert.equal(board.children.some(child => child.className === "draw-flight"), true);
+    finish();
+    await GameAnimations.waitUntilIdle();
+    assert.equal(slot.classList.contains("card-draw-pending"), false);
+    assert.deepEqual(errors, []);
+});
+
+test("a wipe draw is attributed only to a known removal and leaves a turn draw to the incoming player", () => {
+    const { AbilityInterpreter } = loadClient();
+    const { previous, current } = states({ enemy: true });
+    const source = { uid: 21, id: 63, mechanics: ["Deathrattle: Draw a card"] };
+    previous.board = [source];
+    current.hand = [...previous.hand, { uid: 11, id: 7 }];
+    current.remainingCardsCount = previous.remainingCardsCount - 1;
+    const event = { id: 1, from: "player", action: { type: "END_TURN" } };
+    previous.latestActions = [];
+    current.latestActions = [event];
+    assert.equal(AbilityInterpreter.deathrattleDrawAfterRemoval(event, previous, current, []), null);
+    const draw = AbilityInterpreter.deathrattleDrawAfterRemoval(event, previous, current, [21]);
+    assert.equal(draw.side, "friendly");
+    assert.deepEqual(Array.from(draw.keys), ["11"]);
+
+    previous.board = [];
+    previous.opponent.board = [source];
+    assert.equal(AbilityInterpreter.deathrattleDrawAfterRemoval(event, previous, current, [21]), null);
 });
 
 for (const enemy of [false, true]) {
