@@ -6,7 +6,8 @@
 - **Steps 22.8–22.9:** the user confirmed browser validation and publishing for the top-left opponent nameplate and turn UI.
 - **Step 22.11, tavern scene:** the user approved moving on from the responsive 16:9 tavern scene. Pushed as `cecf078`. The existing chat uses an interim layout.
 - **Step 22.12, tavern menu controls:** the user confirmed the gold wordmark, bronze controls, username plaque, and secondary Logout link in the browser. Pushed as `39325a6`.
-- **Step 22.13, tavern chat:** the user confirmed the blackboard-only chat and its final perspective alignment in the browser.
+- **Step 22.13, tavern chat:** the user confirmed the blackboard-only chat and its final perspective alignment in the browser. Pushed as `8b93f8c`.
+- **Step 22.14, fireplace:** the user confirmed the localized firelight, brighter rising embers, and faster sparks that glide outward as they fade.
 - **Local checks:** `node --test tests` passes all 143 tests. Changed JavaScript passed `node --check` and `game.php` and `partials/header.php` passed PHP lint during implementation. The local checks did not send live actions.
 - **Assets to preserve:** the legacy End Turn WebPs remain in `images/ui`. The tavern scene uses the tracked `images/magix_tavern.png`. The other source PNGs remain local under `images/`.
 
@@ -24,8 +25,8 @@
 
 ## Next
 
-1. **Step 22.14, fireplace.** Add localized firelight and rising embers.
-2. **Steps 22.15–22.17.** Add independent lantern and candle lighting, optional atmosphere, and final polish in separate steps. Keep interactive objects and audio for later work.
+1. **Step 22.15, lantern and candle lighting.** Add independent localized flicker to selected lights in the artwork.
+2. **Steps 22.16–22.17.** Add optional atmosphere and final polish in separate steps. Keep interactive objects and audio for later work.
 
 **Step 22.10, targeting and readiness** is deferred while the tavern menu takes priority. Review valid-target feedback and verify the available server markers for **Cannot attack** before changing readiness.
 

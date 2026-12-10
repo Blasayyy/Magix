@@ -16,6 +16,65 @@
     background: #26170f url('../images/magix_tavern.png') center / contain no-repeat;
 }
 
+.tavern-fireplace {
+    --fire-x: 13%;
+    --fire-y: 55%;
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.tavern-fireplace::before,
+.tavern-fireplace::after {
+    content: "";
+    position: absolute;
+    left: var(--fire-x);
+    top: var(--fire-y);
+    transform: translate(-50%, -50%);
+}
+
+.tavern-fireplace::before {
+    width: 17%;
+    height: 31%;
+    background: radial-gradient(ellipse, #ff822c38, #ff641413 46%, transparent 72%);
+    opacity: .66;
+    animation: tavern-hearth-glow 3.8s ease-in-out infinite paused;
+}
+
+.tavern-fireplace::after {
+    top: 52%;
+    width: 7%;
+    height: 19%;
+    background: radial-gradient(ellipse, #ffc37570, #ff8a2630 43%, transparent 71%);
+    opacity: .56;
+    animation: tavern-hearth-glow 2.3s ease-in-out -1.1s infinite paused;
+}
+
+.tavern-fireplace.is-active::before,
+.tavern-fireplace.is-active::after {
+    animation-play-state: running;
+}
+
+@keyframes tavern-hearth-glow {
+    0%, 100% { opacity: .52; transform: translate(-50%, -50%) scale(1); }
+    28% { opacity: .8; transform: translate(-50%, -50%) scale(1.06, .97); }
+    51% { opacity: .62; transform: translate(-50%, -50%) scale(.97, 1.04); }
+    73% { opacity: .72; transform: translate(-50%, -50%) scale(1.04, 1.02); }
+}
+
+.tavern-ember {
+    position: absolute;
+    left: var(--fire-x);
+    top: var(--fire-y);
+    width: clamp(2px, var(--ember-size), 6px);
+    aspect-ratio: 1;
+    opacity: 0;
+    border-radius: 50%;
+    background-color: var(--ember-color);
+    box-shadow: 0 0 3px var(--ember-color), 0 0 7px #ff8b4580;
+}
+
 .tavern-title,
 .tavern-actions {
     position: absolute;
@@ -207,6 +266,15 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+    .tavern-fireplace::before,
+    .tavern-fireplace::after {
+        animation: none;
+    }
+
+    .tavern-ember {
+        display: none;
+    }
+
     .tavern-actions > * {
         transition: none;
     }

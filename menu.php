@@ -12,6 +12,7 @@
 <body class="tavern-menu">
     <main class="tavern-layout">
         <div class="tavern-scene">
+            <div class="tavern-fireplace" aria-hidden="true"></div>
             <div class="tavern-profile" title="<?= $username ?>"><?= $username ?></div>
             <header class="tavern-title">
                 <h1 class="tavern-wordmark">Magix</h1>
@@ -32,6 +33,7 @@
             </section>
         </div>
     </main>
+    <script src="javascript/tavern-fireplace.js" defer></script>
 </body>
 
 
