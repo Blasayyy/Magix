@@ -60,7 +60,8 @@
 
 .tavern-ambience.is-active .tavern-fireplace::before,
 .tavern-ambience.is-active .tavern-fireplace::after,
-.tavern-ambience.is-active .tavern-light {
+.tavern-ambience.is-active .tavern-light,
+.tavern-ambience.is-active .tavern-star {
     animation-play-state: running;
 }
 
@@ -103,6 +104,23 @@
     56% { opacity: .91; transform: translate(-50%, -50%) scale(1.16); }
     65% { opacity: .36; transform: translate(-50%, -50%) scale(.95); }
     83% { opacity: .68; transform: translate(-50%, -50%) scale(1.07); }
+}
+
+.tavern-star {
+    position: absolute;
+    left: var(--x);
+    top: var(--y);
+    width: clamp(3px, .62cqw, 12px);
+    aspect-ratio: 1;
+    transform: translate(-50%, -50%);
+    background: radial-gradient(circle, #f4faff 0%, #b7d6ff80 24%, transparent 70%);
+    opacity: 0;
+    animation: tavern-star-twinkle var(--duration) ease-in-out var(--phase) infinite paused;
+}
+
+@keyframes tavern-star-twinkle {
+    0%, 16%, 29%, 100% { opacity: 0; transform: translate(-50%, -50%) scale(.65); }
+    21% { opacity: .82; transform: translate(-50%, -50%) scale(1.1); }
 }
 
 .tavern-title,
@@ -298,7 +316,8 @@
 @media (prefers-reduced-motion: reduce) {
     .tavern-fireplace::before,
     .tavern-fireplace::after,
-    .tavern-light {
+    .tavern-light,
+    .tavern-star {
         animation: none;
     }
 

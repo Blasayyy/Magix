@@ -32,6 +32,12 @@
                 <span class="tavern-light" style="--x:61.8%; --y:41.1%; --width:2.8cqw; --duration:3.5s; --phase:-1.8s"></span>
                 <span class="tavern-light" style="--x:63.5%; --y:38.7%; --width:4.3cqw; --duration:3.8s; --phase:-.9s"></span>
                 <span class="tavern-light" style="--x:76.1%; --y:38.4%; --width:4.5cqw; --duration:4.1s; --phase:-3.2s"></span>
+                <!-- Painted stars in the window panes -->
+                <span class="tavern-star" style="--x:51.67%; --y:6.94%; --duration:9.3s; --phase:-3.2s"></span>
+                <span class="tavern-star" style="--x:54.30%; --y:5.83%; --duration:12.7s; --phase:-8.4s"></span>
+                <span class="tavern-star" style="--x:55.55%; --y:4.77%; --duration:10.8s; --phase:-6.1s"></span>
+                <span class="tavern-star" style="--x:59.66%; --y:3.19%; --duration:14.2s; --phase:-2.6s"></span>
+                <span class="tavern-star" style="--x:58.36%; --y:15.46%; --duration:11.5s; --phase:-9.1s"></span>
             </div>
             <div class="tavern-profile" title="<?= $username ?>"><?= $username ?></div>
             <header class="tavern-title">
