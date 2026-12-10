@@ -42,8 +42,8 @@ function loadClient({ rejected = false, realCombat = false } = {}) {
                 add(...names) {
                     element.className = [...new Set([...element.className.split(/\s+/), ...names])].join(" ").trim();
                 },
-                remove(name) {
-                    element.className = element.className.split(/\s+/).filter(value => value !== name).join(" ");
+                remove(...names) {
+                    element.className = element.className.split(/\s+/).filter(value => !names.includes(value)).join(" ");
                 },
                 toggle(name, force) {
                     if (force) this.add(name);
@@ -112,7 +112,7 @@ function loadClient({ rejected = false, realCombat = false } = {}) {
                 for (const card of cards) {
                     const uid = String(card.uid);
                     let element = elements.get(uid);
-                    if (!element) {
+                    if (!element || element.parentElement !== container) {
                         element = makeElement(uid, 260, 420);
                         element.className = "card";
                         elements.set(uid, element);
@@ -200,6 +200,87 @@ test("generated flights skip deck draws, returned minions and excess additions",
         assert.equal(AbilityInterpreter.generatedHandCards(event, played, previous, current), null);
     }
 });
+
+function returnStates({ enemy = false, sameUID = false } = {}) {
+    const result = generatedStates({ enemy, count: 1, text: "Return a random friendly minion to your hand." });
+    const returned = { uid: 31, id: 2, hp: 4, mechanics: [] };
+    if (enemy) result.previous.opponent.board.push(returned);
+    else {
+        result.previous.board.push(returned);
+        if (sameUID) result.added[0].uid = returned.uid;
+    }
+    return { ...result, returned };
+}
+
+test("a return requires one matching departure and one arrival with the deck unchanged", () => {
+    const { AbilityInterpreter } = loadClient();
+    for (const options of [{ sameUID: true }, {}, { enemy: true }]) {
+        const { event, played, previous, current, returned, added } = returnStates(options);
+        const plan = AbilityInterpreter.returnedHandCard(event, played, previous, current);
+        assert.equal(plan.side, options.enemy ? "enemy" : "friendly");
+        assert.equal(plan.returningUID, returned.uid);
+        assert.deepEqual(Array.from(plan.keys), options.enemy ? [1] : [String(added[0].uid)]);
+    }
+    for (const change of [
+        ({ added }) => { added[0].id = 99; },
+        ({ current }) => { current.remainingCardsCount--; },
+        ({ previous }) => { previous.board.push({ uid: 32, id: 2 }); },
+        ({ current }) => { current.board.push({ uid: 31, id: 2 }); },
+        ({ played }) => { played.mechanics = ["Battlecry: Add a random minion to your hand"]; }
+    ]) {
+        const fixture = returnStates();
+        change(fixture);
+        const { event, played, previous, current } = fixture;
+        assert.equal(AbilityInterpreter.returnedHandCard(event, played, previous, current), null);
+    }
+});
+
+for (const enemy of [false, true]) {
+    test(`a returned ${enemy ? "enemy" : "friendly"} minion launches from its former board position`, async () => {
+        const { GameState, GameEvents, GameAnimations, displayEnemyCards, displayFriendlyHand,
+            board, elements, finish, finishSource, makeElement, animations, errors } = loadClient();
+        const { previous, current, played, returned } = returnStates({ enemy, sameUID: true });
+        const original = makeElement(String(returned.uid), 430, 200, 50, 70);
+        original.className = "card minion is-ready";
+        elements.set(original.id, original);
+        elements.get(enemy ? "enemy-board" : "friendly-board").appendChild(original);
+        GameEvents.subscribe(GameAnimations.process);
+        GameState.subscribe(GameEvents.process);
+        GameState.subscribe(GameAnimations.prepareTurnDraws);
+        GameState.subscribe(state => {
+            displayFriendlyHand(state.hand);
+            displayEnemyCards(state.opponent.handSize);
+            if (state === current) {
+                original.remove();
+                const caster = makeElement(String(played.uid), 540, 268, 72, 100);
+                caster.className = "minion";
+                caster.closest = () => elements.get("enemy-board");
+                elements.set(String(played.uid), caster);
+                if (!enemy) GameAnimations.playSummon(caster);
+            }
+        });
+        GameState.update(previous);
+        GameState.update(current);
+        const slot = enemy ? elements.get("enemy-cards").children[1] : elements.get("31");
+        const proxy = board.children.find(element => element.classList.contains("control-transfer-proxy"));
+        assert.equal(original.isConnected, false);
+        assert.equal(proxy?.isConnected, true);
+        assert.equal(slot.classList.contains("card-draw-pending"), true);
+        finishSource();
+        await new Promise(resolve => setImmediate(() => setImmediate(resolve)));
+        const flight = board.children.find(element => element.className === "draw-flight");
+        assert.equal(proxy.isConnected, false);
+        assert.equal(flight?.style.left, "425px");
+        assert.equal(flight?.style.top, "193px");
+        assert.equal(flight.children[0].children.length, 1);
+        assert.equal(flight.children[0].children[0].classList.contains("cardback"), enemy);
+        assert.equal(animations.some(({ element }) => element.className === "draw-flight-card"), false);
+        finish();
+        await GameAnimations.waitUntilIdle();
+        assert.equal(slot.classList.contains("card-draw-pending"), false);
+        assert.deepEqual(errors, []);
+    });
+}
 
 for (const enemy of [false, true]) {
     test(`generated cards launch from the ${enemy ? "enemy" : "friendly"} minion`, async () => {

@@ -472,7 +472,7 @@ const AnimationEffects = (() => {
             .finally(() => aura.remove());
     }
 
-    async function playCardDraw(origin, slot, showFront) {
+    async function playCardDraw(origin, slot, showFront, fromBoard = false) {
         const container = document.querySelector(".game-container");
         if (!container || !origin?.isConnected || !slot?.isConnected) return;
 
@@ -497,15 +497,19 @@ const AnimationEffects = (() => {
 
         const card = document.createElement("div");
         card.className = "draw-flight-card";
-        const back = document.createElement("div");
-        back.className = "cardback draw-flight-face";
-        card.appendChild(back);
+        const flips = showFront && !fromBoard;
+        if (!showFront || flips) {
+            const back = document.createElement("div");
+            back.className = "cardback draw-flight-face";
+            card.appendChild(back);
+        }
         if (showFront) {
             const front = slot.cloneNode(true);
             front.removeAttribute("id");
             front.draggable = false;
             front.classList.remove("card-draw-pending");
-            front.classList.add("draw-flight-face", "draw-flight-front");
+            front.classList.add("draw-flight-face");
+            if (flips) front.classList.add("draw-flight-front");
             front.style.margin = "0";
             card.appendChild(front);
         }
@@ -514,13 +518,14 @@ const AnimationEffects = (() => {
 
         try {
             const timing = { duration: 530, fill: "forwards", easing: "ease-out" };
+            const initialScale = fromBoard ? Math.min(1, start.height / end.height) : 0.35;
             const movement = flight.animate([
-                { transform: "translate(0, 0) rotate(12deg) scale(0.35)", opacity: 0 },
+                { transform: `translate(0, 0) rotate(12deg) scale(${initialScale})`, opacity: fromBoard ? 1 : 0 },
                 { transform: `translate(${dx * 0.24}px, ${dy * 0.24 + arc}px) rotate(-9deg) scale(0.78)`, opacity: 1, offset: 0.36 },
                 { transform: `translate(${dx * 0.86}px, ${dy * 0.86 + arc * 0.35}px) rotate(-4deg) scale(1.06)`, opacity: 1, offset: 0.8 },
                 { transform: `translate(${dx}px, ${dy}px) scale(1)`, opacity: 1 }
             ], timing);
-            if (showFront) {
+            if (flips) {
                 const flip = card.animate([
                     { transform: "rotateY(0deg)" },
                     { transform: "rotateY(0deg)", offset: 0.42 },

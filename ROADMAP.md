@@ -1,7 +1,7 @@
 # Magix — roadmap and next session
 
 ## Current checkpoint
-The user approved committing and pushing Steps 21.19–21.21, covering Battlecry draws, combat Deathrattle draws and generated cards. Local fixtures pass. The separate double-Deathrattle follow-up still awaits verification. The user validated Step 21.18 turn draws, pushed as a7684cc.
+The user approved committing and pushing Step 21.22 return-to-hand animations. Local fixtures pass. The separate double-Deathrattle follow-up still awaits verification. Steps 21.19–21.21 were pushed as 63644df.
 
 ## Completed
 - API compatibility, polling, action throttling, victory/defeat screen.
@@ -30,9 +30,10 @@ The user approved committing and pushing Steps 21.19–21.21, covering Battlecry
 - Battlecry draw fixtures cover the played card leaving the hand, both players drawing, short decks, enemy privacy, and summon/reveal ordering.
 - Deathrattle draw fixtures cover a single direct combat source, minion removal before the flight, either owner, and ambiguity fallback.
 - Generated-card fixtures cover cards launching from either player's source minion, unchanged deck counts, enemy privacy, and fallback for returns or ambiguous effects.
+- Return-to-hand fixtures cover the old board position, matching friendly hand cards, hidden enemy backs, and fallback when the departure and arrival cannot be matched.
 
 ## Recommended next increments (proposed, not mandatory)
-1. Step 21.22: animate a minion returned from board to hand. Preserve the original board position for the flight and keep opponent hand identities private.
+1. Step 21.23: animate observed discards. Keep enemy card faces hidden and distinguish a discard from playing a card or returning a minion to hand.
 2. Continue with other hand/deck effects, broader Deathrattle draw triggers, control/transform, mana and hero-power refresh as their server behavior is verified.
 3. Regression/performance pass: lethal event race, multiple events, rapid turns, pending cleanup, debug log reduction, responsive ultrawide and smaller screens, interaction readiness including Cannot attack. User chooses further polish.
 

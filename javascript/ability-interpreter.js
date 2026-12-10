@@ -65,8 +65,7 @@ const AbilityInterpreter = (() => {
         const friendly = event.from !== current.opponent.username;
         const from = friendly ? previous : previous.opponent;
         const to = friendly ? current : current.opponent;
-        if (!Number.isSafeInteger(from.remainingCardsCount) || from.remainingCardsCount < 0 ||
-            to.remainingCardsCount !== from.remainingCardsCount) return null;
+        if (!unchangedDeck(from, to)) return null;
 
         const diff = StateDiff.compare(previous, current);
         if (diff.leftBoard.length || diff.ownershipChanged.length ||
@@ -77,6 +76,40 @@ const AbilityInterpreter = (() => {
         const side = friendly ? "friendly" : "enemy";
         const plan = handArrivals(diff, side, previous, current, count, String(event.action.uid));
         return plan ? { ...plan, fromSource: true } : null;
+    }
+
+    function returnedHandCard(event, card, previous, current) {
+        if (event.action.type !== "PLAY" || !card || !isOnlyFreshAction(event, previous, current) ||
+            previous.yourTurn !== current.yourTurn) return null;
+
+        const battlecry = (card.mechanics ?? []).find(text => /^Battlecry\s*:/i.test(text));
+        if (!/^Battlecry\s*:\s*Return\s+(?:(?:a|one|1)\s+)?random\s+(?:other\s+)?(?:friendly minion|minion(?: (?:on|from) your board| you control)?)\s+(?:back\s+)?(?:to|into|in)\s+(?:your\s+|the\s+|its owner['’]s\s+)?hand\.?$/i.test(battlecry)) {
+            return null;
+        }
+
+        const friendly = event.from !== current.opponent.username;
+        const side = friendly ? "friendly" : "enemy";
+        if (!unchangedDeck(friendly ? previous : previous.opponent, friendly ? current : current.opponent)) {
+            return null;
+        }
+        const diff = StateDiff.compare(previous, current);
+        if (diff.leftBoard.length !== 1 || diff.ownershipChanged.length ||
+            diff.modified.some(change => change.changes.cardId)) return null;
+        const [departure] = diff.leftBoard;
+        if (departure.side !== side) return null;
+
+        const plan = handArrivals(diff, side, previous, current, 1, String(event.action.uid));
+        if (!plan) return null;
+        if (friendly) {
+            const [arrived] = diff.hands.friendly.added;
+            if (departure.card.id == null || String(arrived.id) !== String(departure.card.id)) return null;
+        }
+        return { ...plan, returningUID: departure.card.uid };
+    }
+
+    function unchangedDeck(before, after) {
+        return Number.isSafeInteger(before.remainingCardsCount) && before.remainingCardsCount >= 0 &&
+            after.remainingCardsCount === before.remainingCardsCount;
     }
 
     function deathrattleDraws(event, previous, current) {
@@ -671,7 +704,7 @@ const AbilityInterpreter = (() => {
         return result;
     }
     return {
-        isOnlyFreshAction, turnDraws, battlecryDraws, deathrattleDraws, generatedHandCards,
+        isOnlyFreshAction, turnDraws, battlecryDraws, deathrattleDraws, generatedHandCards, returnedHandCard,
         heroBattlecry, areaDamageBattlecry, areaDamageAfterHeroPower,
         areaDamageAtTurnEnd, areaDamageDeathrattle, destructionBattlecry, mechanicGrantBattlecry,
         silenceBattlecry, setStatsBattlecry, statBuffs

@@ -60,14 +60,15 @@ const GameAnimations = (() => {
     function queueCardDraws(plan, sourceUID) {
         if (!plan) return;
         const pending = pendingCardDraws[plan.side];
-        const draws = [];
-        for (const key of plan.keys) {
-            if (pending.has(key) && (plan.side === "friendly" || sourceUID == null)) continue;
-            const draw = { key };
-            pending.set(key, draw);
-            draws.push(draw);
-        }
-        if (draws.length) enqueue("CARD_DRAW", { side: plan.side, draws, sourceUID, fromSource: plan.fromSource });
+        const keys = plan.keys.filter(key => !pending.has(key) || (plan.side === "enemy" && sourceUID != null));
+        if (!keys.length) return;
+        const returning = plan.returningUID != null;
+        const returnProxy = returning ? createMinionPullProxy(document.getElementById(plan.returningUID)) : null;
+        if (returning && !returnProxy) return;
+
+        const draws = keys.map(key => ({ key }));
+        for (const draw of draws) pending.set(draw.key, draw);
+        enqueue("CARD_DRAW", { side: plan.side, draws, sourceUID, fromSource: plan.fromSource, returnProxy });
     }
 
     function getDrawSlot(side, key) {
@@ -76,7 +77,7 @@ const GameAnimations = (() => {
         return card?.parentElement?.id === "friendly-cards" ? card : null;
     }
 
-    async function playQueuedDraws({ side, draws, sourceUID, fromSource }) {
+    async function playQueuedDraws({ side, draws, sourceUID, fromSource, returnProxy }) {
         const sourceReady = Promise.resolve().then(async () => {
             if (sourceUID != null) await activeSummons.get(String(sourceUID));
             if (fromSource) playBuffPulse(document.getElementById(sourceUID));
@@ -87,8 +88,10 @@ const GameAnimations = (() => {
                 await sourceReady;
                 if (index > 0) await new Promise(resolve => setTimeout(resolve, index * 120));
                 if (pending.get(draw.key) !== draw) return;
-                const origin = document.getElementById(fromSource ? sourceUID : `card-left-${side}`);
-                await playCardDraw(origin, getDrawSlot(side, draw.key), side === "friendly");
+                const origin = returnProxy ?? document.getElementById(fromSource ? sourceUID : `card-left-${side}`);
+                const flight = playCardDraw(origin, getDrawSlot(side, draw.key), side === "friendly", Boolean(returnProxy));
+                returnProxy?.remove();
+                await flight;
             } finally {
                 if (pending.get(draw.key) === draw) {
                     pending.delete(draw.key);
@@ -96,6 +99,7 @@ const GameAnimations = (() => {
                 }
             }
         }));
+        if (returnProxy?.isConnected) returnProxy.remove();
         const failed = results.find(result => result.status === "rejected");
         if (failed) throw failed.reason;
     }
@@ -1283,6 +1287,7 @@ const GameAnimations = (() => {
                 queueCardDraws(draws, event.action.uid);
             }
             queueCardDraws(AbilityInterpreter.generatedHandCards(event, playedCard, previous, current), event.action.uid);
+            queueCardDraws(AbilityInterpreter.returnedHandCard(event, playedCard, previous, current), event.action.uid);
 
             return;
         }
