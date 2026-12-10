@@ -209,35 +209,6 @@ a:active { text-decoration: none; }
     margin-right: 1vh;
 }
 
-#playButton{
-    position:fixed;
-    top:32vh;
-    bottom:auto;
-    left:auto;
-    right:auto;
-}
-#trainingButton{
-    position:fixed;
-    top:40vh;
-    bottom:auto;
-    left:auto;
-    right:auto;
-}
-#editButton{
-    position:fixed;
-    top:48.5vh;
-    bottom:auto;
-    left:auto;
-    right:auto;
-}
-#logoutButton{
-    position:fixed;
-    top:57vh;
-    bottom:auto;
-    left:auto;
-    right:auto;
-}
-
 #loginbody{
     background-image: url('../images/loginwallpaper.jpg');
     background-repeat: no-repeat;

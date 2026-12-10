@@ -36,7 +36,7 @@ See [ROADMAP.md](ROADMAP.md) for the current checkpoint, shipped milestones, ver
 
 ## Tavern menu
 
-- `menu.php` loads page-specific `css/tavern-menu.css` through the shared header. The 16:9 scene fits the viewport and uses the 3840 × 2160 `images/magix_tavern.png` artwork as its coordinate space. The title and actions use scene-relative placement. Narrow views arrange the actions in two columns.
+- `menu.php` loads page-specific `css/tavern-menu.css` through the shared header. The 16:9 scene fits the viewport and uses the 3840 × 2160 `images/magix_tavern.png` artwork as its coordinate space. The text wordmark can accept an image inside the same heading. The main actions sit over the central window, with Play spanning both columns in narrow scenes. The upper-left profile displays the escaped username already supplied by `CommonAction`. Logout sits at the lower-right. Reduced motion disables the Play glow animation and button movement.
 - The existing hosted chat iframe sits along the scene’s lower edge when there is room and flows below the scene on smaller displays. This is the interim layout for Step 22.11. The gameplay iframe sends styling hints using `postMessage`. The tavern iframe’s supported options and usable minimum width still need verification before choosing a blackboard integration.
 
 ## Known limitations
