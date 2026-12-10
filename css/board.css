@@ -1314,6 +1314,7 @@
 .game-container :is(.power-warrior, .buff-aura--power-warrior) { --power-energy: #fb9146; }
 .game-container :is(.power-paladin, .buff-aura--power-paladin) { --power-energy: #ffdb79; }
 .game-container :is(.power-hunter, .buff-aura--power-hunter) { --power-energy: #eaa945; }
+.game-container .draw-flight--hunter { filter: drop-shadow(0 0 0.55cqh #ffd47baa); }
 .game-container :is(.power-warlock, .buff-aura--power-warlock) { --power-energy: #d43a5a; }
 .game-container :is(.power-fel, .buff-aura--power-fel) { --power-energy: #96ed48; }
 .game-container :is(.power-rogue, .buff-aura--power-rogue) { --power-energy: #a274d7; }

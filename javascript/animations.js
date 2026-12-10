@@ -77,7 +77,7 @@ const GameAnimations = (() => {
 
         const draws = keys.map(key => ({ key }));
         for (const draw of draws) pending.set(draw.key, draw);
-        enqueue("CARD_DRAW", { side: plan.side, draws, sourceUID, fromSource: plan.fromSource, returnProxy });
+        enqueue("CARD_DRAW", { side: plan.side, draws, sourceUID, fromSource: plan.fromSource, returnProxy, accent: plan.accent });
     }
 
     function getDrawSlot(side, key) {
@@ -86,7 +86,7 @@ const GameAnimations = (() => {
         return card?.parentElement?.id === "friendly-cards" ? card : null;
     }
 
-    async function playQueuedDraws({ side, draws, sourceUID, fromSource, returnProxy }) {
+    async function playQueuedDraws({ side, draws, sourceUID, fromSource, returnProxy, accent }) {
         const sourceReady = Promise.resolve().then(async () => {
             if (sourceUID != null) await activeSummons.get(String(sourceUID));
             if (fromSource) playBuffPulse(document.getElementById(sourceUID));
@@ -98,7 +98,7 @@ const GameAnimations = (() => {
                 if (index > 0) await new Promise(resolve => setTimeout(resolve, index * 120));
                 if (pending.get(draw.key) !== draw) return;
                 const origin = returnProxy ?? document.getElementById(fromSource ? sourceUID : `card-left-${side}`);
-                const flight = playCardDraw(origin, getDrawSlot(side, draw.key), side === "friendly", Boolean(returnProxy));
+                const flight = playCardDraw(origin, getDrawSlot(side, draw.key), side === "friendly", Boolean(returnProxy), accent);
                 returnProxy?.remove();
                 await flight;
             } finally {
@@ -960,15 +960,17 @@ const GameAnimations = (() => {
         });
     }
 
-    async function playHeroBattlecry({ sourceUID, damage, healing, transferTo }) {
+    async function playHeroBattlecry({ sourceUID, damage, healing, transferTo, charged = false }) {
         try {
             await Promise.resolve();
             await activeSummons.get(String(sourceUID));
 
             const source = document.getElementById(sourceUID);
             if (transferTo) {
-                if (source?.isConnected) playBuffPulse(source);
-                await new Promise(resolve => setTimeout(resolve, 250));
+                if (!charged) {
+                    if (source?.isConnected) playBuffPulse(source);
+                    await new Promise(resolve => setTimeout(resolve, 250));
+                }
                 showHeroHealthChange(damage);
                 await playBuffTransfer(
                     document.getElementById(`${damage.side}-hero`),
@@ -1115,7 +1117,7 @@ const GameAnimations = (() => {
         return queueStatChange(AbilityInterpreter.statBuffs(event, previous, current));
     }
 
-    function queueStatChange(plan, setStats = false) {
+    function queueStatChange(plan, setStats = false, powerVariant) {
         if (!plan.length) return false;
         const targets = plan.map(({ card, before, sourceUID }) => ({
             card, sourceUID,
@@ -1127,23 +1129,25 @@ const GameAnimations = (() => {
             healthGain: card.baseHP - before.baseHP,
             hpChange: card.hp - before.hp
         }));
-        enqueue("STAT_CHANGE", { targets, setStats });
+        enqueue("STAT_CHANGE", { targets, setStats, powerVariant });
         return true;
     }
 
-    async function playStatChange({ targets, setStats }) {
-        const variant = setStats ? "stat-set" : undefined;
+    async function playStatChange({ targets, setStats, powerVariant }) {
+        const variant = powerVariant ?? (setStats ? "stat-set" : undefined);
+        const particles = powerVariant ? `buff-particle ${powerVariant}` :
+            setStats ? "buff-particle buff-particle--stat-set" : undefined;
         try {
             await Promise.resolve();
             const sourceUID = targets[0].sourceUID;
             await activeSummons.get(String(sourceUID));
             const source = document.getElementById(sourceUID);
             if (source?.isConnected) {
-                playBuffPulse(source, variant);
+                if (!powerVariant) playBuffPulse(source, variant);
                 await Promise.all(targets.map(({ card }) => {
                     const target = document.getElementById(card.uid);
                     if (target?.isConnected && source !== target) {
-                        return playBuffTransfer(source, target, setStats ? "buff-particle buff-particle--stat-set" : undefined);
+                        return playBuffTransfer(source, target, particles);
                     }
                 }));
             }
@@ -1435,6 +1439,7 @@ const GameAnimations = (() => {
     function prepareHeroPower(event, current, previous) {
         if (!previous || typeof event.from !== "string" || !event.from) return;
         const side = event.from === current.opponent.username ? "enemy" : "friendly";
+        const buttonID = side === "enemy" ? "enemy-hero-power" : "hero-power";
         const caster = side === "enemy" ? current.opponent : current;
         const theme = heroPowerThemes.get(caster.heroClass) ?? "paladin";
         const summon = AbilityInterpreter.summoningHeroPower(event, previous, current, side, caster.heroClass);
@@ -1442,16 +1447,28 @@ const GameAnimations = (() => {
             ? [summon.spawnedUID] : [];
         spawnedUIDs.forEach(uid => pendingSummons.add(uid));
         enqueue("HERO_POWER", {
-            buttonID: side === "enemy" ? "enemy-hero-power" : "hero-power",
+            buttonID,
             variant: `power-${theme}`,
             spawnedUIDs,
             healing: holdHeroChange(summon?.healing)
         });
 
-        const triggered = AbilityInterpreter.areaDamageAfterHeroPower(event, previous, current);
+        const utility = AbilityInterpreter.utilityHeroPower(event, previous, current, side, caster.heroClass, buttonID);
+        if (utility?.draw) queueCardDraws({ ...utility.draw, accent: "hunter" });
+        if (utility?.buff) queueStatChange(utility.buff, false, "power-paladin");
+        if (utility?.leech) {
+            const { leech } = utility;
+            enqueue("HERO_BATTLECRY", {
+                ...leech, charged: true, damage: holdHeroChange(leech.damage), healing: holdHeroChange(leech.healing)
+            });
+        }
+
+        const areaBefore = utility?.areaBefore ?? previous;
+        const triggered = AbilityInterpreter.areaDamageAfterHeroPower(event, areaBefore, current);
         if (triggered) {
+            if (caster.heroClass === "Warlock" && !utility?.leech) triggered.plan.heroes = [];
             const [sourceUID, ...otherSourceUIDs] = triggered.sourceUIDs;
-            queueAreaDamage(event, triggered.plan, current, previous, sourceUID, {
+            queueAreaDamage(event, triggered.plan, current, areaBefore, sourceUID, {
                 precedingSummonUIDs: [...triggered.summonUIDs, ...otherSourceUIDs]
             });
         }

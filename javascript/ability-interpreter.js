@@ -399,6 +399,58 @@ const AbilityInterpreter = (() => {
         return { spawnedUID, healing };
     }
 
+    const afterHeroPower = /^(?:(?:After|When|Whenever|Each time) (?:you use|using) your hero power|After your hero power is used|After (?:your )?hero power)(?:\s*[,:]\s*|\s+)/i;
+
+    function utilityHeroPower(event, previous, current, side, heroClass, buttonID) {
+        if (!["Hunter", "Priest", "Warlock"].includes(heroClass) ||
+            event.action.type !== "HERO_POWER" || !isOnlyFreshAction(event, previous, current) ||
+            previous.yourTurn !== current.yourTurn) return null;
+
+        const enemySide = side === "friendly" ? "enemy" : "friendly";
+        const caster = side === "friendly" ? previous : previous.opponent;
+        const diff = StateDiff.compare(previous, current);
+        const triggers = readEnemyAreaTriggers(caster.board, afterHeroPower);
+        const triggerCount = caster.board.flatMap(card => card.mechanics ?? [])
+            .filter(text => afterHeroPower.test(text)).length;
+        if (triggers.length !== triggerCount || diff.ownershipChanged.length ||
+            diff.modified.some(({ changes }) => changes.cardId) ||
+            diff.leftBoard.some(({ card }) => card.mechanics?.some(text =>
+                /^Deathrattle\b/i.test(text) && !isSummonDeathrattle(text)))) return null;
+
+        if (heroClass === "Hunter") {
+            return { draw: observedDraws(diff, side, previous, current, 1) };
+        }
+        if (heroClass === "Priest") {
+            const changed = diff.modified.filter(({ side: owner, changes }) =>
+                owner === side && (changes.attack || changes.baseHealth || changes.health)
+            );
+            const target = changed.length === 1 ? changed[0] : null;
+            return target?.changes.attack?.delta === 2 && target.changes.baseHealth?.delta === 1 &&
+                target.changes.health?.delta === 1
+                ? { buff: [{ card: target.after, before: target.before, sourceUID: buttonID }] } : null;
+        }
+
+        const loss = diff.heroes[enemySide].health;
+        const heal = diff.heroes[side].health;
+        if (!loss || loss.before <= 0 || (heal && (heal.delta < 0 || heal.delta > 2))) return null;
+        const afterLeech = Math.max(0, loss.before - 2);
+        const secondaryDamage = triggers.reduce((total, trigger) => total + (trigger.hitsHero ? trigger.amount : 0), 0);
+        if (loss.after !== Math.max(0, afterLeech - secondaryDamage)) return null;
+
+        const areaBefore = enemySide === "friendly"
+            ? { ...previous, hp: afterLeech }
+            : { ...previous, opponent: { ...previous.opponent, hp: afterLeech } };
+        return {
+            leech: {
+                sourceUID: buttonID,
+                damage: { side: enemySide, before: loss.before, after: afterLeech, delta: afterLeech - loss.before },
+                healing: heal ? { ...heal, side } : null,
+                transferTo: side
+            },
+            areaBefore
+        };
+    }
+
     function areaDamageAfterHeroPower(event, previous, current) {
         if (event.action.type !== "HERO_POWER" || !isOnlyFreshAction(event, previous, current)) return null;
 
@@ -408,7 +460,7 @@ const AbilityInterpreter = (() => {
         const enemySide = enemyPower ? "friendly" : "enemy";
         const triggers = readEnemyAreaTriggers(
             beforeHero.board,
-            /^(?:(?:After|When|Whenever|Each time) (?:you use|using) your hero power|After your hero power is used|After (?:your )?hero power)(?:\s*[,:]\s*|\s+)/i
+            afterHeroPower
         );
         if (!triggers.length) return null;
 
@@ -946,7 +998,7 @@ const AbilityInterpreter = (() => {
         isOnlyFreshAction, turnDraws, battlecryDraws, deathrattleDraws, generatedHandCards, returnedHandCard,
         battlecryDiscards, turnEndHandCosts, playedResourceChange, deathrattleDrawAfterRemoval, controlBattlecry,
         battlecryTransforms, combatTransforms,
-        heroBattlecry, areaDamageBattlecry, summoningHeroPower, areaDamageAfterHeroPower,
+        heroBattlecry, areaDamageBattlecry, summoningHeroPower, utilityHeroPower, areaDamageAfterHeroPower,
         areaDamageAtTurnEnd, areaDamageDeathrattle, destructionBattlecry, mechanicGrantBattlecry,
         silenceBattlecry, setStatsBattlecry, statBuffs
     };

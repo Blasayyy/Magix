@@ -472,7 +472,7 @@ const AnimationEffects = (() => {
             .finally(() => aura.remove());
     }
 
-    async function playCardDraw(origin, slot, showFront, fromBoard = false) {
+    async function playCardDraw(origin, slot, showFront, fromBoard = false, accent) {
         const container = document.querySelector(".game-container");
         if (!container || !origin?.isConnected || !slot?.isConnected) return;
 
@@ -489,6 +489,7 @@ const AnimationEffects = (() => {
 
         const flight = document.createElement("div");
         flight.className = "draw-flight";
+        if (accent) flight.classList.add(`draw-flight--${accent}`);
         flight.setAttribute("aria-hidden", "true");
         flight.style.left = `${startX - board.left}px`;
         flight.style.top = `${startY - board.top}px`;

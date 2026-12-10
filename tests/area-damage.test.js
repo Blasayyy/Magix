@@ -91,10 +91,13 @@ function loadClient({ failFire = false, realCombat = false, failPowerTransfer = 
             playSummonEffects() {},
             playBuffPulse: (element, variant) => powerEffects.push(["charge", element.id, variant]),
             async playBuffTransfer(button, target, variant, destination) {
-                powerEffects.push(["transfer", button.id, target.id, variant, destination.left]);
+                powerEffects.push(["transfer", button.id, target.id, variant, destination?.left]);
                 if (failPowerTransfer) throw new Error("power transfer failed");
             },
             playHealingEffect: element => powerEffects.push(["heal", element.id]),
+            async playCardDraw(origin, slot, showFront, _fromBoard, accent) {
+                powerEffects.push(["draw", origin.id, slot.id, showFront, accent]);
+            },
             playFireEffect(element) {
                 if (failFire) throw new Error("fire failed");
                 areaEffects.push(["fire", element.id]);
@@ -107,10 +110,13 @@ function loadClient({ failFire = false, realCombat = false, failPowerTransfer = 
                 ]);
             },
             playShieldBreak: element => visuals.push(["shield break", element.id]),
-            showDamage: (element, amount) => visuals.push(["damage", element.id, amount]),
+            showDamage(element, amount, _healing, _buff, label) {
+                visuals.push(label ? ["label", element.id, label] : ["damage", element.id, amount]);
+            },
             playImpact() {}
         },
         BoardRenderer: {
+            updateStats() {},
             getSummonDestination: () => ({ left: 42 }),
             materializeMinion(element, variant) {
                 visuals.push(["summoned", element.id]);
@@ -670,6 +676,108 @@ test("a batched non-summoning Hero Power charges once without holding unrelated 
     GameState.update({ ...current, stateCounter: 3 });
     await GameAnimations.waitUntilIdle();
     assert.deepEqual(powerEffects, [["charge", "enemy-hero-power", "power-mage"]]);
+    assert.deepEqual(errors, []);
+});
+
+test("Hunter requires a matching deck and hand change and Priest requires a unique +2/+1", () => {
+    const { AbilityInterpreter } = loadClient();
+    for (const enemy of [false, true]) {
+        const { event, previous, current } = powerSnapshots({ enemy, heroClass: "Hunter" });
+        const side = enemy ? "enemy" : "friendly";
+        const before = enemy ? previous.opponent : previous;
+        const after = enemy ? current.opponent : current;
+        const power = heroClass => AbilityInterpreter.utilityHeroPower(event, previous, current, side, heroClass, "power-button");
+        before.remainingCardsCount = 5;
+        after.remainingCardsCount = 4;
+        previous.opponent.handSize = 2;
+        current.opponent.handSize = enemy ? 3 : 2;
+        current.hand = enemy ? [] : [{ uid: 10 }];
+        assert.equal(power("Hunter").draw.keys[0], enemy ? 2 : "10");
+        after.remainingCardsCount = 5;
+        assert.equal(power("Hunter").draw, null);
+
+        before.board = [{ ...minion(8, 2), atk: 1, baseHP: 3 }];
+        after.board = [{ ...minion(8, 3), atk: 3, baseHP: 4 }];
+        assert.equal(power("Priest").buff[0].card.uid, 8);
+        after.board[0].atk++;
+        assert.equal(power("Priest"), null);
+    }
+});
+
+test("Warlock plays direct leech before separately attributed area damage", async () => {
+    const { GameState, GameEvents, GameAnimations, addMinion, visuals, errors, powerEffects } = loadClient();
+    const { previous, current } = powerSnapshots({ heroClass: "Warlock" });
+    previous.hp = 29;
+    current.hp = 30;
+    current.board = previous.board;
+    current.opponent.hp = 16;
+    previous.board.forEach(card => addMinion(card, "friendly"));
+    previous.opponent.board.forEach(card => addMinion(card, "enemy"));
+    GameEvents.subscribe(GameAnimations.process);
+    GameState.subscribe(GameEvents.process);
+    GameState.update(previous);
+    GameState.update(current);
+    assert.equal(GameAnimations.getDisplayedHealth("enemy-hp", 16), 20);
+    assert.equal(GameAnimations.getDisplayedHealth("friendly-hp", 30), 29);
+    await GameAnimations.waitUntilIdle();
+    assert.deepEqual(powerEffects, [
+        ["charge", "hero-power", "power-warlock"],
+        ["transfer", "enemy-hero", "friendly-hero", "leech-particle", undefined],
+        ["heal", "friendly-hero"]
+    ]);
+    assert.deepEqual(visuals, [
+        ["damage", "enemy-hero", 2], ["damage", "friendly-hero", 1],
+        ["damage", "enemy-hero", 2], ["shield break", "2"], ["shield removed", "2"], ["damage", "3", 2]
+    ]);
+    assert.equal(GameAnimations.getDisplayedHealth("enemy-hp", 16), 16);
+    assert.deepEqual(errors, []);
+});
+
+test("Hunter's enemy charge precedes a face-down amber draw", async () => {
+    const { GameState, GameEvents, GameAnimations, elements, powerEffects, errors } = loadClient();
+    const { previous, current } = powerSnapshots({ enemy: true, heroClass: "Hunter" });
+    previous.opponent = { username: "opponent", heroClass: "Hunter", board: [], handSize: 0, remainingCardsCount: 5 };
+    current.opponent = { ...previous.opponent, handSize: 1, remainingCardsCount: 4 };
+    current.board = previous.board;
+    elements.set("card-left-enemy", { id: "card-left-enemy" });
+    GameEvents.subscribe(GameAnimations.process);
+    GameState.subscribe(GameEvents.process);
+    GameState.subscribe(state => {
+        if (state !== current) return;
+        assert.equal(GameAnimations.isCardDrawPending("enemy", 0), true);
+        elements.set("enemy-cards", { children: [{ id: "back", classList: { remove() {} } }] });
+    });
+    GameState.update(previous);
+    GameState.update(current);
+    await GameAnimations.waitUntilIdle();
+    assert.deepEqual(powerEffects, [
+        ["charge", "enemy-hero-power", "power-hunter"], ["draw", "card-left-enemy", "back", false, "hunter"]
+    ]);
+    assert.equal(GameAnimations.isCardDrawPending("enemy", 0), false);
+    assert.deepEqual(errors, []);
+});
+
+test("Priest holds the previous stats until holy energy reaches the selected minion", async () => {
+    const { GameState, GameEvents, GameAnimations, addMinion, powerEffects, visuals, errors } = loadClient();
+    const { previous, current } = powerSnapshots({ heroClass: "Priest" });
+    const target = { ...minion(8, 2), atk: 1 };
+    previous.board = [target];
+    current.board = [{ ...target, atk: 3, hp: 3, baseHP: 3 }];
+    current.opponent = previous.opponent;
+    addMinion(target, "friendly");
+    GameEvents.subscribe(GameAnimations.process);
+    GameState.subscribe(GameEvents.process);
+    GameState.update(previous);
+    GameState.update(current);
+    assert.equal(GameAnimations.getDisplayedHealth(8, 3), 2);
+    await GameAnimations.waitUntilIdle();
+    assert.equal(GameAnimations.getDisplayedHealth(8, 3), 3);
+    assert.deepEqual(powerEffects, [
+        ["charge", "hero-power", "power-paladin"],
+        ["transfer", "hero-power", "8", "buff-particle power-paladin", undefined],
+        ["charge", "8", "power-paladin"]
+    ]);
+    assert.deepEqual(visuals, [["label", "8", "+2/+1"]]);
     assert.deepEqual(errors, []);
 });
 
