@@ -58,10 +58,11 @@
     animation: tavern-hearth-glow 2.3s ease-in-out -1.1s infinite paused;
 }
 
-.tavern-ambience.is-active .tavern-fireplace::before,
-.tavern-ambience.is-active .tavern-fireplace::after,
-.tavern-ambience.is-active .tavern-light,
-.tavern-ambience.is-active .tavern-star {
+.tavern-scene.is-ambient-active .tavern-fireplace::before,
+.tavern-scene.is-ambient-active .tavern-fireplace::after,
+.tavern-scene.is-ambient-active .tavern-light,
+.tavern-scene.is-ambient-active .tavern-star,
+.tavern-scene.is-ambient-active .tavern-play::after {
     animation-play-state: running;
 }
 
@@ -207,7 +208,7 @@
     border-radius: inherit;
     box-shadow: 0 0 14px #eb9d50a0;
     opacity: .15;
-    animation: tavern-play-glow 5s ease-in-out infinite alternate;
+    animation: tavern-play-glow 5s ease-in-out infinite alternate paused;
     pointer-events: none;
 }
 
@@ -215,10 +216,21 @@
     to { opacity: .45; }
 }
 
-.tavern-actions > :is(:hover, :focus-visible) {
-    transform: translateY(-2px);
+.tavern-actions > :focus-visible {
     background-color: #69401f;
-    box-shadow: inset 0 1px #f9d69955, inset 0 -3px #241007, 0 2px 13px #dc873e66;
+}
+
+@media (hover: hover) {
+    .tavern-actions > :hover {
+        transform: translateY(-2px);
+        background-color: #69401f;
+        box-shadow: inset 0 1px #f9d69955, inset 0 -3px #241007, 0 2px 13px #dc873e66;
+    }
+
+    .tavern-logout:hover {
+        background-color: #4b2c19;
+        text-decoration: underline;
+    }
 }
 
 .tavern-actions > :active {
@@ -226,9 +238,11 @@
     box-shadow: inset 0 2px 5px #140a06;
 }
 
-.tavern-menu :focus-visible {
+.tavern-menu :focus-visible,
+.tavern-chat:focus-within {
     outline: 2px solid #ffe8ad;
     outline-offset: 2px;
+    box-shadow: 0 0 0 2px #231409;
 }
 
 .tavern-profile,
@@ -259,7 +273,7 @@
     text-decoration: none;
 }
 
-.tavern-logout:hover {
+.tavern-logout:focus-visible {
     background-color: #4b2c19;
     text-decoration: underline;
 }
@@ -329,7 +343,7 @@
         transition: none;
     }
 
-    .tavern-actions > :is(:hover, :focus-visible, :active) {
+    .tavern-actions > :is(:hover, :active) {
         transform: none;
     }
 

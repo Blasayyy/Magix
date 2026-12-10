@@ -6,12 +6,14 @@
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <title>Magix</title>
         <link rel="stylesheet" href="css/global.css">
-        <link rel="stylesheet" href="css/board.css">
         <?php if (!empty($isTavernMenu)): ?>
             <link rel="stylesheet" href="css/tavern-menu.css">
+        <?php else: ?>
+            <link rel="stylesheet" href="css/board.css">
         <?php endif; ?>
         <link rel="icon" type="image/x-icon" href="images/logo.ico">
         <script src="javascript/javascript.js"></script>
+        <?php if (empty($isTavernMenu)): ?>
         <script src="javascript/api.js"></script>
         <script src="javascript/state.js"></script>
         <script src="javascript/state-diff.js"></script>
@@ -33,5 +35,6 @@
         <script src="javascript/hero-power-tooltip.js"></script>
         <script src="javascript/turn-display.js"></script>
         <script src="javascript/game-js.js"></script>
+        <?php endif; ?>
         
     </head>

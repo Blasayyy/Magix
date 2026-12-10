@@ -41,6 +41,7 @@ See [ROADMAP.md](ROADMAP.md) for the current checkpoint, shipped milestones, ver
 - The fireplace layer puts two feathered radial glows over the painted flames and hearth. `tavern-fireplace.js` reuses seven rising embers and three occasional sparks. Every flight randomizes its scene-relative path, duration, size, and brightness. The animations and glow pause while the page is hidden. Reduced motion shows static firelight and hides the embers. The decorative layer ignores pointer input.
 - The shared tavern ambience layer holds scene-anchored glows for the upper lanterns, both window lanterns, both table lanterns, and the lit mantel, bar, and foreground table candles. Each uses its own duration and phase. The lights use the fireplace module’s visibility and reduced-motion state and retain a static glow in reduced motion.
 - Five existing pinpoints in the window artwork have brief cool-white twinkles with different periods and offsets. They share the ambience layer’s visibility pause. Reduced motion leaves the painted stars visible.
+- The tavern header loads the shared matchmaking script and the tavern stylesheet. Gameplay styles and scripts load in their existing order on other pages. The scene’s motion state also pauses the Play button’s idle glow. Menu controls and the chat frame have visible focus outlines, and pointer hover movement is scoped to hover-capable devices.
 
 ## Known limitations
 
