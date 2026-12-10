@@ -309,7 +309,7 @@ test("area Deathrattle separates the combat hit from the blast and declines ambi
     const { AbilityInterpreter } = loadClient();
     const { event, previous, current } = deathrattleCombat();
     const result = AbilityInterpreter.areaDamageDeathrattle(event, previous, current);
-    assert.equal(result.sourceUID, 1);
+    assert.deepEqual(Array.from(result.sourceUIDs), [1]);
     assert.equal(result.intermediate.opponent.board[0].hp, 3);
     assert.deepEqual(Array.from(result.plan.minions, target =>
         [target.before.uid, target.damage, Boolean(target.shieldBroken)]),
@@ -371,10 +371,56 @@ test("a defending Deathrattle source can finish off the attacker in the blast", 
     current.opponent.board = [];
 
     const result = AbilityInterpreter.areaDamageDeathrattle(event, previous, current);
-    assert.equal(result.sourceUID, 2);
+    assert.deepEqual(Array.from(result.sourceUIDs), [2]);
     assert.equal(result.intermediate.board[0].hp, 1);
     assert.equal(result.plan.minions[0].before.uid, 1);
     assert.equal(result.plan.minions[0].after, null);
+});
+
+test("two identical area Deathrattles each emit a wave after mutual combat death", async () => {
+    const { GameState, GameEvents, GameAnimations, addMinion, visuals, errors } = loadClient({ realCombat: true });
+    const { previous, current } = deathrattleCombat();
+    const attacker = { ...minion(1, 4, ["Taunt", blast]), id: 68, atk: 4 };
+    const defender = { ...attacker, uid: 2 };
+    const shielded = minion(3, 3, [shield]);
+    const bystander = minion(4, 5);
+    previous.board = [attacker, bystander];
+    previous.opponent.board = [defender, shielded];
+    current.board = [{ ...bystander, hp: 1 }];
+    current.opponent.board = [{ ...shielded, hp: 1, mechanics: [] }];
+    current.hp = 16;
+    current.opponent.hp = 16;
+    previous.board.forEach(card => addMinion(card, "friendly"));
+    previous.opponent.board.forEach(card => addMinion(card, "enemy"));
+
+    let atRender;
+    GameEvents.subscribe(GameAnimations.process);
+    GameState.subscribe(GameEvents.process);
+    GameState.subscribe(state => {
+        if (state === current) {
+            atRender = [
+                GameAnimations.getDisplayedHealth("friendly-hp", 16),
+                GameAnimations.getDisplayedHealth("enemy-hp", 16),
+                GameAnimations.getDisplayedHealth(3, 1),
+                GameAnimations.getDisplayedShield(3, false)
+            ];
+        }
+    });
+    GameState.update(previous);
+    GameState.update(current);
+    await GameAnimations.waitUntilIdle();
+
+    assert.deepEqual(atRender, [20, 20, 3, true]);
+    assert.deepEqual(visuals.filter(([effect]) => effect === "removed" || effect === "deathrattle wave")
+        .map(effect => effect.slice(0, 3)), [
+        ["removed", "1"], ["removed", "2"], ["deathrattle wave", "1", false], ["deathrattle wave", "2", false]
+    ]);
+    const secondWave = visuals.findIndex(([effect, uid]) => effect === "deathrattle wave" && uid === "2");
+    assert.deepEqual(visuals.slice(secondWave + 1), [
+        ["damage", "friendly-hero", 4], ["damage", "enemy-hero", 4],
+        ["damage", "4", 4], ["shield break", "3"], ["shield removed", "3"], ["damage", "3", 2]
+    ]);
+    assert.deepEqual(errors, []);
 });
 
 function powerSnapshots({ enemy = false, heroClass = "Paladin", extraTrigger = false, batch = false } = {}) {

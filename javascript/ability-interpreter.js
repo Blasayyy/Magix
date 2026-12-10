@@ -549,12 +549,16 @@ const AbilityInterpreter = (() => {
         if (!outcome) return null;
         const { combat, directDeaths } = outcome;
         const triggers = combatDeathrattles(directDeaths);
-        if (triggers.length !== 1) return null;
-        const { card: source, text } = triggers[0];
-        const match = text.match(
-            /^Deathrattle\s*:\s*Deal\s+(\d+)(?:\s+(?:damage|HP))?\s+to all (?:other )?characters\.?$/i
-        );
-        if (!match) return null;
+        if (!triggers.length) return null;
+
+        const amounts = triggers.map(({ text }) => {
+            const match = text.match(
+                /^Deathrattle\s*:\s*Deal\s+(\d+)(?:\s+(?:damage|HP))?\s+to all (?:other )?characters\.?$/i
+            );
+            return Number(match?.[1]);
+        });
+        if (amounts.some(amount => !Number.isSafeInteger(amount) || amount <= 0)) return null;
+        const limit = amounts.reduce((total, amount) => total + amount, 0);
 
         const finalBoard = [...current.board, ...current.opponent.board];
         if (directDeaths.some(card => finalBoard.some(after => String(after.uid) === String(card.uid)))) {
@@ -574,7 +578,9 @@ const AbilityInterpreter = (() => {
             return null;
         }
         const plan = planAreaDamage(blastDiff, {
-            limit: Number(match[1]), hitsHeroes: true, sourceUID: String(source.uid)
+            limit,
+            hitsHeroes: true,
+            hitAmounts: amounts
         });
         if (!plan.minions.length && !plan.heroes.length) return null;
 
@@ -590,7 +596,7 @@ const AbilityInterpreter = (() => {
         if (blastDiff.leftBoard.some(({ card }) => !blastDeaths.has(String(card.uid)))) {
             return null;
         }
-        return { intermediate, sourceUID: source.uid, plan };
+        return { intermediate, sourceUIDs: [...new Set(triggers.map(({ card }) => card.uid))], plan };
     }
 
     function silenceBattlecry(event, previous, current) {

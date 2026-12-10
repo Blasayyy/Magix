@@ -540,7 +540,7 @@ const GameAnimations = (() => {
     }
 
     function queueAreaDamage(event, plan, current, previous, sourceUID, {
-        originRect,
+        waveOrigins = [],
         precedingSummonUIDs = []
     } = {}) {
         const targets = [];
@@ -584,7 +584,7 @@ const GameAnimations = (() => {
 
         enqueue("AREA_DAMAGE", {
             sourceUID,
-            originRect,
+            waveOrigins,
             precedingSummonUIDs,
             visual: plan.visual,
             targets,
@@ -594,47 +594,6 @@ const GameAnimations = (() => {
         const deaths = targets.filter(target => target.died).map(target => target.uid);
         queueDeathrattleSummons(event, current, previous, deaths);
         queueCardDraws(AbilityInterpreter.deathrattleDrawAfterRemoval(event, previous, current, deaths));
-    }
-
-    function debugDeathrattles(event, current, previous) {
-        if (!previous) return;
-
-        const previousCards = [
-            ...previous.board,
-            ...previous.opponent.board
-        ];
-
-        const currentUIDs = new Set(
-            [...current.board, ...current.opponent.board]
-                .map(card => Number(card.uid))
-        );
-
-        const deadCards = previousCards.filter(
-            card => !currentUIDs.has(Number(card.uid))
-        );
-
-        for (const card of deadCards) {
-            const deathrattles = (card.mechanics ?? []).filter(
-                mechanic => /^Deathrattle\s*:/i.test(mechanic)
-            );
-
-            if (deathrattles.length === 0) continue;
-
-            console.log("[Deathrattle Detected]", parseDeathrattle(card));
-
-            console.log("[Deathrattle Debug]", {
-                event,
-                deadCard: card,
-                deathrattles,
-                friendly: previous.board.some(
-                    minion => Number(minion.uid) === Number(card.uid)
-                ),
-                previousFriendlyHP: previous.hp,
-                currentFriendlyHP: current.hp,
-                previousEnemyHP: previous.opponent.hp,
-                currentEnemyHP: current.opponent.hp
-            });
-        }
     }
 
     async function playHealthBuff({
@@ -1373,24 +1332,11 @@ const GameAnimations = (() => {
                 prepareTurnBuffs(event, current, previous);
             }
         }
-        debugDeathrattles(event, current, previous);
         if (event.action.type === "PLAY") {
             const playedCard = [
                 ...current.board,
                 ...current.opponent.board
             ].find(card => Number(card.uid) === Number(event.action.uid));
-            console.log("[Ability Debug]", {
-                event: event,
-                playedCard: playedCard,
-                previousFriendlyBoard: previous?.board,
-                currentFriendlyBoard: current.board,
-                previousEnemyBoard: previous?.opponent.board,
-                currentEnemyBoard: current.opponent.board,
-                previousFriendlyHP: previous?.hp,
-                currentFriendlyHP: current.hp,
-                previousEnemyHP: previous?.opponent.hp,
-                currentEnemyHP: current.opponent.hp
-            });
             const card = current.opponent.board.find(
                 card => Number(card.uid) === Number(event.action.uid)
             );
@@ -1453,9 +1399,12 @@ const GameAnimations = (() => {
             ? AbilityInterpreter.areaDamageDeathrattle(event, previous, current)
             : null;
         if (blast) {
-            const originRect = document.getElementById(blast.sourceUID)?.getBoundingClientRect();
+            const waveOrigins = blast.sourceUIDs.map(sourceUID => ({
+                uid: sourceUID,
+                rect: document.getElementById(sourceUID)?.getBoundingClientRect()
+            }));
             prepareAttackEvent(event, blast.intermediate, previous);
-            queueAreaDamage(event, blast.plan, current, blast.intermediate, blast.sourceUID, { originRect });
+            queueAreaDamage(event, blast.plan, current, blast.intermediate, blast.sourceUIDs[0], { waveOrigins });
         } else {
             const transform = attacker?.classList.contains("minion") && defender?.classList.contains("minion")
                 ? AbilityInterpreter.combatTransforms(event, previous, current) : null;
@@ -1577,7 +1526,7 @@ const GameAnimations = (() => {
 
     async function playAreaDamage({
         sourceUID,
-        originRect,
+        waveOrigins,
         precedingSummonUIDs,
         visual,
         targets,
@@ -1618,7 +1567,14 @@ const GameAnimations = (() => {
             await Promise.all(summonUIDs.map(uid => activeSummons.get(String(uid))));
 
             if (visual === "fel-wave") {
-                playFelWave(document.getElementById(sourceUID), originRect);
+                if (waveOrigins.length) {
+                    for (const [index, { uid, rect }] of waveOrigins.entries()) {
+                        if (index > 0) await new Promise(resolve => setTimeout(resolve, 120));
+                        playFelWave(document.getElementById(uid), rect);
+                    }
+                } else {
+                    playFelWave(document.getElementById(sourceUID));
+                }
             } else {
                 for (const target of targets) {
                     playFireEffect(target.element);

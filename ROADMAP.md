@@ -1,7 +1,7 @@
 # Magix — roadmap and next session
 
 ## Current checkpoint
-Steps 21.23–21.25 were pushed as 4ad68fc. The user approved Step 21.26, covering mana grants and Hero Power refresh cues. The separate double-Deathrattle follow-up awaits verification.
+Step 21.27 closes the modular animation pass. The user reported no issues during match testing and approved shipping the double-Deathrattle fix. Step 21.26 was pushed as 06af266.
 
 ## Completed
 - API compatibility, polling, action throttling, victory/defeat screen.
@@ -34,9 +34,11 @@ Steps 21.23–21.25 were pushed as 4ad68fc. The user approved Step 21.26, coveri
 - Discard, hand-discount and non-combat Deathrattle draw fixtures cover privacy, unchanged decks for discards, held costs and draw timing after removal.
 - Control and transform fixtures cover one observed board transfer, same-UID card changes, unambiguous replacement pairs and preservation of the prior appearance until the animation.
 - Mana and Hero Power refresh fixtures cover a grant offsetting the play cost, maximum-mana growth, a spent-to-ready refresh, ambiguous snapshot fallback and cleanup after a failed transfer.
+- Mutual combat deaths with two compatible area Deathrattles play a wave from each source before applying the observed combined result.
+- Step 21.27 reviewed animation queue cleanup and removed routine action, snapshot and animation traces from the game client. Warnings and errors remain available.
 
 ## Recommended next increments (proposed, not mandatory)
-1. Step 21.27: regression and performance pass. Check lethal event timing, batches, rapid turns, cleanup, debug logging, responsive layouts and interaction readiness including Cannot attack. User chooses further polish.
+Choose further polish based on tournament play and browser feedback.
 
 ## Card mechanic inventory from prior game screenshots/discussion
 This is a working inventory, not authoritative server data. Verify exact wording, IDs and trigger behavior in live snapshots/catalog before implementing. IDs not listed here may be vanilla or simple mechanics; no claim of complete catalogue. Generic effects should use descriptions/deltas, not hardcode these IDs except justified fallback.

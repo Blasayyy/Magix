@@ -28,24 +28,9 @@ window.addEventListener("load", () => {
     friendlyBoard.addEventListener("dragleave", dragLeave);
     friendlyBoard.addEventListener("drop", dragDrop);
 
-    GameEvents.subscribe((event, current, previous) => {
-        console.log(
-            `[GameEvents] #${event.id} | ${event.from} | ${event.action.type}`,
-            event.action
-        );
-    });
-
     Targeting.init();
 
     GameEvents.subscribe(GameAnimations.process);
-
-    GameState.subscribe((current, previous) => {
-        const diff = StateDiff.compare(previous, current);
-
-        if (StateDiff.hasChanges(diff)) {
-            console.log("[StateDiff]", diff);
-        }
-    });
 
     GameState.subscribe(GameEvents.process);
     GameState.subscribe(GameAnimations.prepareTurnDraws);

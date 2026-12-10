@@ -15,12 +15,6 @@ const AnimationQueue = (() => {
             data
         });
 
-        console.log("[Animation] Queued", {
-            type: type,
-            pending: queue.length,
-            playing: playing
-        });
-
         playQueue();
     }
 

@@ -38,8 +38,6 @@ const GameAPI = (() => {
 
             const result = await response.json();
 
-            console.debug(`[GameAPI] ${type}:`, result);
-
             // Immediately synchronize the updated game state
             if (GameState.isValid(result)) {
 
