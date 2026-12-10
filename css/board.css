@@ -1493,32 +1493,24 @@
     will-change: transform, opacity;
 }
 
-/* Deathrattle fireball */
+/* Shared fireball */
 
 .game-container .deathrattle-fireball {
     position: absolute;
-    width: 4.5cqh;
-    height: 4.5cqh;
+    width: 10cqh;
+    height: 5cqh;
     z-index: 1750;
     pointer-events: none;
-    border-radius: 50%;
-
-    background: radial-gradient(
-        circle,
-        #ffffff 0%,
-        #fff5a0 15%,
-        #ffcc00 35%,
-        #ff6600 55%,
-        #ff2200 70%,
-        transparent 80%
-    );
-
-    box-shadow:
-        0 0 1cqh #ffcc00,
-        0 0 2cqh #ff6600,
-        0 0 3cqh #ff220088;
-
     will-change: transform, opacity;
+}
+
+.game-container .deathrattle-fireball::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: url("../images/fireball.webp") center / contain no-repeat;
+    transform: rotate(var(--fireball-heading, 0deg));
+    filter: drop-shadow(0 0 0.65cqh #ff651cbb);
 }
 
 .game-container .fireball-trail {
@@ -1720,6 +1712,19 @@
 
 .game-container .buff-particle--mana {
     background: radial-gradient(circle, #f0fcff 10%, #96e6ff 32%, #408dff 56%, transparent 77%);
+}
+
+.game-container .buff-aura--shadow-destruction {
+    background: radial-gradient(ellipse, #080511c9 26%, #281040df 42%, #873abeb5 53%, transparent 72%);
+}
+
+.game-container .buff-particle--shadow-destruction,
+.game-container .destruction-particle.destruction-particle--shadow {
+    background: radial-gradient(circle, #ce86ff 6%, #4a1b66 27%, #11081cea 56%, transparent 75%);
+}
+
+.game-container .destruction-particle.destruction-particle--shadow {
+    box-shadow: 0 0 0.6cqh #461069;
 }
 
 .game-container .buff-aura--power-refresh {

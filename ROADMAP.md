@@ -3,6 +3,10 @@
 ## Current checkpoint
 The user approved Step 22.6 for push. It adds Demon Hunter Fel Cleave with converging blades on lone targets and separates projectile damage from recognized after-Hero-Power area triggers. The Mage leech follow-up shipped as 1ddad15.
 
+The user approved the Step 22.6 follow-up for push. An immediate attack can follow a Confusion pull, and a Hero Power click during a mana-grant request waits for the client cooldown before sending.
+
+The follow-up also adds shadow disintegration for random-destroy Battlecries and attributable Deathrattles. Mage uses an untargeted arcane discharge when a confirmed power lacks a safe missile breakdown.
+
 ## Completed
 - API compatibility, polling, action throttling, victory/defeat screen.
 - Responsive board, WebP assets, incremental DOM/FLIP, previews, mechanics visuals, SVG targeting.

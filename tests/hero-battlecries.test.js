@@ -61,6 +61,7 @@ function loadClient({ failTransfer = false } = {}) {
         },
         AnimationEffects: {
             playFireball: async (_origin, target) => visuals.push(["fireball", target.id]),
+            playArcaneMissile: async (button, target) => visuals.push(["missile", button.id, target.id]),
             playBuffPulse() {},
             playImpact() {},
             playHealingEffect() {},
@@ -151,6 +152,33 @@ async function playResource(text, options, clientOptions) {
     await GameAnimations.waitUntilIdle();
     return { ...client, firstRender, firstCrystalCount, finalMana: mana.textContent };
 }
+
+test("a Hero Power confirmed during the mana grant waits for the crystal to appear", async () => {
+    const { GameState, GameEvents, GameAnimations, elements, visuals, errors } = loadClient();
+    const { previous, current } = resourceFixture("Gain an empty Mana Crystal", { finalMana: 2, maxGain: 1 });
+    previous.heroClass = current.heroClass = "Mage";
+    const power = { id: 2, from: "player", action: { type: "HERO_POWER" } };
+    const powered = {
+        ...current, stateCounter: 3, mp: 0, latestActions: [...current.latestActions, power],
+        opponent: { ...current.opponent, hp: 17 }
+    };
+    GameEvents.subscribe(GameAnimations.process);
+    GameState.subscribe(GameEvents.process);
+    GameState.subscribe(GameAnimations.renderMana);
+    GameState.update(previous);
+    GameState.update(current);
+    GameState.update(powered);
+    assert.equal(elements.get("friendly-mana").textContent, "0/4");
+    assert.equal(GameAnimations.getDisplayedHealth("enemy-hp", 17), 20);
+    await GameAnimations.waitUntilIdle();
+    assert.equal(elements.get("friendly-mana").textContent, "0/5");
+    assert.equal(elements.get("enemy-hp").textContent, 17);
+    assert.deepEqual(visuals.filter(event => event[0] === "missile" || event[1] === "+1 crystal"), [
+        ["friendly-mana", "+1 crystal"],
+        ["missile", "hero-power", "enemy-hero"], ["missile", "hero-power", "enemy-hero"], ["missile", "hero-power", "enemy-hero"]
+    ]);
+    assert.deepEqual(errors, []);
+});
 
 test("mana shows the post-payment balance before the transfer and restores the snapshot at impact", async () => {
     const result = await playResource("Get 1 crystal (this turn only)");

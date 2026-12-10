@@ -1,21 +1,42 @@
 const GameAPI = (() => {
     const ACTION_COOLDOWN = 300;
 
-    let actionInProgress = false;
+    let actionInProgress = null;
     let lastActionTime = -Infinity;
+    let pendingHeroPower = null;
 
     async function sendAction(type, parameters = {}) {
-        const now = performance.now();
-
-        if (
-            actionInProgress ||
-            now - lastActionTime < ACTION_COOLDOWN
-        ) {
-            return "TOO_MANY_ACTIONS";
+        if (type === "HERO_POWER" && pendingHeroPower) return pendingHeroPower;
+        if (actionInProgress || performance.now() - lastActionTime < ACTION_COOLDOWN) {
+            if (type !== "HERO_POWER") return "TOO_MANY_ACTIONS";
+            pendingHeroPower = sendWhenReady(type, parameters).finally(() => { pendingHeroPower = null; });
+            return pendingHeroPower;
         }
+        return dispatch(type, parameters);
+    }
 
-        actionInProgress = true;
-        lastActionTime = now;
+    async function sendWhenReady(type, parameters) {
+        while (true) {
+            if (actionInProgress) {
+                await actionInProgress;
+                continue;
+            }
+            const remaining = ACTION_COOLDOWN - (performance.now() - lastActionTime);
+            if (remaining > 0) {
+                await new Promise(resolve => setTimeout(resolve, Math.ceil(remaining)));
+                continue;
+            }
+            const snapshot = GameState.getCurrent();
+            if (snapshot?.yourTurn !== true || snapshot.heroPowerAlreadyUsed === true ||
+                snapshot.hp <= 0 || snapshot.opponent.hp <= 0) return null;
+            return dispatch(type, parameters);
+        }
+    }
+
+    async function dispatch(type, parameters) {
+        let finish;
+        actionInProgress = new Promise(resolve => { finish = resolve; });
+        lastActionTime = performance.now();
         const previousState = GameState.getCurrent();
 
         try {
@@ -83,7 +104,8 @@ const GameAPI = (() => {
             return "NETWORK_ERROR";
 
         } finally {
-            actionInProgress = false;
+            actionInProgress = null;
+            finish();
         }
     }
 

@@ -602,6 +602,13 @@ const GameAnimations = (() => {
             deathrattles
         });
         const deaths = targets.filter(target => target.died).map(target => target.uid);
+        const destruction = AbilityInterpreter.isOnlyFreshAction(event, previous, current)
+            ? AbilityInterpreter.randomDestructionAfterDamage(previous, current, deaths,
+                event.action.type === "PLAY" ? event.action.uid : null) : null;
+        if (destruction) {
+            queueBoardDestruction(event, destruction, current, previous);
+            return;
+        }
         queueDeathrattleSummons(event, current, previous, deaths);
         queueCardDraws(AbilityInterpreter.deathrattleDrawAfterRemoval(event, previous, current, deaths));
     }
@@ -773,17 +780,25 @@ const GameAnimations = (() => {
     }) {
         try {
             await Promise.resolve();
-            if (variant === "fracture") await activeSummons.get(String(sourceUID));
+            if (variant === "fracture" || variant === "shadow-destruction") await activeSummons.get(String(sourceUID));
 
             const source = document.getElementById(sourceUID);
             const origin = source ?? (sourceBoardID ? document.getElementById(sourceBoardID) : null);
 
             const sourceRect = origin?.getBoundingClientRect();
 
-            await playDestructionWave(origin, variant);
+            if (variant !== "shadow-destruction") await playDestructionWave(origin, variant);
 
             const destructions = targets.map(async element => {
                 if (!element.isConnected) return;
+
+                if (variant === "shadow-destruction") {
+                    if (source?.isConnected) await playBuffTransfer(source, element, "buff-particle buff-particle--shadow-destruction");
+                    playBuffPulse(element, variant);
+                    await new Promise(resolve => setTimeout(resolve, 190));
+                    await playDisintegration(element, variant);
+                    return;
+                }
 
                 const rect = element.getBoundingClientRect();
 
@@ -1190,7 +1205,8 @@ const GameAnimations = (() => {
     function prepareMechanicGrant(event, source, current, previous) {
         const control = AbilityInterpreter.controlBattlecry(event, source, previous, current);
         const plan = control ? { mechanic: null, targets: [control] } :
-            AbilityInterpreter.mechanicGrantBattlecry(event, source, previous, current);
+            AbilityInterpreter.mechanicGrantBattlecry(event, source, previous, current) ??
+            AbilityInterpreter.confusionBeforeAttack(event, source, previous, current);
         if (!plan) return;
 
         const { mechanic } = plan;
@@ -1370,7 +1386,7 @@ const GameAnimations = (() => {
 
             const wipe = AbilityInterpreter.destructionBattlecry(event, previous, current);
             if (wipe) {
-                queueBoardDestruction(event, { ...wipe, variant: "fracture" }, current, previous);
+                queueBoardDestruction(event, wipe, current, previous);
                 return;
             }
 
@@ -1415,6 +1431,12 @@ const GameAnimations = (() => {
 
         const attacker = document.getElementById(uid);
         const defender = document.getElementById(targetuid);
+        const destruction = AbilityInterpreter.combatDestructionDeathrattle(event, previous, current);
+        if (destruction) {
+            prepareAttackEvent(event, destruction.intermediate, previous);
+            queueBoardDestruction(event, destruction, current, destruction.intermediate);
+            return;
+        }
         const blast = attacker?.classList.contains("minion") && defender?.classList.contains("minion")
             ? AbilityInterpreter.areaDamageDeathrattle(event, previous, current)
             : null;
@@ -1483,6 +1505,9 @@ const GameAnimations = (() => {
                 return;
             }
             if (power) queueAreaDamage(event, power, current, previous, buttonID);
+            if (!power && caster.heroClass === "Mage") {
+                enqueue("ARCANE_DISCHARGE", { buttonID, boardID: side === "friendly" ? "enemy-board" : "friendly-board" });
+            }
             if (power?.leech) {
                 const { leech } = power;
                 enqueue("HERO_BATTLECRY", {
@@ -1995,7 +2020,8 @@ const GameAnimations = (() => {
     const { prepareAttackEvent, playAttack } = AnimationCombat.create({
         prepareDeathrattle,
         playDeathrattles,
-        removeAndRecenter
+        removeAndRecenter,
+        isControlTransferPending: uid => pendingControlTransfers.has(String(uid))
     });
 
         // Register animation handlers
@@ -2016,6 +2042,9 @@ const GameAnimations = (() => {
         AnimationQueue.register("HAND_COSTS", playHandCosts);
         AnimationQueue.register("HERO_RESOURCES", playResourceChange);
         AnimationQueue.register("HERO_POWER", playHeroPower);
+        AnimationQueue.register("ARCANE_DISCHARGE", ({ buttonID, boardID }) =>
+            playArcaneMissile(document.getElementById(buttonID), document.getElementById(boardID), 0, false)
+        );
         AnimationQueue.register("TRANSFORM", playTransforms);
 
         AnimationQueue.register("AREA_DAMAGE", playAreaDamage);

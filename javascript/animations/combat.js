@@ -1,5 +1,5 @@
 const AnimationCombat = (() => {
-    function create({ prepareDeathrattle, playDeathrattles, removeAndRecenter }) {
+    function create({ prepareDeathrattle, playDeathrattles, removeAndRecenter, isControlTransferPending }) {
         const { enqueue } = AnimationQueue;
         const { holdHealth, releaseHealth, holdShield, releaseShield } = AnimationOverrides;
         const { playShieldBreak, playImpact, showDamage } = AnimationEffects;
@@ -112,9 +112,8 @@ const AnimationCombat = (() => {
 
             const attacker = document.getElementById(uid);
 
-            const friendly = attacker
-                ? Boolean(attacker.closest("#friendly-board"))
-                : event.from !== current.opponent.username;
+            const friendly = event.from != null ? event.from !== current.opponent.username
+                : !attacker || Boolean(attacker.closest("#friendly-board"));
 
             const target = Number(targetuid) === 0
                 ? document.getElementById(
@@ -175,9 +174,8 @@ const AnimationCombat = (() => {
                 return;
             }
 
-            const friendly = Boolean(
-                attacker.closest("#friendly-board")
-            );
+            const friendly = event.from != null ? event.from !== current.opponent.username
+                : Boolean(attacker.closest("#friendly-board"));
 
             const target = Number(targetuid) === 0
                 ? document.getElementById(
@@ -210,6 +208,7 @@ const AnimationCombat = (() => {
                 "targeting-hover",
                 "drag-over",
                 "summon-pending",
+                "control-transfer-pending",
                 "animation-pending-removal",
                 "animation-hidden"
             );
@@ -240,6 +239,7 @@ const AnimationCombat = (() => {
                     "drag-over",
                     "animation-pending-removal",
                     "animation-hidden",
+                    "control-transfer-pending",
                     "summon-pending"
                 );
 
@@ -321,7 +321,9 @@ const AnimationCombat = (() => {
                 damage,
                 healthHolds,
                 shieldHolds,
-                deathrattles
+                deathrattles,
+                followAttacker: isControlTransferPending(uid),
+                followTarget: isControlTransferPending(targetuid)
             };
         }
 
@@ -390,8 +392,18 @@ const AnimationCombat = (() => {
             damage,
             healthHolds,
             shieldHolds,
-            deathrattles = []
+            deathrattles = [],
+            followAttacker,
+            followTarget
         }) {
+            const originalAttacker = attacker;
+            const originalTarget = target;
+            if (followAttacker) attacker = document.getElementById(attacker.id) ?? attacker;
+            if (followTarget) target = document.getElementById(target.id) ?? target;
+            for (const shield of shieldHolds) {
+                if (shield.original === originalAttacker) shield.original = attacker;
+                if (shield.original === originalTarget) shield.original = target;
+            }
             const boardRect = container.getBoundingClientRect();
             const attackerRect = attacker.getBoundingClientRect();
             const targetRect = target.getBoundingClientRect();

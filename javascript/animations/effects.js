@@ -168,12 +168,14 @@ const AnimationEffects = (() => {
 
         const dx = endX - origin.x;
         const dy = endY - origin.y;
+        const heading = Math.atan2(dy, dx) * 180 / Math.PI + 7;
 
         const fireball = document.createElement("div");
         fireball.className = "deathrattle-fireball";
 
         fireball.style.left = `${origin.x}px`;
         fireball.style.top = `${origin.y}px`;
+        fireball.style.setProperty("--fireball-heading", `${heading}deg`);
 
         container.appendChild(fireball);
 
@@ -276,15 +278,15 @@ const AnimationEffects = (() => {
         playExplosion(target);
     }
 
-    async function playArcaneMissile(source, target, index) {
-        return playPowerProjectile(source, target, index, "arcane-missile");
+    async function playArcaneMissile(source, target, index, impact = true) {
+        return playPowerProjectile(source, target, index, "arcane-missile", false, impact);
     }
 
     async function playFelBlade(source, target, index, converging) {
         return playPowerProjectile(source, target, index, "fel-blade", converging);
     }
 
-    async function playPowerProjectile(source, target, index, style, converging = false) {
+    async function playPowerProjectile(source, target, index, style, converging = false, impact = true) {
         const container = document.querySelector(".game-container");
         if (!container || !source?.isConnected || !target?.isConnected) return;
 
@@ -348,7 +350,7 @@ const AnimationEffects = (() => {
                 return {
                     offset,
                     transform: `translate(${frame.x}px, ${frame.y}px) translate(-50%, -50%) rotate(${frame.angle}deg)`,
-                    opacity: step === 0 ? 0.8 : 1
+                    opacity: !impact && offset > 0.7 ? (1 - offset) / 0.3 : step === 0 ? 0.8 : 1
                 };
             });
             for (let step = 1; step <= 8; step++) {
@@ -363,6 +365,7 @@ const AnimationEffects = (() => {
                     .finished.catch(() => {}).finally(() => spark.remove());
             }
             await projectile.animate(frames, { duration, easing: "linear" }).finished;
+            if (!impact) return;
 
             const flash = addEffect(converging && index === 1
                 ? "fel-blade-flash fel-blade-flash--reverse" : `${style}-flash`, x + dx, y + dy);
@@ -1005,6 +1008,7 @@ const AnimationEffects = (() => {
             const particle = document.createElement("div");
             particle.className = "destruction-particle";
             if (variant === "fracture") particle.classList.add("destruction-particle--fracture");
+            if (variant === "shadow-destruction") particle.classList.add("destruction-particle--shadow");
 
             const size = 0.8 + Math.random() * 2;
 
@@ -1062,7 +1066,9 @@ const AnimationEffects = (() => {
             {
                 opacity: 1,
                 scale: "1.08",
-                filter: "brightness(2) saturate(0.3)",
+                filter: variant === "shadow-destruction"
+                    ? "brightness(0.33) saturate(0.65) drop-shadow(0 0 1cqh #8022b5)"
+                    : "brightness(2) saturate(0.3)",
                 offset: 0.25
             },
             {

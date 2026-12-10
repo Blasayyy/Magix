@@ -339,13 +339,16 @@ const AbilityInterpreter = (() => {
         const board = enemy ? current.opponent.board : current.board;
         const source = board.find(card => String(card.uid) === sourceUID) ??
             (!enemy ? previous.hand.find(card => String(card.uid) === sourceUID) : null);
-        if (!(source?.mechanics ?? []).some(text => /^Battlecry\s*:\s*Destroy all minions\.?$/i.test(text))) {
+        const random = (source?.mechanics ?? []).some(text =>
+            randomDestruction.test(text.replace(/^Battlecry\s*:\s*/i, "")) && /^Battlecry\s*:/i.test(text));
+        if (!random && !(source?.mechanics ?? []).some(text => /^Battlecry\s*:\s*Destroy all minions\.?$/i.test(text))) {
             return null;
         }
 
         const diff = StateDiff.compare(previous, current);
         if (diff.ownershipChanged.length || diff.modified.some(change => change.changes.cardId) ||
             !diff.leftBoard.length) return null;
+        if (random && (diff.leftBoard.length !== 1 || diff.leftBoard[0].side !== (enemy ? "friendly" : "enemy"))) return null;
 
         const summoned = diff.enteredBoard.filter(entry => String(entry.card.uid) !== sourceUID);
         if (summoned.some(entry => !diff.leftBoard.some(departure => departure.side === entry.side &&
@@ -355,9 +358,12 @@ const AbilityInterpreter = (() => {
             sourceUID: source.uid,
             sourceBoardID: enemy ? "enemy-board" : "friendly-board",
             destroyedCards: diff.leftBoard.map(entry => entry.card),
-            spawnedUIDs: summoned.map(entry => String(entry.card.uid))
+            spawnedUIDs: summoned.map(entry => String(entry.card.uid)),
+            variant: random ? "shadow-destruction" : "fracture"
         };
     }
+
+    const randomDestruction = /^Destroy\s+(?:(?:a|one|1)\s+)?random\s+(?:enemy|opposing)\s+minion[.!]?$/i;
 
     const heroPowerSummons = new Map([
         ["Warrior", { attack: 1, hp: 2, matches: card => card.mechanics?.includes("Taunt") }],
@@ -497,6 +503,10 @@ const AbilityInterpreter = (() => {
         if (diff.ownershipChanged.length || (heal && !hasLeech) || diff.heroes[side].maxHealth ||
             diff.heroes[enemySide].maxHealth || diff.heroes[side].deckSize) return null;
 
+        const enemyDeaths = diff.leftBoard.filter(entry => entry.side === enemySide).map(({ card }) => card.uid);
+        const destruction = powerTriggers.length ? null : randomDestructionAfterDamage(previous, current, enemyDeaths);
+        if (destruction?.destroyedCards[0].mechanics?.some(text => /^Deathrattle\b/i.test(text) &&
+            !isSummonDeathrattle(text) && !readDraw(text.replace(/^Deathrattle\s*:\s*/i, "")))) return null;
         const minions = [];
         for (const { side: owner, before, after, changes } of diff.modified) {
             const damage = before.hp - after.hp;
@@ -511,15 +521,19 @@ const AbilityInterpreter = (() => {
         }
 
         for (const { side: owner, card: before } of diff.leftBoard) {
+            if (destruction && String(destruction.destroyedCards[0].uid) === String(before.uid)) continue;
             if (owner !== enemySide || !Number.isSafeInteger(before.hp) || before.hp <= 0) return null;
             const deathrattles = (before.mechanics ?? []).filter(text => /^Deathrattle\b/i.test(text));
             if (deathrattles.some(text => !isSummonDeathrattle(text) &&
-                !readDraw(text.replace(/^Deathrattle\s*:\s*/i, "")))) return null;
+                !readDraw(text.replace(/^Deathrattle\s*:\s*/i, "")) &&
+                !((destruction || !caster.board.length) &&
+                    randomDestruction.test(text.replace(/^Deathrattle\s*:\s*/i, ""))))) return null;
             const shields = StateDiff.countDivineShields(before);
             minions.push({ before, after: null, damage: before.hp, shields, shieldBroken: shields > 0 });
         }
         const hasSummoningDeathrattle = diff.leftBoard.some(({ card }) => card.mechanics?.some(isSummonDeathrattle));
-        if (diff.enteredBoard.some(entry => entry.side !== enemySide || !hasSummoningDeathrattle)) return null;
+        if (diff.enteredBoard.some(entry => !destruction?.spawnedUIDs.includes(String(entry.card.uid)) &&
+            (entry.side !== enemySide || !hasSummoningDeathrattle))) return null;
 
         let health = diff.heroes[enemySide].health;
         if (health && (!Number.isSafeInteger(health.delta) || health.delta >= 0 || health.after < 0)) return null;
@@ -864,6 +878,60 @@ const AbilityInterpreter = (() => {
             .map(text => ({ card, text })));
     }
 
+    function randomDestructionAfterDamage(previous, current, primaryUIDs, playedUID) {
+        if (!primaryUIDs.length) return null;
+        const diff = StateDiff.compare(previous, current);
+        const direct = new Set(primaryUIDs.map(String));
+        const deaths = diff.leftBoard.filter(({ card }) => direct.has(String(card.uid)));
+        const triggers = combatDeathrattles(deaths.map(({ card }) => card));
+        if (triggers.length !== 1 || !randomDestruction.test(triggers[0].text.replace(/^Deathrattle\s*:\s*/i, ""))) return null;
+        const victims = diff.leftBoard.filter(({ card }) => !direct.has(String(card.uid)));
+        const [victim] = victims;
+        const source = triggers[0].card;
+        if (victims.length !== 1 || victim.side === deaths.find(entry => entry.card === source).side ||
+            diff.ownershipChanged.length || diff.modified.some(({ changes }) => changes.cardId)) return null;
+        const arrivals = diff.enteredBoard.filter(entry => String(entry.card.uid) !== String(playedUID));
+        if (arrivals.some(entry => entry.side !== victim.side || !victim.card.mechanics?.some(isSummonDeathrattle))) return null;
+        return {
+            sourceUID: source.uid, destroyedCards: [victim.card],
+            spawnedUIDs: arrivals.map(entry => String(entry.card.uid)), variant: "shadow-destruction"
+        };
+    }
+
+    function combatDestructionDeathrattle(event, previous, current) {
+        if (event.action.type !== "ATTACK" || !isOnlyFreshAction(event, previous, current)) return null;
+        const outcome = estimateMinionCombat(event, previous);
+        if (!outcome) return null;
+        const { directDeaths, combat } = outcome;
+        const triggers = combatDeathrattles(directDeaths);
+        if (triggers.length !== 1 || !randomDestruction.test(triggers[0].text.replace(/^Deathrattle\s*:\s*/i, ""))) return null;
+
+        const source = triggers[0].card;
+        const side = previous.board.includes(source) ? "enemy" : "friendly";
+        const applyCombat = board => board.map(card => {
+            const uid = String(card.uid);
+            return combat.has(uid) ? combat.get(uid) : card;
+        }).filter(Boolean);
+        const intermediate = {
+            ...previous,
+            board: applyCombat(previous.board),
+            opponent: { ...previous.opponent, board: applyCombat(previous.opponent.board) }
+        };
+        const diff = StateDiff.compare(intermediate, current);
+        const [departure] = diff.leftBoard;
+        if (diff.leftBoard.length !== 1 || departure.side !== side || diff.ownershipChanged.length ||
+            diff.modified.length || directDeaths.some(card =>
+                [...current.board, ...current.opponent.board].some(after => String(after.uid) === String(card.uid)))) return null;
+        if (diff.enteredBoard.some(entry => entry.side !== side || !departure.card.mechanics?.some(isSummonDeathrattle))) return null;
+        return {
+            intermediate,
+            sourceUID: source.uid,
+            destroyedCards: [departure.card],
+            spawnedUIDs: diff.enteredBoard.map(entry => String(entry.card.uid)),
+            variant: "shadow-destruction"
+        };
+    }
+
     function areaDamageDeathrattle(event, previous, current) {
         if (event.action.type !== "ATTACK" || !event.action.targetuid ||
             !isOnlyFreshAction(event, previous, current)) return null;
@@ -1038,6 +1106,21 @@ const AbilityInterpreter = (() => {
         }
 
         return { mechanic, targets };
+    }
+
+    function confusionBeforeAttack(event, card, previous, current) {
+        if (!previous || !card) return null;
+        const seen = new Set((previous.latestActions ?? []).map(action => String(action.id)));
+        const fresh = (current.latestActions ?? []).filter(action => !seen.has(String(action.id)));
+        const attack = fresh.find(action => action.action.type === "ATTACK");
+        if (fresh.length !== 2 || !attack || attack.from !== event.from || !(Number(attack.id) > Number(event.id))) return null;
+
+        const diff = StateDiff.compare(previous, current);
+        const [move] = diff.ownershipChanged;
+        if (diff.ownershipChanged.length !== 1 || String(move.uid) !== String(attack.action.uid)) return null;
+        const grant = mechanicGrantBattlecry(event, card, previous, { ...current, latestActions: [event] });
+        return grant?.mechanic === "Confusion" && grant.targets[0].destinationBoardID &&
+            String(grant.targets[0].card.uid) === String(move.uid) ? grant : null;
     }
 
     function controlBattlecry(event, card, previous, current) {
@@ -1230,6 +1313,6 @@ const AbilityInterpreter = (() => {
         battlecryTransforms, combatTransforms,
         heroBattlecry, areaDamageBattlecry, summoningHeroPower, utilityHeroPower, areaDamageAfterHeroPower, arcaneMissiles, felCleave,
         areaDamageAtTurnEnd, areaDamageDeathrattle, destructionBattlecry, mechanicGrantBattlecry,
-        silenceBattlecry, setStatsBattlecry, statBuffs
+        silenceBattlecry, setStatsBattlecry, statBuffs, confusionBeforeAttack, combatDestructionDeathrattle, randomDestructionAfterDamage
     };
 })();

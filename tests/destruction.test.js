@@ -75,6 +75,8 @@ function setup({ start = false, consumed = false, enemy = false, batch = false, 
         AnimationCombat: { create: () => ({}) },
         AnimationEffects: {
             playSummonEffects: element => log.push(["summon", element.id]),
+            playBuffPulse: (element, variant) => log.push(["pulse", element.id, variant]),
+            async playBuffTransfer(source, target) { log.push(["transfer", source.id, target.id]); },
             async playDestructionWave(origin, variant) {
                 log.push(["wave", origin.id, variant ?? "purple"]);
                 if (failWave) throw new Error("wave failed");
@@ -143,6 +145,32 @@ test("an enemy Battlecry waits for the card reveal before the destruction wave",
     const { log, errors } = await playWipe({ enemy: true });
     assert.deepEqual(log.slice(0, 4), [
         ["reveal"], ["summon", "1"], ["removed", "reveal"], ["wave", "1", "fracture"]
+    ]);
+    assert.deepEqual(errors, []);
+});
+
+test("a random-destroy Battlecry uses a shadow effect only on the observed enemy departure", async () => {
+    const { GameState, GameEvents, GameAnimations, previous, current, addElement, elements, log, errors } = setup();
+    const source = current.board[0];
+    source.mechanics = ["Battlecry: Destroy a random enemy minion."];
+    current.board.push(previous.board[0]);
+    current.opponent.hp = previous.opponent.hp;
+    GameEvents.subscribe(GameAnimations.process);
+    GameState.subscribe(GameEvents.process);
+    GameState.subscribe(state => {
+        if (state !== current) return;
+        assert.equal(elements.get("3").classList.contains("animation-pending-removal"), true);
+        assert.equal(elements.get("2").classList.contains("animation-pending-removal"), false);
+        addElement(1, true);
+        addElement(4, true);
+        GameAnimations.playSummon(elements.get("1"));
+    });
+    GameState.update(previous);
+    GameState.update(current);
+    await GameAnimations.waitUntilIdle();
+    assert.deepEqual(log, [
+        ["summon", "1"], ["transfer", "1", "3"], ["pulse", "3", "shadow-destruction"],
+        ["disintegration", "3", "shadow-destruction"], ["removed", "3"], ["summon", "4"]
     ]);
     assert.deepEqual(errors, []);
 });

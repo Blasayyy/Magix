@@ -29,8 +29,8 @@ function snapshots(before, after, { enemy = false, batch = false, mixed = false 
 }
 
 function loadClient({ failFire = false, realCombat = false, failPowerTransfer = false, failArcane = false } = {}) {
-    const elements = new Map(["friendly-hero", "enemy-hero", "friendly-hp", "enemy-hp", "hero-power", "enemy-hero-power"]
-        .map(id => [id, { id, isConnected: true }]));
+    const elements = new Map(["friendly-hero", "enemy-hero", "friendly-hp", "enemy-hp", "hero-power", "enemy-hero-power", "friendly-board", "enemy-board"]
+        .map(id => [id, { id, isConnected: true, getBoundingClientRect: () => ({ left: 0, top: 0, width: 10, height: 10 }) }]));
     const visuals = [];
     const areaEffects = [];
     const errors = [];
@@ -47,13 +47,17 @@ function loadClient({ failFire = false, realCombat = false, failPowerTransfer = 
             style: {},
             classList: {
                 contains: name => classes.has(name),
-                add: name => classes.add(name),
+                add: (...names) => names.forEach(name => classes.add(name)),
                 remove: (...names) => names.forEach(name => classes.delete(name))
             },
             querySelector: selector => selector === ".card-hp" ? health : null,
             closest: selector => selector === `#${side}-board` ? board : null,
             getBoundingClientRect: () => ({ left: 0, top: 0, width: 10, height: 10 }),
-            cloneNode: () => createMinion(card, side),
+            cloneNode() {
+                const clone = createMinion(card, side);
+                clone.classList.add(...classes);
+                return clone;
+            },
             removeAttribute() { this.id = ""; },
             animate: () => ({ finished: new Promise(resolve => setImmediate(() => setImmediate(resolve))) }),
             remove() {
@@ -75,7 +79,11 @@ function loadClient({ failFire = false, realCombat = false, failPowerTransfer = 
         document: {
             getElementById: uid => elements.get(String(uid)),
             querySelector: () => ({
-                appendChild() {},
+                appendChild(element) {
+                    if (element.classList?.contains("animation-minion")) {
+                        powerEffects.push(["attack", element.style.left, element.classList.contains("control-transfer-pending")]);
+                    }
+                },
                 getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 })
             })
         },
@@ -89,8 +97,10 @@ function loadClient({ failFire = false, realCombat = false, failPowerTransfer = 
         },
         AnimationEffects: {
             playSummonEffects() {},
-            async playArcaneMissile(button, target, index) {
-                powerEffects.push(["missile", button.id, target.id, index]);
+            createMinionPullProxy: () => ({ id: "proxy", isConnected: true, remove() {} }),
+            async playMinionPull(_proxy, target) { powerEffects.push(["pulled", target.id]); },
+            async playArcaneMissile(button, target, index, impact = true) {
+                powerEffects.push([impact ? "missile" : "discharge", button.id, target.id, index]);
                 if (failArcane) throw new Error("missile failed");
             },
             async playFelBlade(button, target, index, converging) {
@@ -102,6 +112,9 @@ function loadClient({ failFire = false, realCombat = false, failPowerTransfer = 
                 if (failPowerTransfer) throw new Error("power transfer failed");
             },
             playHealingEffect: element => powerEffects.push(["heal", element.id]),
+            async playDisintegration(element, variant) {
+                visuals.push(["disintegration", element.id, variant]);
+            },
             async playCardDraw(origin, slot, showFront, _fromBoard, accent) {
                 powerEffects.push(["draw", origin.id, slot.id, showFront, accent]);
             },
@@ -123,6 +136,8 @@ function loadClient({ failFire = false, realCombat = false, failPowerTransfer = 
             playImpact() {}
         },
         BoardRenderer: {
+            reserveTransferSlot: () => () => {},
+            updateConfusion() {},
             updateStats() {},
             getSummonDestination: () => ({ left: 42 }),
             materializeMinion(element, variant) {
@@ -672,7 +687,7 @@ test("Druid's capped heal and pending summon both resolve even if its transfer f
     assert.equal(errors.length, 1);
 });
 
-test("a batched non-summoning Hero Power charges once without holding unrelated board changes", async () => {
+test("an ambiguous batched Mage power gives one non-impacting discharge without holding unrelated changes", async () => {
     const { GameState, GameEvents, GameAnimations, powerEffects, errors } = loadClient();
     const { previous, current } = powerSnapshots({ enemy: true, heroClass: "Mage", batch: true });
     GameEvents.subscribe(GameAnimations.process);
@@ -682,7 +697,10 @@ test("a batched non-summoning Hero Power charges once without holding unrelated 
     assert.equal(GameAnimations.isSummonPending(4), false);
     GameState.update({ ...current, stateCounter: 3 });
     await GameAnimations.waitUntilIdle();
-    assert.deepEqual(powerEffects, [["charge", "enemy-hero-power", "power-mage"]]);
+    assert.deepEqual(powerEffects, [
+        ["charge", "enemy-hero-power", "power-mage"],
+        ["discharge", "enemy-hero-power", "friendly-board", 0]
+    ]);
     assert.deepEqual(errors, []);
 });
 
@@ -888,6 +906,26 @@ test("a minion killed by a Mage missile leaves before its Deathrattle summon mat
     assert.deepEqual(errors, []);
 });
 
+test("Mage missiles finish before a slain minion destroys an observed random target", async () => {
+    const { GameState, GameEvents, GameAnimations, addMinion, visuals, errors } = loadClient();
+    const casterVictim = minion(8, 4);
+    const source = minion(4, 1, ["Deathrattle: Destroy a random enemy minion"]);
+    const { previous, current } = mageSnapshots({ before: [source], heroHP: [20, 18] });
+    previous.board = [casterVictim];
+    addMinion(casterVictim, "friendly");
+    addMinion(source, "enemy");
+    GameEvents.subscribe(GameAnimations.process);
+    GameState.subscribe(GameEvents.process);
+    GameState.update(previous);
+    GameState.update(current);
+    await GameAnimations.waitUntilIdle();
+    assert.deepEqual(visuals, [
+        ["damage", "4", 1], ["damage", "enemy-hero", 1], ["damage", "enemy-hero", 1],
+        ["removed", "4"], ["disintegration", "8", "shadow-destruction"], ["removed", "8"]
+    ]);
+    assert.deepEqual(errors, []);
+});
+
 test("Mage separates compatible secondary damage on an empty enemy board", async () => {
     const { GameState, GameEvents, GameAnimations, addMinion, visuals, areaEffects, errors } = loadClient();
     const trigger = minion(2, 2, ["When you use your Hero Power, deal 2 damage to all enemies."]);
@@ -1037,6 +1075,75 @@ test("Fel Cleave preserves a separate after-Hero-Power area trigger", async () =
     assert.deepEqual(powerEffects.map(effect => effect[0]), ["charge", "blade", "blade"]);
     assert.deepEqual(visuals.slice(0, 2), [["damage", "3", 1], ["damage", "5", 1]]);
     assert.deepEqual(areaEffects, [["fire", "3"], ["fire", "4"], ["fire", "5"], ["fire", "enemy-hero"]]);
+    assert.deepEqual(errors, []);
+});
+
+test("a confused attacker plays its pull and attacks from the new slot even in one snapshot", async () => {
+    for (const batched of [true, false]) {
+        const { GameState, GameEvents, GameAnimations, addMinion, elements, powerEffects, visuals, errors } =
+            loadClient({ realCombat: true });
+        const stolen = { ...minion(4, 2), atk: 2 };
+        const caster = minion(1, 2, ["Battlecry: Confuse a random enemy minion."]);
+        const moved = { ...stolen, state: "CONFUSED" };
+        const play = { id: 1, from: "opponent", action: { type: "PLAY", uid: 1 } };
+        const attack = { id: 2, from: "opponent", action: { type: "ATTACK", uid: 4, targetuid: 0 } };
+        const previous = { stateCounter: 1, hand: [], hp: 20, board: [stolen], latestActions: [],
+            opponent: { username: "opponent", hp: 20, board: [] } };
+        const transfer = { ...previous, stateCounter: 2, board: [], latestActions: [play],
+            opponent: { ...previous.opponent, board: [caster, moved] } };
+        const current = { ...transfer, stateCounter: 3, hp: 18, latestActions: [play, attack] };
+        addMinion(stolen, "friendly");
+        const source = elements.get("4");
+        GameEvents.subscribe(GameAnimations.process);
+        GameState.subscribe(GameEvents.process);
+        GameState.subscribe(snapshot => {
+            if (snapshot === previous || elements.has("1")) return;
+            assert.equal(GameAnimations.isControlTransferPending(4), true);
+            source.isConnected = false;
+            addMinion(caster, "enemy");
+            addMinion(moved, "enemy");
+            const destination = elements.get("4");
+            destination.parentElement = { id: "enemy-board" };
+            destination.classList.add("control-transfer-pending");
+            destination.getBoundingClientRect = () => ({ left: 42, top: 50, width: 10, height: 10 });
+        });
+        GameState.update(previous);
+        if (!batched) GameState.update(transfer);
+        GameState.update(current);
+        assert.equal(GameAnimations.getDisplayedHealth("friendly-hp", 18), 20);
+        await GameAnimations.waitUntilIdle();
+        assert.deepEqual(powerEffects.filter(effect => ["pulled", "attack"].includes(effect[0])), [
+            ["pulled", "4"], ["attack", "42px", false]
+        ]);
+        assert.deepEqual(visuals, [["summoned", "1"], ["damage", "friendly-hero", 2], ["damage", "4", 0]]);
+        assert.equal(elements.get("friendly-hp").textContent, 18);
+        assert.deepEqual(errors, []);
+    }
+});
+
+test("a random-destroy Deathrattle leaves the shielded target on board until after combat", async () => {
+    const { GameState, GameEvents, GameAnimations, addMinion, elements, visuals, errors } = loadClient({ realCombat: true });
+    const source = { ...minion(4, 1, ["Deathrattle: Destroy a random enemy minion."]), atk: 1 };
+    const enemy = { ...minion(5, 3, [shield]), atk: 1 };
+    const previous = {
+        stateCounter: 1, board: [source], hand: [], latestActions: [],
+        opponent: { username: "opponent", board: [enemy] }
+    };
+    const current = {
+        ...previous, stateCounter: 2, board: [], opponent: { ...previous.opponent, board: [] },
+        latestActions: [{ id: 1, from: "player", action: { type: "ATTACK", uid: 4, targetuid: 5 } }]
+    };
+    addMinion(source, "friendly");
+    addMinion(enemy, "enemy");
+    GameEvents.subscribe(GameAnimations.process);
+    GameState.subscribe(GameEvents.process);
+    GameState.update(previous);
+    GameState.update(current);
+    assert.equal(elements.get("5").classList.contains("animation-pending-removal"), true);
+    await GameAnimations.waitUntilIdle();
+    assert.ok(visuals.findIndex(event => event[0] === "removed" && event[1] === "4") <
+        visuals.findIndex(event => event[0] === "disintegration" && event[1] === "5"));
+    assert.deepEqual(visuals.slice(-2), [["disintegration", "5", "shadow-destruction"], ["removed", "5"]]);
     assert.deepEqual(errors, []);
 });
 
