@@ -399,7 +399,7 @@ const AbilityInterpreter = (() => {
         return { spawnedUID, healing };
     }
 
-    const afterHeroPower = /^(?:(?:After|When|Whenever|Each time) (?:you use|using) your hero power|After your hero power is used|After (?:your )?hero power)(?:\s*[,:]\s*|\s+)/i;
+    const afterHeroPower = /^(?:(?:After|When|Whenever|Each time) (?:you use|using) (?:(?:your|the) )?hero power|After your hero power is used|After (?:your )?hero power)(?:\s*[,:]\s*|\s+)/i;
 
     function utilityHeroPower(event, previous, current, side, heroClass, buttonID) {
         if (!["Hunter", "Priest", "Warlock"].includes(heroClass) ||
@@ -481,12 +481,20 @@ const AbilityInterpreter = (() => {
         const enemySide = side === "friendly" ? "enemy" : "friendly";
         const caster = side === "friendly" ? previous : previous.opponent;
         const victim = side === "friendly" ? previous.opponent : previous;
-        const powerTriggers = caster.board.flatMap(card => (card.mechanics ?? []).filter(text =>
-            /^(?:After|When|Whenever|Each time)\b.*hero power/i.test(text)
-        ));
+        const powerTriggers = caster.board.flatMap(card => (card.mechanics ?? [])
+            .filter(text => /^(?:After|When|Whenever|Each time)\b.*hero power/i.test(text))
+            .map(text => ({ uid: card.uid, text })));
+        const leechTrigger = powerTriggers.length === 1 ? powerTriggers[0] : null;
+        const leechText = leechTrigger?.text.match(afterHeroPower)
+            ? leechTrigger.text.replace(afterHeroPower, "") : "";
+        const leechAmount = Number(leechText.match(
+            /^leech\s+(\d+)(?:\s*HP)?\s+from\s+(?:(?:the|your)\s+)?(?:opponent(?:['’]s)?|enemy|opposing)\s+hero[.!]?$/i
+        )?.[1]);
+        const hasLeech = Number.isSafeInteger(leechAmount) && leechAmount > 0;
 
         const diff = StateDiff.compare(previous, current);
-        if (diff.ownershipChanged.length || diff.heroes[side].health ||
+        const heal = diff.heroes[side].health;
+        if (diff.ownershipChanged.length || (heal && !hasLeech) || diff.heroes[side].maxHealth ||
             diff.heroes[enemySide].maxHealth || diff.heroes[side].deckSize) return null;
 
         const minions = [];
@@ -515,8 +523,24 @@ const AbilityInterpreter = (() => {
 
         let health = diff.heroes[enemySide].health;
         if (health && (!Number.isSafeInteger(health.delta) || health.delta >= 0 || health.after < 0)) return null;
+        const minionHits = minions.reduce((sum, hit) => sum + hit.damage + hit.shields, 0);
+        let leech;
         let areaBefore;
-        if (powerTriggers.length) {
+        if (hasLeech) {
+            // Leech only targets the hero. Confirm the three missile impacts first,
+            // then assign the remaining observed hero loss to the known trigger.
+            if (!health || minionHits > 3 || (heal && (heal.delta <= 0 || heal.delta > leechAmount))) return null;
+            const heroMissiles = 3 - minionHits;
+            const afterMissiles = health.before - heroMissiles;
+            if (afterMissiles <= 0 || health.after !== Math.max(0, afterMissiles - leechAmount)) return null;
+            leech = {
+                sourceUID: leechTrigger.uid,
+                damage: { ...health, side: enemySide, before: afterMissiles, delta: health.after - afterMissiles },
+                healing: heal ? { ...heal, side } : null,
+                transferTo: side
+            };
+            health = heroMissiles ? { ...health, after: afterMissiles, delta: -heroMissiles } : null;
+        } else if (powerTriggers.length) {
             const triggers = readEnemyAreaTriggers(caster.board, afterHeroPower);
             if (triggers.length !== powerTriggers.length || victim.board.length || diff.enteredBoard.length || !health) return null;
 
@@ -531,10 +555,10 @@ const AbilityInterpreter = (() => {
             health = { ...health, after: afterMissiles, delta: afterMissiles - health.before };
         }
         const heroes = health ? [{ ...health, side: enemySide }] : [];
-        const hits = minions.reduce((sum, hit) => sum + hit.damage + hit.shields, 0) - (health?.delta ?? 0);
+        const hits = minionHits - (health?.delta ?? 0);
         if (hits !== 3 && !(hits > 0 && hits < 3 && health?.after === 0)) return null;
 
-        return { minions, heroes, visual: "arcane-missiles", areaBefore };
+        return { minions, heroes, visual: "arcane-missiles", areaBefore, leech };
     }
 
     function areaDamageAtTurnEnd(event, previous, current) {

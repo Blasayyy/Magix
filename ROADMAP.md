@@ -1,7 +1,7 @@
 # Magix — roadmap and next session
 
 ## Current checkpoint
-Step 22.5 adds Mage Arcane Missiles using snapshot-consistent impacts. Local fixtures pass and live match validation is pending. Step 22.4 shipped as e4a71d7.
+Step 22.5 shipped as 521ead6. A follow-up separates Mage’s missiles from a minion’s after-Hero-Power leech when the snapshot supports both. The follow-up awaits browser validation.
 
 ## Completed
 - API compatibility, polling, action throttling, victory/defeat screen.

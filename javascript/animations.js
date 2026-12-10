@@ -1469,6 +1469,12 @@ const GameAnimations = (() => {
         if (caster.heroClass === "Mage") {
             const missiles = AbilityInterpreter.arcaneMissiles(event, previous, current, side);
             if (missiles) queueAreaDamage(event, missiles, current, previous, buttonID);
+            if (missiles?.leech) {
+                const { leech } = missiles;
+                enqueue("HERO_BATTLECRY", {
+                    ...leech, damage: holdHeroChange(leech.damage), healing: holdHeroChange(leech.healing)
+                });
+            }
             // Animate secondary damage only when the snapshot supports a distinct total.
             if (!missiles?.areaBefore) return;
             areaBefore = missiles.areaBefore;

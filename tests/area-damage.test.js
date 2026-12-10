@@ -902,6 +902,46 @@ test("Mage separates compatible secondary damage on an empty enemy board", async
     assert.deepEqual(errors, []);
 });
 
+test("Mage plays three missiles before the minion's leech on either side, with only observed healing", async () => {
+    for (const enemy of [false, true]) {
+        const { GameState, GameEvents, GameAnimations, addMinion, elements, visuals, powerEffects, errors } = loadClient();
+        const victim = minion(3, 3, [shield]);
+        const source = minion(2, 2, ["After using Hero Power: Leech 2HP from the enemy hero."]);
+        const { previous, current } = mageSnapshots({
+            enemy, before: [victim], after: [{ ...victim, hp: 2, mechanics: [] }], heroHP: [20, 17]
+        });
+        const side = enemy ? "enemy" : "friendly";
+        const opposing = enemy ? "friendly" : "enemy";
+        const casterBefore = enemy ? previous.opponent : previous;
+        const casterAfter = enemy ? current.opponent : current;
+        casterBefore.board = casterAfter.board = [source];
+        casterBefore.hp = enemy ? 30 : 29;
+        casterAfter.hp = 30;
+        addMinion(source, side);
+        addMinion(victim, opposing);
+        GameEvents.subscribe(GameAnimations.process);
+        GameState.subscribe(GameEvents.process);
+        GameState.update(previous);
+        GameState.update(current);
+        assert.equal(GameAnimations.getDisplayedHealth(`${opposing}-hp`, 17), 20);
+        await GameAnimations.waitUntilIdle();
+        const [charge, ...effects] = powerEffects;
+        assert.deepEqual(charge, ["charge", enemy ? "enemy-hero-power" : "hero-power", "power-mage"]);
+        assert.deepEqual(effects.slice(0, 3).map(effect => [effect[0], effect[2]]), [
+            ["missile", "3"], ["missile", `${opposing}-hero`], ["missile", "3"]
+        ]);
+        assert.deepEqual(effects[3], ["charge", "2", undefined]);
+        assert.deepEqual(effects[4], ["transfer", `${opposing}-hero`, `${side}-hero`, "leech-particle", undefined]);
+        assert.deepEqual(visuals, [
+            ["shield break", "3"], ["shield removed", "3"], ["damage", `${opposing}-hero`, 1],
+            ["damage", "3", 1], ["damage", `${opposing}-hero`, 2],
+            ...(enemy ? [] : [["damage", "friendly-hero", 1]])
+        ]);
+        assert.equal(elements.get(`${opposing}-hp`).textContent, 17);
+        assert.deepEqual(errors, []);
+    }
+});
+
 function turnEndSnapshots({ enemy = false } = {}) {
     const { event: powerEvent, previous, current } = powerSnapshots({ enemy });
     const event = { ...powerEvent, action: { type: "END_TURN" } };
