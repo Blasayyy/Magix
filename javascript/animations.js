@@ -156,6 +156,51 @@ const GameAnimations = (() => {
         }
     }
 
+    function renderMana(data) {
+        for (const [id, mana] of [["friendly-mana", data.mp], ["enemy-mana", data.opponent.mp]]) {
+            const element = document.getElementById(id);
+            if (element) element.textContent = AnimationOverrides.getDisplayedMechanic(id, "Mana", mana);
+        }
+    }
+
+    function prepareResourceChange(event, card, current, previous) {
+        const plan = AbilityInterpreter.playedResourceChange(event, card, previous, current);
+        if (!plan) return;
+        const mana = plan.mana;
+        const hold = mana && mana.holdValue !== null
+            ? AnimationOverrides.holdMechanic(mana.target, "Mana", mana.holdValue) : null;
+        enqueue("HERO_RESOURCES", { ...plan, hold });
+    }
+
+    async function playResourceChange({ sourceUID, mana, powerTarget, hold }) {
+        try {
+            await Promise.resolve();
+            await activeSummons.get(sourceUID);
+            const source = document.getElementById(sourceUID);
+            await Promise.all([mana?.target, powerTarget].filter(Boolean).map(id =>
+                playBuffTransfer(source, document.getElementById(id), "buff-particle buff-particle--mana")
+            ));
+        } finally {
+            if (hold) {
+                AnimationOverrides.releaseMechanic(hold);
+                const latest = GameState.getCurrent();
+                if (latest) renderMana(latest);
+            }
+        }
+
+        if (mana) {
+            const target = document.getElementById(mana.target);
+            const unit = mana.unit === "crystal" && mana.amount > 1 ? "crystals" : mana.unit;
+            playBuffPulse(target, "mana");
+            showDamage(target, mana.amount, false, true, `+${mana.amount} ${unit}`, "mana");
+        }
+        if (powerTarget) {
+            const target = document.getElementById(powerTarget);
+            playBuffPulse(target, "power-refresh");
+            showDamage(target, 1, false, true, "Hero Power Ready", "power-refresh");
+        }
+    }
+
     function queueTransforms(plan, sourceUID) {
         const targets = [];
         for (const { before, after } of plan) {
@@ -1381,6 +1426,7 @@ const GameAnimations = (() => {
 
             prepareAreaDamage(event, playedCard, current, previous);
             prepareHeroBattlecry(event, playedCard, current, previous);
+            prepareResourceChange(event, playedCard, current, previous);
             for (const draws of AbilityInterpreter.battlecryDraws(event, playedCard, previous, current)) {
                 queueCardDraws(draws, event.action.uid);
             }
@@ -1855,6 +1901,7 @@ const GameAnimations = (() => {
         AnimationQueue.register("CARD_DRAW", playQueuedDraws);
         AnimationQueue.register("DISCARD", playDiscard);
         AnimationQueue.register("HAND_COSTS", playHandCosts);
+        AnimationQueue.register("HERO_RESOURCES", playResourceChange);
         AnimationQueue.register("TRANSFORM", playTransforms);
 
         AnimationQueue.register("AREA_DAMAGE", playAreaDamage);
@@ -1874,6 +1921,7 @@ const GameAnimations = (() => {
 
     return {
         process,
+        renderMana,
         prepareTurnDraws,
         isCardDrawPending: (side, key) => pendingCardDraws[side].has(key),
         queueOpponentFinisher,

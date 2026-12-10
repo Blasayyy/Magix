@@ -27,7 +27,7 @@ function loadClient({ failTransfer = false } = {}) {
     const errors = [];
     const rect = () => ({ left: 0, top: 0, width: 10, height: 10 });
     const elements = new Map(
-        ["1", "friendly-hero", "enemy-hero", "friendly-hp", "enemy-hp"].map(id =>
+        ["1", "friendly-hero", "enemy-hero", "friendly-hp", "enemy-hp", "friendly-mana", "enemy-mana", "hero-power"].map(id =>
             [id, { id, isConnected: true, getBoundingClientRect: rect }]
         )
     );
@@ -47,7 +47,8 @@ function loadClient({ failTransfer = false } = {}) {
                 if (failTransfer) throw new Error("transfer failed");
                 visuals.push([style, from.id, to.id]);
             },
-            showDamage: (hero, amount, healing) => visuals.push([hero.id, amount, healing])
+            showDamage: (hero, amount, healing, _buff, label) =>
+                visuals.push(label ? [hero.id, label] : [hero.id, amount, healing])
         },
         AnimationCombat: { create: () => ({}) }
     });
@@ -67,6 +68,92 @@ function interpret(text, options) {
     const { event, card, previous, current } = fixture(text, options);
     return AbilityInterpreter.heroBattlecry(event, card, previous, current);
 }
+
+function resourceFixture(text, { cost = 1, maxGain = 0, finalMana = 3, refresh = false } = {}) {
+    const { card, event, previous, current } = fixture(text, { after: [20, 20] });
+    previous.hand = [{ ...card, cost }];
+    Object.assign(previous, { mp: 3, maxMp: 4, yourTurn: true, heroPowerAlreadyUsed: refresh });
+    Object.assign(current, { mp: finalMana, maxMp: 4 + maxGain, yourTurn: true, heroPowerAlreadyUsed: false });
+    return { card, event, previous, current };
+}
+
+test("a temporary crystal can offset the play cost, and an empty crystal can increase only the maximum", () => {
+    const { AbilityInterpreter } = loadClient();
+    const plan = ({ event, card, previous, current }) =>
+        AbilityInterpreter.playedResourceChange(event, card, previous, current);
+    const temporary = plan(resourceFixture("Battlecry : Get 1 crystal (this turn only)"));
+    assert.equal(temporary.mana.holdValue, 2);
+    assert.equal(temporary.mana.amount, 1);
+    assert.equal(temporary.mana.unit, "mana");
+    const permanent = plan(resourceFixture("Gain an empty Mana Crystal", { maxGain: 1, finalMana: 2 }));
+    assert.equal(permanent.mana.holdValue, null);
+    assert.equal(permanent.mana.unit, "crystal");
+    assert.equal(plan(resourceFixture("Get 1 crystal (this turn only)", { finalMana: 2 })), null);
+    assert.equal(plan(resourceFixture("Taunt", { maxGain: 1 })), null);
+});
+
+test("resource attribution declines turn changes, batches and unobserved Hero Power refreshes", () => {
+    const { AbilityInterpreter } = loadClient();
+    const { event, card, previous, current } = resourceFixture("Battlecry: Refresh your Hero Power.");
+    const plan = () => AbilityInterpreter.playedResourceChange(event, card, previous, current);
+    assert.equal(plan(), null);
+    previous.heroPowerAlreadyUsed = true;
+    assert.equal(plan().powerTarget, "hero-power");
+    delete current.heroPowerAlreadyUsed;
+    assert.equal(plan(), null);
+    current.heroPowerAlreadyUsed = false;
+    current.yourTurn = false;
+    assert.equal(plan(), null);
+    current.yourTurn = true;
+    current.latestActions.push({ id: 2 });
+    assert.equal(plan(), null);
+});
+
+async function playResource(text, options, clientOptions) {
+    const client = loadClient(clientOptions);
+    const { GameState, GameEvents, GameAnimations, elements } = client;
+    const { previous, current } = resourceFixture(text, options);
+    const mana = elements.get("friendly-mana");
+    let firstRender;
+    GameEvents.subscribe(GameAnimations.process);
+    GameState.subscribe(GameEvents.process);
+    GameState.subscribe(state => {
+        GameAnimations.renderMana(state);
+        if (state === current) firstRender = mana.textContent;
+    });
+    assert.equal(GameState.update(previous), true);
+    assert.equal(GameState.update(current), true);
+    await GameAnimations.waitUntilIdle();
+    return { ...client, firstRender, finalMana: mana.textContent };
+}
+
+test("mana shows the post-payment balance before the transfer and restores the snapshot at impact", async () => {
+    const result = await playResource("Get 1 crystal (this turn only)");
+    assert.equal(result.firstRender, 2);
+    assert.equal(result.finalMana, 3);
+    assert.deepEqual(result.visuals, [
+        ["buff-particle buff-particle--mana", "1", "friendly-mana"],
+        ["friendly-mana", "+1 mana"]
+    ]);
+    assert.deepEqual(result.errors, []);
+});
+
+test("a failed resource transfer releases held mana", async () => {
+    const result = await playResource("Get 1 crystal (this turn only)", {}, { failTransfer: true });
+    assert.equal(result.firstRender, 2);
+    assert.equal(result.finalMana, 3);
+    assert.equal(result.errors.length, 1);
+});
+
+test("a spent-to-ready Hero Power change highlights the player's power", async () => {
+    const result = await playResource("Battlecry: Refresh your Hero Power", { refresh: true, finalMana: 2 });
+    assert.equal(result.firstRender, 2);
+    assert.deepEqual(result.visuals, [
+        ["buff-particle buff-particle--mana", "1", "hero-power"],
+        ["hero-power", "Hero Power Ready"]
+    ]);
+    assert.deepEqual(result.errors, []);
+});
 
 test("damage Battlecries resolve self and opposing hero relative to the caster", () => {
     const self = interpret("Battlecry: Deal 3 HP to your hero", { after: [17, 20] });

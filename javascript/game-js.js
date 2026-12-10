@@ -421,13 +421,7 @@ const setCardFaces = data => {
     }
 };
 
-const setMana = data =>{
-    let container = document.getElementById("friendly-mana");
-    container.innerHTML = data["mp"];
-
-    let container2 = document.getElementById("enemy-mana");
-    container2.innerHTML = data["opponent"]["mp"]; 
-}
+const setMana = data => GameAnimations.renderMana(data);
 
 const setCardsLeft = data =>{
     let container = document.getElementById("card-left-friendly");

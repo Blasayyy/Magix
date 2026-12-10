@@ -160,6 +160,46 @@ const AbilityInterpreter = (() => {
         return costs.length ? { sourceUID: sources[0].sourceUID, costs } : null;
     }
 
+    function playedResourceChange(event, card, previous, current) {
+        if (event.action.type !== "PLAY" || !isOnlyFreshAction(event, previous, current) ||
+            previous.yourTurn !== current.yourTurn) return null;
+
+        const enemy = event.from === current.opponent.username;
+        const before = enemy ? previous.opponent : previous;
+        const after = enemy ? current.opponent : current;
+        const sourceUID = String(event.action.uid);
+        const fromHand = enemy ? null : previous.hand.find(entry => String(entry.uid) === sourceUID);
+        const mechanics = (fromHand ?? card)?.mechanics ?? [];
+        const powerTarget = mechanics.some(text => /^(?:Battlecry\s*:\s*)?(?:Refresh|Reset) (?:your )?Hero Power\.?$/i.test(text.trim())) &&
+            before.heroPowerAlreadyUsed === true && after.heroPowerAlreadyUsed === false
+            ? enemy ? "enemy-hero" : "hero-power" : null;
+
+        const grant = mechanics.map(text => text.trim().match(
+            /^(?:Battlecry\s*:\s*)?(?:Get|Gain) (a|an|one|two|three|\d+) (?:empty )?(?:mana )?crystals?(?: (\(this turn only\)|for this turn(?: only)?))?\.?$/i
+        )).find(Boolean);
+        const limit = grant ? readCardCount(grant[1]) : 0;
+        let mana = null;
+        if (Number.isSafeInteger(limit) && limit > 0 && [before.mp, after.mp].every(Number.isFinite)) {
+            // The played card can spend mana before granting it. Only subtract a visible hand cost.
+            const cost = fromHand?.cost;
+            const paid = Number.isFinite(cost) && cost >= 0 && cost <= before.mp &&
+                !current.hand.some(entry => String(entry.uid) === sourceUID);
+            const baseline = paid ? before.mp - cost : before.mp;
+            const refill = after.mp - baseline;
+            const maxGain = after.maxMp - before.maxMp;
+            const crystalGain = !grant[2] && maxGain > 0 && maxGain <= limit ? maxGain : 0;
+            if (refill <= limit && (refill > 0 || crystalGain)) {
+                mana = {
+                    target: enemy ? "enemy-mana" : "friendly-mana",
+                    holdValue: refill > 0 ? baseline : null,
+                    amount: crystalGain || refill,
+                    unit: crystalGain ? "crystal" : "mana"
+                };
+            }
+        }
+        return mana || powerTarget ? { sourceUID, mana, powerTarget } : null;
+    }
+
     function deathrattleDraws(event, previous, current) {
         if (event.action.type !== "ATTACK" || !isOnlyFreshAction(event, previous, current) ||
             previous.yourTurn !== current.yourTurn) return null;
@@ -857,7 +897,7 @@ const AbilityInterpreter = (() => {
     }
     return {
         isOnlyFreshAction, turnDraws, battlecryDraws, deathrattleDraws, generatedHandCards, returnedHandCard,
-        battlecryDiscards, turnEndHandCosts, deathrattleDrawAfterRemoval, controlBattlecry,
+        battlecryDiscards, turnEndHandCosts, playedResourceChange, deathrattleDrawAfterRemoval, controlBattlecry,
         battlecryTransforms, combatTransforms,
         heroBattlecry, areaDamageBattlecry, areaDamageAfterHeroPower,
         areaDamageAtTurnEnd, areaDamageDeathrattle, destructionBattlecry, mechanicGrantBattlecry,

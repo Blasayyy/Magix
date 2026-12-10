@@ -1,7 +1,7 @@
 # Magix — roadmap and next session
 
 ## Current checkpoint
-The user approved committing and pushing Steps 21.23–21.25, covering discards, hand discounts, more Deathrattle draws, control and transforms. Local fixtures pass. The separate double-Deathrattle follow-up still awaits verification. Step 21.22 was pushed as 380a549.
+Steps 21.23–21.25 were pushed as 4ad68fc. The user approved Step 21.26, covering mana grants and Hero Power refresh cues. The separate double-Deathrattle follow-up awaits verification.
 
 ## Completed
 - API compatibility, polling, action throttling, victory/defeat screen.
@@ -33,10 +33,10 @@ The user approved committing and pushing Steps 21.23–21.25, covering discards,
 - Return-to-hand fixtures cover the old board position, matching friendly hand cards, hidden enemy backs, and fallback when the departure and arrival cannot be matched.
 - Discard, hand-discount and non-combat Deathrattle draw fixtures cover privacy, unchanged decks for discards, held costs and draw timing after removal.
 - Control and transform fixtures cover one observed board transfer, same-UID card changes, unambiguous replacement pairs and preservation of the prior appearance until the animation.
+- Mana and Hero Power refresh fixtures cover a grant offsetting the play cost, maximum-mana growth, a spent-to-ready refresh, ambiguous snapshot fallback and cleanup after a failed transfer.
 
 ## Recommended next increments (proposed, not mandatory)
-1. Step 21.26: animate mana changes and Hero Power refresh when the effect and result are visible in the server snapshot.
-2. Step 21.27: regression and performance pass. Check lethal event timing, batches, rapid turns, cleanup, debug logging, responsive layouts and interaction readiness including Cannot attack. User chooses further polish.
+1. Step 21.27: regression and performance pass. Check lethal event timing, batches, rapid turns, cleanup, debug logging, responsive layouts and interaction readiness including Cannot attack. User chooses further polish.
 
 ## Card mechanic inventory from prior game screenshots/discussion
 This is a working inventory, not authoritative server data. Verify exact wording, IDs and trigger behavior in live snapshots/catalog before implementing. IDs not listed here may be vanilla or simple mechanics; no claim of complete catalogue. Generic effects should use descriptions/deltas, not hardcode these IDs except justified fallback.
