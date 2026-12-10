@@ -54,17 +54,20 @@ const GameAnimations = (() => {
             if (index >= current.opponent.handSize) pendingCardDraws.enemy.delete(index);
         }
 
-        const plan = AbilityInterpreter.turnDraws(previous, current);
+        queueCardDraws(AbilityInterpreter.turnDraws(previous, current));
+    }
+
+    function queueCardDraws(plan, sourceUID) {
         if (!plan) return;
         const pending = pendingCardDraws[plan.side];
         const draws = [];
         for (const key of plan.keys) {
-            if (pending.has(key)) continue;
+            if (pending.has(key) && (plan.side === "friendly" || sourceUID == null)) continue;
             const draw = { key };
             pending.set(key, draw);
             draws.push(draw);
         }
-        if (draws.length) enqueue("CARD_DRAW", { side: plan.side, draws });
+        if (draws.length) enqueue("CARD_DRAW", { side: plan.side, draws, sourceUID, fromSource: plan.fromSource });
     }
 
     function getDrawSlot(side, key) {
@@ -73,15 +76,19 @@ const GameAnimations = (() => {
         return card?.parentElement?.id === "friendly-cards" ? card : null;
     }
 
-    async function playTurnDraws({ side, draws }) {
-        await Promise.resolve();
+    async function playQueuedDraws({ side, draws, sourceUID, fromSource }) {
+        const sourceReady = Promise.resolve().then(async () => {
+            if (sourceUID != null) await activeSummons.get(String(sourceUID));
+            if (fromSource) playBuffPulse(document.getElementById(sourceUID));
+        });
         const pending = pendingCardDraws[side];
         const results = await Promise.allSettled(draws.map(async (draw, index) => {
             try {
+                await sourceReady;
                 if (index > 0) await new Promise(resolve => setTimeout(resolve, index * 120));
                 if (pending.get(draw.key) !== draw) return;
-                const deck = document.getElementById(`card-left-${side}`);
-                await playCardDraw(deck, getDrawSlot(side, draw.key), side === "friendly");
+                const origin = document.getElementById(fromSource ? sourceUID : `card-left-${side}`);
+                await playCardDraw(origin, getDrawSlot(side, draw.key), side === "friendly");
             } finally {
                 if (pending.get(draw.key) === draw) {
                     pending.delete(draw.key);
@@ -1272,6 +1279,10 @@ const GameAnimations = (() => {
 
             prepareAreaDamage(event, playedCard, current, previous);
             prepareHeroBattlecry(event, playedCard, current, previous);
+            for (const draws of AbilityInterpreter.battlecryDraws(event, playedCard, previous, current)) {
+                queueCardDraws(draws, event.action.uid);
+            }
+            queueCardDraws(AbilityInterpreter.generatedHandCards(event, playedCard, previous, current), event.action.uid);
 
             return;
         }
@@ -1299,6 +1310,7 @@ const GameAnimations = (() => {
         } else {
             prepareAttackEvent(event, current, previous);
             queueDeathrattleSummons(event, current, previous, [uid, targetuid]);
+            queueCardDraws(AbilityInterpreter.deathrattleDraws(event, previous, current));
         }
     }
 
@@ -1730,7 +1742,7 @@ const GameAnimations = (() => {
         });
 
         AnimationQueue.register("CARD_REVEAL", playEnemySummon);
-        AnimationQueue.register("CARD_DRAW", playTurnDraws);
+        AnimationQueue.register("CARD_DRAW", playQueuedDraws);
 
         AnimationQueue.register("AREA_DAMAGE", playAreaDamage);
 

@@ -1,7 +1,7 @@
 # Magix — roadmap and next session
 
 ## Current checkpoint
-The user validated Step 21.18 normal turn draws in the browser. The separate double-Deathrattle follow-up still awaits verification. Step 21.17 Confusion was pushed as e2c1f2b.
+The user approved committing and pushing Steps 21.19–21.21, covering Battlecry draws, combat Deathrattle draws and generated cards. Local fixtures pass. The separate double-Deathrattle follow-up still awaits verification. The user validated Step 21.18 turn draws, pushed as a7684cc.
 
 ## Completed
 - API compatibility, polling, action throttling, victory/defeat screen.
@@ -27,10 +27,13 @@ The user validated Step 21.18 normal turn draws in the browser. The separate dou
 - Set-stat fixtures cover increases, decreases, damaged HP under a new maximum, both boards, and cleanup after a failed effect.
 - Confusion fixtures cover state and mechanic markers, either caster, ambiguous targets, status removal, and cross-board pull timing and cleanup.
 - Normal turn draw fixtures cover matching hand and deck changes, the friendly flip, private enemy draws, staggering, and cleanup after an animation failure.
+- Battlecry draw fixtures cover the played card leaving the hand, both players drawing, short decks, enemy privacy, and summon/reveal ordering.
+- Deathrattle draw fixtures cover a single direct combat source, minion removal before the flight, either owner, and ambiguity fallback.
+- Generated-card fixtures cover cards launching from either player's source minion, unchanged deck counts, enemy privacy, and fallback for returns or ambiguous effects.
 
 ## Recommended next increments (proposed, not mandatory)
-1. Step 21.19: extend the same draw effect to Battlecries that explicitly draw cards. Keep generated cards and ambiguous hand changes out of draw attribution.
-2. Continue with other hand/deck effects, control/transform, mana and hero-power refresh as their server behavior is verified.
+1. Step 21.22: animate a minion returned from board to hand. Preserve the original board position for the flight and keep opponent hand identities private.
+2. Continue with other hand/deck effects, broader Deathrattle draw triggers, control/transform, mana and hero-power refresh as their server behavior is verified.
 3. Regression/performance pass: lethal event race, multiple events, rapid turns, pending cleanup, debug log reduction, responsive ultrawide and smaller screens, interaction readiness including Cannot attack. User chooses further polish.
 
 ## Card mechanic inventory from prior game screenshots/discussion

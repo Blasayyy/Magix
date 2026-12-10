@@ -12,19 +12,116 @@ const AbilityInterpreter = (() => {
             return null;
         }
         const side = current.yourTurn ? "friendly" : "enemy";
+        return observedDraws(StateDiff.compare(previous, current), side, previous, current);
+    }
+
+    function battlecryDraws(event, card, previous, current) {
+        if (event.action.type !== "PLAY" || !isOnlyFreshAction(event, previous, current) ||
+            previous.yourTurn !== current.yourTurn) return [];
+
+        const casterSide = event.from === current.opponent.username ? "enemy" : "friendly";
+        const playedUID = String(event.action.uid);
+        const fromHand = casterSide === "friendly"
+            ? previous.hand.find(card => String(card.uid) === playedUID)
+            : null;
+        const battlecry = (card ?? fromHand)?.mechanics?.find(text => /^Battlecry\s*:/i.test(text));
+        const draw = readDraw(battlecry?.replace(/^Battlecry\s*:\s*/i, ""));
+        if (!draw) return [];
+
+        const otherSide = casterSide === "friendly" ? "enemy" : "friendly";
+        const sides = draw.bothPlayers ? [casterSide, otherSide] : [casterSide];
         const diff = StateDiff.compare(previous, current);
+        return sides.map(side =>
+            observedDraws(diff, side, previous, current, draw.limit, side === casterSide ? playedUID : null)
+        ).filter(Boolean);
+    }
+
+    function readDraw(text) {
+        const draw = text?.match(
+            /^(?:(both players|each player|you)\s+)?draws?\s+(a|one|two|three|\d+)\s+cards?(?:\s+(for both players))?\.?$/i
+        );
+        if (!draw) return null;
+        const limit = readCardCount(draw[2]);
+        if (!Number.isSafeInteger(limit) || limit <= 0) return null;
+        return { limit, bothPlayers: Boolean((draw[1] && draw[1].toLowerCase() !== "you") || draw[3]) };
+    }
+
+    function readCardCount(text) {
+        return { a: 1, an: 1, one: 1, two: 2, three: 3 }[text.toLowerCase()] ?? Number(text);
+    }
+
+    function generatedHandCards(event, card, previous, current) {
+        if (event.action.type !== "PLAY" || !isOnlyFreshAction(event, previous, current) ||
+            previous.yourTurn !== current.yourTurn || !card) return null;
+
+        const battlecry = (card.mechanics ?? []).find(text => /^Battlecry\s*:/i.test(text));
+        const generated = battlecry?.match(
+            /^Battlecry\s*:\s*(?:Add|Put|Create|Generate|Get)\s+(a|an|one|two|three|\d+)\s+.+?\s+(?:to|into|in)\s+(?:your\s+)?hand\.?$/i
+        ) ?? battlecry?.match(/^Battlecry\s*:\s*Get (a) random card\.?$/i);
+        if (!generated) return null;
+        const limit = readCardCount(generated[1]);
+        if (!Number.isSafeInteger(limit) || limit <= 0) return null;
+
+        const friendly = event.from !== current.opponent.username;
+        const from = friendly ? previous : previous.opponent;
+        const to = friendly ? current : current.opponent;
+        if (!Number.isSafeInteger(from.remainingCardsCount) || from.remainingCardsCount < 0 ||
+            to.remainingCardsCount !== from.remainingCardsCount) return null;
+
+        const diff = StateDiff.compare(previous, current);
+        if (diff.leftBoard.length || diff.ownershipChanged.length ||
+            diff.modified.some(change => change.changes.cardId)) return null;
+
+        const count = friendly ? diff.hands.friendly.added.length : to.handSize - from.handSize + 1;
+        if (!Number.isSafeInteger(count) || count <= 0 || count > limit) return null;
+        const side = friendly ? "friendly" : "enemy";
+        const plan = handArrivals(diff, side, previous, current, count, String(event.action.uid));
+        return plan ? { ...plan, fromSource: true } : null;
+    }
+
+    function deathrattleDraws(event, previous, current) {
+        if (event.action.type !== "ATTACK" || !isOnlyFreshAction(event, previous, current) ||
+            previous.yourTurn !== current.yourTurn) return null;
+
+        const outcome = estimateMinionCombat(event, previous);
+        if (!outcome?.directDeaths.length) return null;
+        const triggers = combatDeathrattles(outcome.directDeaths);
+        if (triggers.length !== 1) return null;
+        const [{ card, text }] = triggers;
+        const draw = readDraw(text.replace(/^Deathrattle\s*:\s*/i, ""));
+        if (!draw || draw.bothPlayers) return null;
+
+        const diff = StateDiff.compare(previous, current);
+        const directUIDs = new Set(outcome.directDeaths.map(minion => String(minion.uid)));
+        if (diff.leftBoard.length !== directUIDs.size ||
+            diff.leftBoard.some(entry => !directUIDs.has(String(entry.card.uid))) ||
+            diff.ownershipChanged.length || diff.modified.some(change => change.changes.cardId)) return null;
+
+        const death = diff.leftBoard.find(entry => String(entry.card.uid) === String(card.uid));
+        return observedDraws(diff, death.side, previous, current, draw.limit);
+    }
+
+    function observedDraws(diff, side, previous, current, limit = Infinity, spentUID = null) {
         const count = -(diff.heroes[side].deckSize?.delta ?? 0);
-        if (!Number.isSafeInteger(count) || count <= 0) return null;
+        if (!Number.isSafeInteger(count) || count <= 0 || count > limit) return null;
+        return handArrivals(diff, side, previous, current, count, spentUID);
+    }
+
+    function handArrivals(diff, side, previous, current, count, spentUID) {
+        const spent = spentUID === null ? 0 : 1;
 
         if (side === "friendly") {
             const { added, removed } = diff.hands.friendly;
-            if (added.length !== count || removed.length) return null;
+            if (added.length !== count || removed.length !== spent ||
+                (spent && String(removed[0].uid) !== spentUID)) return null;
             return { side, keys: added.map(card => String(card.uid)) };
         }
 
-        const size = diff.hands.enemy.size;
-        if (size?.delta !== count || !Number.isSafeInteger(size.before) || size.before < 0) return null;
-        return { side, keys: Array.from({ length: count }, (_, offset) => size.before + offset) };
+        const before = previous.opponent.handSize;
+        const after = current.opponent.handSize;
+        if (!Number.isSafeInteger(before) || !Number.isSafeInteger(after) ||
+            before < spent || after !== before - spent + count) return null;
+        return { side, keys: Array.from({ length: count }, (_, offset) => before - spent + offset) };
     }
 
     function heroBattlecry(event, card, previous, current) {
@@ -282,10 +379,7 @@ const AbilityInterpreter = (() => {
         return plan;
     }
 
-    function areaDamageDeathrattle(event, previous, current) {
-        if (event.action.type !== "ATTACK" || !event.action.targetuid ||
-            !isOnlyFreshAction(event, previous, current)) return null;
-
+    function estimateMinionCombat(event, previous) {
         const cards = [...previous.board, ...previous.opponent.board];
         const attacker = cards.find(card => String(card.uid) === String(event.action.uid));
         const defender = cards.find(card => String(card.uid) === String(event.action.targetuid));
@@ -308,11 +402,24 @@ const AbilityInterpreter = (() => {
             [String(defender.uid), afterHit(defender, attacker.atk)]
         ]);
         const directDeaths = [attacker, defender].filter(card => !combat.get(String(card.uid)));
-        const triggers = directDeaths.flatMap(card => (card.mechanics ?? [])
+        return { combat, directDeaths };
+    }
+
+    function combatDeathrattles(directDeaths) {
+        return directDeaths.flatMap(card => (card.mechanics ?? [])
             .filter(mechanic => /^Deathrattle\s*:/i.test(mechanic))
             .map(text => ({ card, text })));
-        if (triggers.length !== 1) return null;
+    }
 
+    function areaDamageDeathrattle(event, previous, current) {
+        if (event.action.type !== "ATTACK" || !event.action.targetuid ||
+            !isOnlyFreshAction(event, previous, current)) return null;
+
+        const outcome = estimateMinionCombat(event, previous);
+        if (!outcome) return null;
+        const { combat, directDeaths } = outcome;
+        const triggers = combatDeathrattles(directDeaths);
+        if (triggers.length !== 1) return null;
         const { card: source, text } = triggers[0];
         const match = text.match(
             /^Deathrattle\s*:\s*Deal\s+(\d+)(?:\s+(?:damage|HP))?\s+to all (?:other )?characters\.?$/i
@@ -564,7 +671,8 @@ const AbilityInterpreter = (() => {
         return result;
     }
     return {
-        isOnlyFreshAction, turnDraws, heroBattlecry, areaDamageBattlecry, areaDamageAfterHeroPower,
+        isOnlyFreshAction, turnDraws, battlecryDraws, deathrattleDraws, generatedHandCards,
+        heroBattlecry, areaDamageBattlecry, areaDamageAfterHeroPower,
         areaDamageAtTurnEnd, areaDamageDeathrattle, destructionBattlecry, mechanicGrantBattlecry,
         silenceBattlecry, setStatsBattlecry, statBuffs
     };

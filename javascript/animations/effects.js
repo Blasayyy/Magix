@@ -472,12 +472,12 @@ const AnimationEffects = (() => {
             .finally(() => aura.remove());
     }
 
-    async function playCardDraw(deck, slot, showFront) {
+    async function playCardDraw(origin, slot, showFront) {
         const container = document.querySelector(".game-container");
-        if (!container || !deck?.isConnected || !slot?.isConnected) return;
+        if (!container || !origin?.isConnected || !slot?.isConnected) return;
 
         const board = container.getBoundingClientRect();
-        const start = deck.getBoundingClientRect();
+        const start = origin.getBoundingClientRect();
         const end = slot.getBoundingClientRect();
         if (!end.width || !end.height) return;
 
