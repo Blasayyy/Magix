@@ -16,13 +16,20 @@
     background: #26170f url('../images/magix_tavern.png') center / contain no-repeat;
 }
 
+.tavern-ambience,
+.tavern-fireplace {
+    position: absolute;
+    inset: 0;
+}
+
+.tavern-ambience {
+    overflow: hidden;
+    pointer-events: none;
+}
+
 .tavern-fireplace {
     --fire-x: 13%;
     --fire-y: 55%;
-    position: absolute;
-    inset: 0;
-    overflow: hidden;
-    pointer-events: none;
 }
 
 .tavern-fireplace::before,
@@ -51,8 +58,9 @@
     animation: tavern-hearth-glow 2.3s ease-in-out -1.1s infinite paused;
 }
 
-.tavern-fireplace.is-active::before,
-.tavern-fireplace.is-active::after {
+.tavern-ambience.is-active .tavern-fireplace::before,
+.tavern-ambience.is-active .tavern-fireplace::after,
+.tavern-ambience.is-active .tavern-light {
     animation-play-state: running;
 }
 
@@ -73,6 +81,28 @@
     border-radius: 50%;
     background-color: var(--ember-color);
     box-shadow: 0 0 3px var(--ember-color), 0 0 7px #ff8b4580;
+}
+
+.tavern-light {
+    position: absolute;
+    left: var(--x);
+    top: var(--y);
+    width: var(--width);
+    aspect-ratio: var(--ratio, 1);
+    transform: translate(-50%, -50%);
+    background: radial-gradient(ellipse, #ffe5aab3, #ffc06163 29%, #ff9d2729 52%, transparent 74%);
+    opacity: .45;
+    animation: tavern-light-flicker calc(var(--duration) * 1.2) ease-in-out var(--phase) infinite paused;
+}
+
+@keyframes tavern-light-flicker {
+    0%, 100% { opacity: .45; transform: translate(-50%, -50%) scale(1); }
+    16% { opacity: .76; transform: translate(-50%, -50%) scale(1.09); }
+    30% { opacity: .31; transform: translate(-50%, -50%) scale(.93); }
+    48% { opacity: .62; transform: translate(-50%, -50%) scale(1.05); }
+    56% { opacity: .91; transform: translate(-50%, -50%) scale(1.16); }
+    65% { opacity: .36; transform: translate(-50%, -50%) scale(.95); }
+    83% { opacity: .68; transform: translate(-50%, -50%) scale(1.07); }
 }
 
 .tavern-title,
@@ -267,7 +297,8 @@
 
 @media (prefers-reduced-motion: reduce) {
     .tavern-fireplace::before,
-    .tavern-fireplace::after {
+    .tavern-fireplace::after,
+    .tavern-light {
         animation: none;
     }
 

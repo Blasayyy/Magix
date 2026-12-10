@@ -1,5 +1,6 @@
 (() => {
-    const fireplace = document.querySelector(".tavern-fireplace");
+    const ambience = document.querySelector(".tavern-ambience");
+    const fireplace = ambience.querySelector(".tavern-fireplace");
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const emberAnimations = [];
     const emberCount = 10;
@@ -48,7 +49,7 @@
             animation.effect.setKeyframes(keyframes);
             animation.effect.updateTiming({ duration, delay });
 
-            if (fireplace.classList.contains("is-active")) {
+            if (ambience.classList.contains("is-active")) {
                 animation.play();
             } else {
                 animation.pause();
@@ -62,7 +63,7 @@
 
     function syncMotion() {
         const active = !document.hidden && !reducedMotion.matches;
-        fireplace.classList.toggle("is-active", active);
+        ambience.classList.toggle("is-active", active);
 
         if (active && emberAnimations.length === 0) {
             for (let index = 0; index < emberCount; index++) {
