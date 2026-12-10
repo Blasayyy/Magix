@@ -426,7 +426,7 @@ const AnimationEffects = (() => {
         }
     }
 
-    function playBuffPulse(target) {
+    function playBuffPulse(target, variant) {
         if (!target?.isConnected) return;
 
         const container = document.querySelector(".game-container");
@@ -435,6 +435,7 @@ const AnimationEffects = (() => {
 
         const aura = document.createElement("div");
         aura.className = "buff-aura";
+        if (variant) aura.classList.add(`buff-aura--${variant}`);
 
         aura.style.left =
             `${rect.left - boardRect.left + rect.width / 2}px`;
@@ -930,25 +931,25 @@ const AnimationEffects = (() => {
             {
                 transform: "scale(1)",
                 opacity: 1,
-                filter: "brightness(1.5)",
+                filter: "var(--shield-color-filter, brightness(1)) brightness(1.5)",
                 offset: 0
             },
             {
                 transform: "scale(1.15)",
                 opacity: 1,
-                filter: "brightness(3)",
+                filter: "var(--shield-color-filter, brightness(1)) brightness(3)",
                 offset: 0.2
             },
             {
                 transform: "scale(1.4)",
                 opacity: 0.6,
-                filter: "brightness(2)",
+                filter: "var(--shield-color-filter, brightness(1)) brightness(2)",
                 offset: 0.5
             },
             {
                 transform: "scale(1.7)",
                 opacity: 0,
-                filter: "brightness(1.5)",
+                filter: "var(--shield-color-filter, brightness(1)) brightness(1.5)",
                 offset: 1
             }
         ], {

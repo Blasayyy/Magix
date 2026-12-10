@@ -5,18 +5,22 @@ const CardPreview = (() => {
     let timer = null;
     let preview = null;
     let activeMinion = null;
+    let activeCard = null;
 
-    function show(minion, card) {
+    function show(minion, getCard) {
         hide();
 
+        const card = getCard();
         const container = document.querySelector(".game-container");
 
         if (!container || !card || !minion.isConnected) return;
 
         activeMinion = minion;
+        activeCard = getCard;
 
         preview = CardRenderer.create(card);
         preview.classList.add("card-preview");
+        updateDescription(card);
 
         container.appendChild(preview);
 
@@ -63,6 +67,7 @@ const CardPreview = (() => {
         preview?.remove();
         preview = null;
         activeMinion = null;
+        activeCard = null;
     }
 
     function attach(minion, getCard) {
@@ -70,7 +75,7 @@ const CardPreview = (() => {
             hide();
 
             timer = setTimeout(() => {
-                show(minion, getCard());
+                show(minion, getCard);
             }, HOVER_DELAY);
         });
 
@@ -80,9 +85,14 @@ const CardPreview = (() => {
     }
 
     function update() {
-        if (activeMinion && !activeMinion.isConnected) {
-            hide();
-        }
+        if (!activeMinion) return;
+        const card = activeMinion.isConnected && activeCard();
+        if (!card) hide();
+        else updateDescription(card);
+    }
+
+    function updateDescription(card) {
+        BoardRenderer.updateDescription(preview, card, CardDefinitions.get(card).mechanics);
     }
 
     window.addEventListener("resize", hide);

@@ -1,7 +1,7 @@
 # Magix — roadmap and next session
 
 ## Current checkpoint
-The user validated Step 21.13 timed Divine Shield grants in the browser. The separate double-Deathrattle follow-up still awaits verification. Step 21.12's amber destruction wave was pushed as 54b6253.
+The user validated Step 21.14 Taunt and Stealth animations, Divine Shield stack colors, and live shield text in the browser. The separate double-Deathrattle follow-up still awaits verification. Step 21.13 was pushed as 611d34b.
 
 ## Completed
 - API compatibility, polling, action throttling, victory/defeat screen.
@@ -21,10 +21,12 @@ The user validated Step 21.13 timed Divine Shield grants in the browser. The sep
 - End-of-turn area damage fixtures cover both players, competing start-of-turn effects, shield and HP timing, and Deathrattle summon order.
 - The destroy-all-minions Battlecry shares board-wipe sequencing and uses an amber ring with shard particles. Fixtures cover either player, the friendly source being consumed, and cleanup after a failed wave.
 - Divine Shield grant fixtures cover friendly and enemy attribution, shield visibility before and after impact, and ordering with queued shield breaks.
+- Taunt and Stealth share the mechanic-grant sequence and have distinct steel-blue and violet cues. Fixtures cover alternate leftmost wording, state-only Stealth and immediate targeting rules.
+- Divine Shield stack fixtures cover a grant to a shielded minion, live hover text, blue for multiple shields, gold for one, and shield removal after the last charge is spent.
 
 ## Recommended next increments (proposed, not mandatory)
-1. Step 21.14: extend timed mechanic grants to Taunt and Stealth Battlecries. Keep targetability based on the server snapshot.
-2. Extend mechanic changes to silence, confusion, and set stats. Continue with hand/deck effects, control/transform, mana and hero-power refresh as their server behavior is verified.
+1. Step 21.15: add a silence animation based on observed mechanic losses. Keep the latest server snapshot authoritative for which effects disappear.
+2. Extend mechanic changes to confusion and set stats. Continue with hand/deck effects, control/transform, mana and hero-power refresh as their server behavior is verified.
 3. Regression/performance pass: lethal event race, multiple events, rapid turns, pending cleanup, debug log reduction, responsive ultrawide and smaller screens, interaction readiness including Cannot attack. User chooses further polish.
 
 ## Card mechanic inventory from prior game screenshots/discussion

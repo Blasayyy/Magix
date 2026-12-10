@@ -31,7 +31,6 @@ const GameAnimations = (() => {
         showDamage,
         playImpact,
         playShieldBreak,
-        removeShield,
         playFireEffect,
         playSummonEffects
     } = AnimationEffects;
@@ -354,15 +353,17 @@ const GameAnimations = (() => {
 
             const died = !after;
             if (died) element.classList.add("animation-pending-removal");
-            if (shieldBroken) holdShield(before.uid);
+            const shieldHold = shieldBroken
+                ? holdShield(before.uid, StateDiff.countDivineShields(before))
+                : null;
 
             targets.push({
                 element,
                 uid: before.uid,
                 died,
-                shieldBroken,
+                shieldHold,
                 healthHold: damage > 0 ? holdHealth(before.uid, before.hp, after?.hp ?? 0) : null,
-                after: after ?? { ...before, hp: 0 },
+                after: after ?? { ...before, hp: 0, mechanics: StateDiff.formatDivineShields(before.mechanics, 0) },
                 damage
             });
         }
@@ -993,42 +994,53 @@ const GameAnimations = (() => {
         }
     }
 
-    function prepareShieldGrant(event, source, current, previous) {
-        const plan = AbilityInterpreter.divineShieldBattlecry(event, source, previous, current);
-        if (!plan.length) return;
+    function prepareMechanicGrant(event, source, current, previous) {
+        const plan = AbilityInterpreter.mechanicGrantBattlecry(event, source, previous, current);
+        if (!plan) return;
 
-        const targets = plan.map(card => ({ uid: card.uid, hold: holdShield(card.uid, false) }));
-        enqueue("SHIELD_GRANT", { sourceUID: source.uid, targets });
+        const { mechanic } = plan;
+        const targets = plan.targets.map(({ card, before }) => ({
+            uid: card.uid,
+            hold: AnimationOverrides.holdMechanic(card.uid, mechanic, before)
+        }));
+        enqueue("MECHANIC_GRANT", { sourceUID: source.uid, mechanic, targets });
     }
 
-    async function playShieldGrant({ sourceUID, targets }) {
+    async function playMechanicGrant({ sourceUID, mechanic, targets }) {
+        const visual = { Taunt: "taunt", Stealth: "stealth" }[mechanic];
+        const particles = visual ? `buff-particle buff-particle--${visual}` : undefined;
+        const applyVisual = {
+            "Divine Shield": BoardRenderer.updateShield,
+            "Taunt": (element, card) => CardArt.updateMinionFrame(element, card),
+            "Stealth": BoardRenderer.updateStealth
+        }[mechanic];
         try {
             await Promise.resolve();
             await activeSummons.get(String(sourceUID));
             const source = document.getElementById(sourceUID);
             if (source?.isConnected) {
-                playBuffPulse(source);
+                playBuffPulse(source, visual);
                 await Promise.all(targets.map(({ uid }) => {
                     const target = document.getElementById(uid);
                     if (target?.isConnected && target !== source) {
-                        return playBuffTransfer(source, target);
+                        return playBuffTransfer(source, target, particles);
                     }
                 }));
             }
         } finally {
-            for (const { hold } of targets) releaseShield(hold);
+            for (const { hold } of targets) AnimationOverrides.releaseMechanic(hold);
             const latest = GameState.getCurrent();
             const board = [...(latest?.board ?? []), ...(latest?.opponent.board ?? [])];
             for (const { uid } of targets) {
                 const element = document.getElementById(uid);
                 const card = board.find(card => String(card.uid) === String(uid));
-                if (card && element?.isConnected) BoardRenderer.updateShield(element, card);
+                if (card && element?.isConnected) applyVisual(element, card);
             }
         }
 
         for (const { uid } of targets) {
             const target = document.getElementById(uid);
-            if (target?.querySelector(".divine-shield")) playBuffPulse(target);
+            if (target?.isConnected) playBuffPulse(target, visual);
         }
     }
 
@@ -1085,7 +1097,7 @@ const GameAnimations = (() => {
             }
 
             prepareStatBuffs(event, current, previous);
-            prepareShieldGrant(event, playedCard, current, previous);
+            prepareMechanicGrant(event, playedCard, current, previous);
 
             // Handle Battlecry minion spawning
             prepareSpawnBattlecry(
@@ -1244,7 +1256,7 @@ const GameAnimations = (() => {
         const deathAnimations = [];
 
         function applyTarget(target) {
-            if (!target.healthHold && !target.shieldBroken) return;
+            if (!target.healthHold && !target.shieldHold) return;
 
             const latest = GameState.getCurrent();
             const card = [...(latest?.board ?? []), ...(latest?.opponent.board ?? [])]
@@ -1261,13 +1273,10 @@ const GameAnimations = (() => {
                 }
             }
 
-            if (target.shieldBroken) {
-                releaseShield(target.uid);
-                target.shieldBroken = false;
-                const hasShield = (card.mechanics ?? []).some(mechanic => /^Divine Shield/i.test(mechanic));
-                if (target.element.isConnected && !getDisplayedShield(target.uid, hasShield)) {
-                    removeShield(target.element);
-                }
+            if (target.shieldHold) {
+                releaseShield(target.shieldHold);
+                target.shieldHold = null;
+                if (target.element.isConnected) BoardRenderer.updateShield(target.element, card);
             }
         }
 
@@ -1298,7 +1307,7 @@ const GameAnimations = (() => {
 
                 if (!element.isConnected) continue;
 
-                if (target.shieldBroken) {
+                if (target.shieldHold) {
                     playShieldBreak(element);
                 }
                 applyTarget(target);
@@ -1563,7 +1572,7 @@ const GameAnimations = (() => {
 
         AnimationQueue.register("HEALTH_BUFF", playHealthBuff);
         AnimationQueue.register("STAT_BUFF", playStatBuff);
-        AnimationQueue.register("SHIELD_GRANT", playShieldGrant);
+        AnimationQueue.register("MECHANIC_GRANT", playMechanicGrant);
 
         AnimationQueue.register("SPAWN_BATTLECRY", playSpawnBattlecry);
         AnimationQueue.register("DEATHRATTLE_SUMMON", materializeSummons);

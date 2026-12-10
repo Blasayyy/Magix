@@ -100,11 +100,17 @@ function loadClient({ failFire = false, realCombat = false } = {}) {
                 ]);
             },
             playShieldBreak: element => visuals.push(["shield break", element.id]),
-            removeShield: element => visuals.push(["shield removed", element.id]),
             showDamage: (element, amount) => visuals.push(["damage", element.id, amount]),
             playImpact() {}
         },
-        BoardRenderer: { materializeMinion: element => visuals.push(["summoned", element.id]) }
+        BoardRenderer: {
+            materializeMinion: element => visuals.push(["summoned", element.id]),
+            updateShield: (element, card) => {
+                const { AnimationOverrides, StateDiff } = vm.runInContext("({ AnimationOverrides, StateDiff })", context);
+                const count = AnimationOverrides.getDisplayedShieldCount(card.uid, StateDiff.countDivineShields(card));
+                visuals.push(count ? ["shield count", element.id, count] : ["shield removed", element.id]);
+            }
+        }
     });
     for (const script of [
         "state.js", "events.js", "state-diff.js", "ability-interpreter.js",
@@ -133,6 +139,16 @@ test("area damage attributes observed HP loss, shield loss and compatible lethal
             target.before.uid, target.damage, Boolean(target.shieldBroken), !target.after
         ]), [[2, 1, false, false], [3, 0, true, false], [4, 1, false, true]]);
     }
+});
+
+test("one area hit detects the loss of one shield even when the mechanic text remains", () => {
+    const { AbilityInterpreter } = loadClient();
+    const target = minion(2, 3, [shield, shield]);
+    const { event, previous, current } = snapshots([target], [{ ...target, mechanics: [shield] }]);
+    const plan = AbilityInterpreter.areaDamageBattlecry(event, source, previous, current);
+    assert.equal(plan.minions.length, 1);
+    assert.equal(plan.minions[0].shieldBroken, true);
+    assert.equal(plan.minions[0].damage, 0);
 });
 
 test("area damage declines batches and ambiguous or incompatible target changes", () => {
@@ -600,6 +616,39 @@ test("turn-end fire releases hero and minion holds before secondary Deathrattle 
     assert.deepEqual(visuals, [
         ["damage", "enemy-hero", 1], ["shield break", "2"], ["shield removed", "2"],
         ["damage", "3", 1], ["removed", "3"], ["summoned", "5"]
+    ]);
+    assert.deepEqual(errors, []);
+});
+
+test("consecutive combat hits consume one stacked shield at a time before HP is lost", async () => {
+    const { GameState, GameEvents, GameAnimations, addMinion, visuals, errors } = loadClient({ realCombat: true });
+    const attacker = { ...minion(1, 3), atk: 1 };
+    const target = { ...minion(2, 3, [shield, shield]), atk: 0 };
+    addMinion(attacker, "friendly");
+    addMinion(target, "enemy");
+    GameEvents.subscribe(GameAnimations.process);
+    GameState.subscribe(GameEvents.process);
+    const previous = {
+        stateCounter: 1, hp: 20, hand: [], board: [attacker], latestActions: [],
+        opponent: { username: "opponent", hp: 20, board: [target] }
+    };
+    GameState.update(previous);
+    const renderCounts = [];
+    for (const [index, mechanics, hp] of [[2, [shield], 3], [3, [], 3], [4, [], 2]]) {
+        const event = { id: index, from: "player", action: { type: "ATTACK", uid: 1, targetuid: 2 } };
+        GameState.update({
+            ...previous, stateCounter: index, latestActions: [event],
+            opponent: { ...previous.opponent, board: [{ ...target, hp, mechanics }] }
+        });
+        renderCounts.push(GameAnimations.getDisplayedShield(2, mechanics.length > 0));
+        await GameAnimations.waitUntilIdle();
+    }
+    assert.deepEqual(renderCounts, [true, true, false]);
+    assert.deepEqual(visuals.filter(([type]) => type === "shield break" || type === "shield count" || type === "shield removed"), [
+        ["shield break", "2"], ["shield count", "2", 1], ["shield break", "2"], ["shield removed", "2"]
+    ]);
+    assert.deepEqual(visuals.filter(([type, uid]) => type === "damage" && uid === "2"), [
+        ["damage", "2", 0], ["damage", "2", 0], ["damage", "2", 1]
     ]);
     assert.deepEqual(errors, []);
 });

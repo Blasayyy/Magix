@@ -1,6 +1,32 @@
 
 const StateDiff = (() => {
 
+    const shieldText = /^Divine Shield(?:\s*[x×]\s*([1-9]\d*))?$/i;
+
+    function countDivineShields(card) {
+        return (card?.mechanics ?? []).reduce((count, mechanic) => {
+            const match = mechanic.match(shieldText);
+            const stacks = match ? Number(match[1] ?? 1) : 0;
+            return count + (Number.isSafeInteger(stacks) ? stacks : 0);
+        }, 0);
+    }
+
+    function formatDivineShields(mechanics, count) {
+        const result = [];
+        let inserted = false;
+        const label = count === 1 ? "Divine Shield" : `Divine Shield ×${count}`;
+        for (const mechanic of mechanics ?? []) {
+            if (!shieldText.test(mechanic)) {
+                result.push(mechanic);
+            } else if (!inserted && count > 0) {
+                result.push(label);
+                inserted = true;
+            }
+        }
+        if (!inserted && count > 0) result.push(label);
+        return result;
+    }
+
     function indexBoard(state) {
         const cards = new Map();
 
@@ -54,6 +80,7 @@ const StateDiff = (() => {
             changes, "baseHealth",
             before.baseHP, after.baseHP
         );
+        compareValue(changes, "divineShields", countDivineShields(before), countDivineShields(after));
 
         const oldMechanics = new Set(
             before.mechanics ?? []
@@ -270,6 +297,8 @@ const StateDiff = (() => {
     }
 
     return {
+        countDivineShields,
+        formatDivineShields,
         compare,
         hasChanges
     };

@@ -2,31 +2,48 @@
 const AnimationOverrides = (() => {
     const attackOverrides = new Map();
     const healthOverrides = new Map();
-    const shieldOverrides = new Map();
+    const mechanicOverrides = new Map();
 
-    function holdShield(uid, before = true) {
-        const key = String(uid);
+    function holdMechanic(uid, mechanic, before) {
+        const key = `${uid}:${mechanic}`;
         const entry = { before };
-        if (!shieldOverrides.has(key)) shieldOverrides.set(key, []);
-        shieldOverrides.get(key).push(entry);
+        if (!mechanicOverrides.has(key)) mechanicOverrides.set(key, []);
+        mechanicOverrides.get(key).push(entry);
         return { key, entry };
     }
 
-    function releaseShield(hold) {
-        const isHandle = typeof hold === "object" && hold !== null;
-        const key = isHandle ? hold.key : String(hold);
-        const pending = shieldOverrides.get(key);
-        if (!pending) return;
+    function holdShield(uid, before = 1) {
+        return holdMechanic(uid, "Divine Shield", before);
+    }
 
-        const index = isHandle
-            ? pending.indexOf(hold.entry)
-            : pending.findIndex(entry => entry.before);
+    function releaseMechanic({ key, entry }) {
+        const pending = mechanicOverrides.get(key);
+        if (!pending) return;
+        const index = pending.indexOf(entry);
         if (index !== -1) pending.splice(index, 1);
-        if (!pending.length) shieldOverrides.delete(key);
+        if (!pending.length) mechanicOverrides.delete(key);
+    }
+
+    function releaseShield(hold) {
+        if (typeof hold === "object" && hold !== null) {
+            releaseMechanic(hold);
+        } else {
+            const key = `${hold}:Divine Shield`;
+            const entry = mechanicOverrides.get(key)?.find(entry => entry.before);
+            if (entry) releaseMechanic({ key, entry });
+        }
+    }
+
+    function getDisplayedMechanic(uid, mechanic, actual) {
+        return mechanicOverrides.get(`${uid}:${mechanic}`)?.[0]?.before ?? actual;
     }
 
     function getDisplayedShield(uid, actualShield) {
-        return shieldOverrides.get(String(uid))?.[0]?.before ?? actualShield;
+        return getDisplayedShieldCount(uid, actualShield) > 0;
+    }
+
+    function getDisplayedShieldCount(uid, actualCount) {
+        return Number(getDisplayedMechanic(uid, "Divine Shield", actualCount));
     }
 
     function getDisplayedHealth(key, actualHealth) {
@@ -124,8 +141,12 @@ const AnimationOverrides = (() => {
         holdShield,
         releaseShield,
         getDisplayedShield,
+        getDisplayedShieldCount,
         getDisplayedHealth,
         getPendingHealth,
+        holdMechanic,
+        releaseMechanic,
+        getDisplayedMechanic,
         holdHealth,
         releaseHealth
     };

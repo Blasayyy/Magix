@@ -164,24 +164,24 @@ const BoardRenderer = (() => {
         );
 
         updateText(element, ".card-hp", displayedHP);
+        updateDescription(element, card);
+    }
 
+    function updateDescription(element, card, mechanics = card.mechanics) {
         const description = element.querySelector(".card-desc");
-        const mechanics = card.mechanics ?? [];
-
-        if (description) {
-            const existing = Array.from(description.children)
-                .map(child => child.textContent);
-
-            if (JSON.stringify(existing) !== JSON.stringify(mechanics)) {
-                description.replaceChildren();
-
-                for (const mechanic of mechanics) {
-                    const ability = document.createElement("div");
-                    ability.className = "card-ability";
-                    ability.textContent = mechanic;
-                    description.appendChild(ability);
-                }
-            }
+        if (!description) return;
+        const count = AnimationOverrides.getDisplayedShieldCount(card.uid, StateDiff.countDivineShields(card));
+        const labels = StateDiff.formatDivineShields(mechanics, count);
+        const existing = Array.from(description.children, child => child.textContent);
+        if (existing.length === labels.length && existing.every((text, index) => text === labels[index])) {
+            return;
+        }
+        description.replaceChildren();
+        for (const label of labels) {
+            const ability = document.createElement("div");
+            ability.className = "card-ability";
+            ability.textContent = label;
+            description.appendChild(ability);
         }
     }
 
@@ -194,21 +194,35 @@ const BoardRenderer = (() => {
     }
 
     function updateShield(element, card) {
-        const hasDivineShield = GameAnimations.getDisplayedShield(
-            card.uid,
-            (card.mechanics ?? []).some(
-                mechanic => mechanic.toLowerCase().startsWith("divine shield")
-            )
-        );
+        const count = AnimationOverrides.getDisplayedShieldCount(card.uid, StateDiff.countDivineShields(card));
+        const hasDivineShield = count > 0;
         element.classList.toggle("has-divine-shield", hasDivineShield);
 
-        const shield = element.querySelector(".divine-shield");
+        let shield = element.querySelector(".divine-shield");
         if (hasDivineShield && !shield) {
-            const overlay = document.createElement("div");
-            overlay.className = "divine-shield";
-            element.appendChild(overlay);
+            shield = document.createElement("div");
+            shield.className = "divine-shield";
+            element.appendChild(shield);
         } else if (!hasDivineShield && shield) {
             shield.remove();
+        }
+        if (hasDivineShield) shield.classList.toggle("is-stacked", count > 1);
+        updateDescription(element, card);
+        CardPreview.update();
+    }
+
+    function updateStealth(element, card) {
+        const hasStealth = AnimationOverrides.getDisplayedMechanic(
+            card.uid, "Stealth", (card.mechanics ?? []).includes("Stealth") || card.state === "STEALTH"
+        );
+        element.classList.toggle("has-stealth", hasStealth);
+        const stealth = element.querySelector(".stealth-effect");
+        if (hasStealth && !stealth) {
+            const overlay = document.createElement("div");
+            overlay.className = "stealth-effect";
+            element.appendChild(overlay);
+        } else if (!hasStealth && stealth) {
+            stealth.remove();
         }
     }
 
@@ -249,19 +263,9 @@ const BoardRenderer = (() => {
         element.classList.toggle("is-ready", canAttack);
         element.classList.toggle("is-targetable", canBeTargeted);
         element.classList.toggle("is-sleeping", friendly && isSleeping);
-        element.classList.toggle("has-stealth", hasStealth);
         element.classList.toggle("has-deathrattle", hasDeathrattle);
         updateShield(element, card);
-
-        let stealth = element.querySelector(".stealth-effect");
-
-        if (hasStealth && !stealth) {
-            stealth = document.createElement("div");
-            stealth.className = "stealth-effect";
-            element.appendChild(stealth);
-        } else if (!hasStealth && stealth) {
-            stealth.remove();
-        }
+        updateStealth(element, card);
 
         // Damaged health
         const health = element.querySelector(".card-hp");
@@ -280,7 +284,9 @@ const BoardRenderer = (() => {
     return {
         reconcile,
         updateStats,
+        updateDescription,
         updateShield,
+        updateStealth,
         updateBoardCard,
         materializeMinion
     };

@@ -2,7 +2,7 @@ const AnimationCombat = (() => {
     function create({ prepareDeathrattle, playDeathrattles, removeAndRecenter }) {
         const { enqueue } = AnimationQueue;
         const { holdHealth, releaseHealth, holdShield, releaseShield } = AnimationOverrides;
-        const { playShieldBreak, removeShield, playImpact, showDamage } = AnimationEffects;
+        const { playShieldBreak, playImpact, showDamage } = AnimationEffects;
 
         function calculateCombatDamage(uid, targetuid, previous) {
             if (!previous) return null;
@@ -28,14 +28,8 @@ const AnimationCombat = (() => {
 
             if (!isHeroTarget && !defender) return null;
 
-            const hasDivineShield = card =>
-                (card?.mechanics ?? []).some(
-                    mechanic =>
-                        mechanic.toLowerCase().startsWith("divine shield")
-                );
-
-            const attackerShield = hasDivineShield(attacker);
-            const defenderShield = hasDivineShield(defender);
+            const attackerShield = StateDiff.countDivineShields(attacker);
+            const defenderShield = StateDiff.countDivineShields(defender);
 
             return {
                 damageToAttacker: attackerShield
@@ -298,12 +292,23 @@ const AnimationCombat = (() => {
                 }
             }
 
-            if (damage?.attackerShieldBroken) {
-                holdShield(uid);
-            }
-
-            if (damage?.defenderShieldBroken) {
-                holdShield(targetuid);
+            const previousCards = [...(previous?.board ?? []), ...(previous?.opponent.board ?? [])];
+            const currentCards = [...current.board, ...current.opponent.board];
+            const shieldHolds = [];
+            for (const [broken, original, copy] of [
+                [damage?.attackerShieldBroken, attacker, clone],
+                [damage?.defenderShieldBroken, target, targetClone]
+            ]) {
+                if (!broken) continue;
+                const before = previousCards.find(card => String(card.uid) === original.id);
+                const after = currentCards.find(card => String(card.uid) === original.id);
+                const count = StateDiff.countDivineShields(before);
+                if (count <= StateDiff.countDivineShields(after)) continue;
+                shieldHolds.push({
+                    original, copy, before,
+                    after: after ?? { ...before, mechanics: StateDiff.formatDivineShields(before.mechanics, 0) },
+                    hold: holdShield(original.id, count)
+                });
             }
 
             return {
@@ -315,6 +320,7 @@ const AnimationCombat = (() => {
                 targetClone,
                 damage,
                 healthHolds,
+                shieldHolds,
                 deathrattles
             };
         }
@@ -383,6 +389,7 @@ const AnimationCombat = (() => {
             targetClone,
             damage,
             healthHolds,
+            shieldHolds,
             deathrattles = []
         }) {
             const boardRect = container.getBoundingClientRect();
@@ -440,30 +447,25 @@ const AnimationCombat = (() => {
 
                 shieldsApplied = true;
 
-                if (damage?.attackerShieldBroken) {
-                    if (animate) {
-                        playShieldBreak(clone);
+                const latest = GameState.getCurrent();
+                const cards = [...(latest?.board ?? []), ...(latest?.opponent.board ?? [])];
+                for (const { original, copy, after, hold } of shieldHolds) {
+                    try {
+                        if (animate) playShieldBreak(copy ?? original);
+                    } finally {
+                        releaseShield(hold);
+                        const card = cards.find(card => String(card.uid) === original.id) ?? after;
+                        BoardRenderer.updateShield(original, card);
+                        if (copy) BoardRenderer.updateShield(copy, card);
                     }
-
-                    releaseShield(attacker.id);
-
-                    removeShield(attacker);
-                    removeShield(clone);
-                }
-
-                if (damage?.defenderShieldBroken) {
-                    if (animate) {
-                        playShieldBreak(targetClone ?? target);
-                    }
-
-                    releaseShield(target.id);
-
-                    removeShield(target);
-                    removeShield(targetClone);
                 }
             }
 
+            let impactTimer;
             try {
+                for (const { copy, before } of shieldHolds) {
+                    if (copy) BoardRenderer.updateShield(copy, before);
+                }
                 const animation = clone.animate([
                     {
                         transform: "translate(0, 0)",
@@ -536,7 +538,7 @@ const AnimationCombat = (() => {
                     });
                 }
 
-                const impactTimer = setTimeout(() => {
+                impactTimer = setTimeout(() => {
                     applyHealth();
                     applyShields(true);
                     playImpact(targetClone ?? target, dx, dy);
@@ -556,10 +558,10 @@ const AnimationCombat = (() => {
 
                 await animation.finished;
 
-                clearTimeout(impactTimer);
-
             } finally {
+                clearTimeout(impactTimer);
                 applyHealth();
+                applyShields();
                 clone.remove();
                 targetClone?.remove();
 

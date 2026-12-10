@@ -53,6 +53,18 @@ const CardArt = (() => {
         return BASE_PATH + "frames/standard.png";
     }
 
+    function updateMinionFrame(element, card) {
+        const hasTaunt = AnimationOverrides.getDisplayedMechanic(
+            card.uid, "Taunt",
+            (card.mechanics ?? []).some(mechanic => mechanic.toLowerCase().startsWith("taunt"))
+        );
+        const frame = hasTaunt
+            ? "images/minions/frames/taunt.webp"
+            : "images/minions/frames/standard.webp";
+        element.style.backgroundImage = `url("${frame}")`;
+        element.classList.toggle("has-taunt", hasTaunt);
+    }
+
     function applyArtwork(element, card) {
         const frame = getFrame();
         const portrait = getPortrait(card);
@@ -67,19 +79,7 @@ const CardArt = (() => {
         );
 
         if (element.classList.contains("minion")) {
-
-            const hasTaunt = (card.mechanics ?? []).some(
-                mechanic => mechanic.toLowerCase().startsWith("taunt")
-            );
-
-            const minionFrame = hasTaunt
-                ? "images/minions/frames/taunt.webp"
-                : "images/minions/frames/standard.webp";
-
-            element.style.backgroundImage = `url("${minionFrame}")`;
-
-            element.classList.toggle("has-taunt", hasTaunt);
-
+            updateMinionFrame(element, card);
         } else {
             element.style.backgroundImage = `url("${frame}")`;
         }
@@ -88,6 +88,7 @@ const CardArt = (() => {
     return {
         getPortrait,
         getFrame,
+        updateMinionFrame,
         applyArtwork
     };
 })();

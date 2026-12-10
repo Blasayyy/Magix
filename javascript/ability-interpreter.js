@@ -186,24 +186,20 @@ const AbilityInterpreter = (() => {
         // Animate observed changes within the triggers' range once per target.
         const limit = triggers.reduce((total, trigger) => total + trigger.amount, 0);
         const heroLimit = triggers.reduce((total, trigger) => total + (trigger.hitsHero ? trigger.amount : 0), 0);
-        const smallestHit = triggers.reduce((smallest, trigger) => Math.min(smallest, trigger.amount), limit);
         const plan = planAreaDamage(diff, {
             limit,
             hitsHeroes: heroLimit > 0,
             enemySide,
             heroLimit,
-            shieldFollowUpLimit: limit - smallestHit
+            hitAmounts: triggers.map(trigger => trigger.amount)
         });
         plan.visual = "fire";
         return { plan, sourceUIDs: [...new Set(triggers.map(trigger => trigger.uid))] };
     }
 
     const isSummonDeathrattle = text => /^Deathrattle\s*:\s*(Spawn|Summon)\b/i.test(text);
-    const isShield = mechanic => /^Divine Shield/i.test(mechanic);
-    const hasShield = card => (card.mechanics ?? []).some(isShield);
-
     function planAreaDamage(diff, {
-        limit, hitsHeroes, enemySide, sourceUID, heroLimit = limit, shieldFollowUpLimit = 0
+        limit, hitsHeroes, enemySide, sourceUID, heroLimit = limit, hitAmounts = [limit]
     }) {
         const minions = [];
         const heroes = [];
@@ -213,6 +209,9 @@ const AbilityInterpreter = (() => {
         const includesMinion = (side, uid) =>
             (!enemySide || side === enemySide) && String(uid) !== sourceUID;
         const movedUIDs = new Set(diff.ownershipChanged.map(entry => String(entry.uid)));
+        const orderedHits = [...hitAmounts].sort((a, b) => a - b);
+        const maxDamageAfterShields = count => limit -
+            orderedHits.slice(0, count).reduce((total, amount) => total + amount, 0);
 
         for (const change of diff.modified) {
             const { before, after, changes } = change;
@@ -222,9 +221,10 @@ const AbilityInterpreter = (() => {
                 before.hp <= 0 || after.hp <= 0) continue;
 
             const damage = before.hp - after.hp;
-            const shieldBefore = hasShield(before);
-            const shieldAfter = hasShield(after);
-            if (shieldBefore && !shieldAfter && damage >= 0 && damage <= shieldFollowUpLimit) {
+            const shieldBefore = StateDiff.countDivineShields(before);
+            const shieldAfter = StateDiff.countDivineShields(after);
+            if (shieldBefore > shieldAfter && shieldBefore - shieldAfter <= orderedHits.length &&
+                damage >= 0 && damage <= (shieldAfter ? 0 : maxDamageAfterShields(shieldBefore))) {
                 minions.push({ before, after, damage, shieldBroken: true });
             } else if (!shieldBefore && !shieldAfter && damage > 0 && damage <= limit) {
                 minions.push({ before, after, damage });
@@ -235,7 +235,7 @@ const AbilityInterpreter = (() => {
         const possibleDeaths = diff.leftBoard
             .filter(({ side, card: before }) => includesMinion(side, before.uid) &&
                 Number.isFinite(before.hp) && before.hp > 0 &&
-                before.hp <= (hasShield(before) ? shieldFollowUpLimit : limit));
+                before.hp <= maxDamageAfterShields(StateDiff.countDivineShields(before)));
         for (const { side, card: before } of possibleDeaths) {
             const hasReplacementCandidates = diff.enteredBoard.some(entry =>
                 entry.side === side && includesMinion(entry.side, entry.card.uid)
@@ -243,7 +243,7 @@ const AbilityInterpreter = (() => {
             const hasSummoner = possibleDeaths.some(entry => entry.side === side &&
                 (entry.card.mechanics ?? []).some(isSummonDeathrattle));
             if (!hasReplacementCandidates || hasSummoner) {
-                minions.push({ before, after: null, damage: before.hp, shieldBroken: hasShield(before) });
+                minions.push({ before, after: null, damage: before.hp, shieldBroken: StateDiff.countDivineShields(before) > 0 });
             }
         }
 
@@ -276,8 +276,9 @@ const AbilityInterpreter = (() => {
 
         function afterHit(card, damage) {
             if (damage === 0) return card;
-            if (hasShield(card)) {
-                return { ...card, mechanics: card.mechanics.filter(mechanic => !isShield(mechanic)) };
+            const shields = StateDiff.countDivineShields(card);
+            if (shields) {
+                return { ...card, mechanics: StateDiff.formatDivineShields(card.mechanics, shields - 1) };
             }
             return card.hp > damage ? { ...card, hp: card.hp - damage } : null;
         }
@@ -325,7 +326,7 @@ const AbilityInterpreter = (() => {
             if (!beforeBlast || plan.minions.some(target => String(target.before.uid) === uid)) continue;
             const after = finalBoard.find(card => String(card.uid) === uid);
             if (!after || after.id !== beforeBlast.id || after.hp !== beforeBlast.hp ||
-                hasShield(after) !== hasShield(beforeBlast)) return null;
+                StateDiff.countDivineShields(after) !== StateDiff.countDivineShields(beforeBlast)) return null;
         }
         // A predicted departure can be a death only if either hit accounts for it.
         const blastDeaths = new Set(plan.minions.filter(target => !target.after).map(target => String(target.before.uid)));
@@ -335,38 +336,52 @@ const AbilityInterpreter = (() => {
         return { intermediate, sourceUID: source.uid, plan };
     }
 
-    function divineShieldBattlecry(event, card, previous, current) {
-        if (event.action.type !== "PLAY" || !card || !isOnlyFreshAction(event, previous, current)) return [];
+    function mechanicGrantBattlecry(event, card, previous, current) {
+        if (event.action.type !== "PLAY" || !card || !isOnlyFreshAction(event, previous, current)) return null;
 
         const battlecry = (card.mechanics ?? []).find(text => /^Battlecry\s*:/i.test(text));
-        const grant = battlecry?.match(
-            /^Battlecry\s*:\s*(?:Give (?:a )?Divine Shield to (.+?)|Give (.+?) (?:a )?Divine Shield)\.?$/i
+        const grant = battlecry?.replace(/\bthe (Taunt|Stealth) (?:mechanic|ability)\b/gi, "$1").match(
+            /^Battlecry\s*:\s*(?:(?:Give|Grant) (?:a )?(Divine Shield|Taunt|Stealth) to (.+?)|(?:Give|Grant) (.+?) (?:a )?(Divine Shield|Taunt|Stealth)|(.+?) (?:gains?|gets?|receives?) (?:a )?(Divine Shield|Taunt|Stealth))\.?$/i
         );
-        if (!grant) return [];
+        if (!grant) return null;
 
-        const targetText = grant[1] ?? grant[2];
+        const mechanicText = (grant[1] ?? grant[4] ?? grant[6]).toLowerCase();
+        const mechanic = ["Divine Shield", "Taunt", "Stealth"].find(name => name.toLowerCase() === mechanicText);
+        const targetText = grant[2] ?? grant[3] ?? grant[5];
         const random = /^(?:(?:a|one|1) )?random (other )?friendly minion$/i.exec(targetText);
         const group = /^(?:all (other )?friendly|your( other)?) minions$/i.exec(targetText);
-        if (!random && !group) return [];
-        const excludesSource = Boolean(random?.[1] || group?.[1] || group?.[2]);
+        const leftmost = /^(?:(?:your|the) )?left[ -]?most(?: (other))?(?: friendly)? minion(?: on your (?:board|side(?: of the board)?))?$|^(?:your |the )?minion (?:on|to) the (?:far )?left(?: of your board)?$/i.exec(targetText);
+        if (!random && !group && !leftmost) return null;
+        const excludesSource = Boolean(random?.[1] || group?.[1] || group?.[2] || leftmost?.[1]);
 
-        const side = event.from === current.opponent.username ? "enemy" : "friendly";
+        const friendly = event.from !== current.opponent.username;
         const sourceUID = String(card.uid);
-        const diff = StateDiff.compare(previous, current);
-        const movedUIDs = new Set(diff.ownershipChanged.map(change => String(change.uid)));
-        const targets = diff.modified.filter(change =>
-            change.side === side && !change.changes.cardId && !movedUIDs.has(String(change.uid)) &&
-            (!excludesSource || String(change.uid) !== sourceUID) &&
-            !hasShield(change.before) && change.changes.mechanics?.gained.some(isShield)
-        ).map(change => change.after);
+        const before = friendly ? previous.board : previous.opponent.board;
+        const after = friendly ? current.board : current.opponent.board;
+        const includesCard = minion => !excludesSource || String(minion.uid) !== sourceUID;
+        const mechanicValue = minion => mechanic === "Divine Shield" ? StateDiff.countDivineShields(minion) :
+            (minion.mechanics ?? []).includes(mechanic) || (mechanic === "Stealth" && minion.state === "STEALTH");
+        const beforeByUID = new Map(before.map(minion => [String(minion.uid), minion]));
 
-        if (side === "friendly" && !excludesSource && hasShield(card) &&
-            diff.enteredBoard.some(entry => entry.side === side && String(entry.card.uid) === sourceUID)) {
-            const fromHand = previous.hand.find(entry => String(entry.uid) === sourceUID);
-            if (fromHand && fromHand.id === card.id && !hasShield(fromHand)) targets.push(card);
+        const targets = after.flatMap(minion => {
+            if (!includesCard(minion)) return [];
+            const uid = String(minion.uid);
+            const old = beforeByUID.get(uid) ?? (friendly && uid === sourceUID
+                ? previous.hand.find(entry => String(entry.uid) === uid)
+                : null);
+            if (!old || old.id !== minion.id) return [];
+            const before = mechanicValue(old);
+            return mechanicValue(minion) > before ? [{ card: minion, before }] : [];
+        });
+        if (!targets.length || ((random || leftmost) && targets.length !== 1)) return null;
+        if (leftmost) {
+            const uid = String(targets[0].card.uid);
+            const wasLeftmost = String(before.find(includesCard)?.uid) === uid;
+            const isLeftmost = String(after.find(includesCard)?.uid) === uid;
+            if (!wasLeftmost && !isLeftmost) return null;
         }
 
-        return random && targets.length !== 1 ? [] : targets;
+        return { mechanic, targets };
     }
 
     function statBuffs(event, previous, current) {
@@ -415,6 +430,6 @@ const AbilityInterpreter = (() => {
     }
     return {
         isOnlyFreshAction, heroBattlecry, areaDamageBattlecry, areaDamageAfterHeroPower,
-        areaDamageAtTurnEnd, areaDamageDeathrattle, destructionBattlecry, divineShieldBattlecry, statBuffs
+        areaDamageAtTurnEnd, areaDamageDeathrattle, destructionBattlecry, mechanicGrantBattlecry, statBuffs
     };
 })();
