@@ -170,6 +170,39 @@
     flex-shrink: 0;
 }
 
+.game-container .card-draw-pending {
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.game-container .draw-flight {
+    position: absolute;
+    z-index: 1680;
+    perspective: 65cqh;
+    pointer-events: none;
+    will-change: transform, opacity;
+}
+
+.game-container .draw-flight-card {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    transform-style: preserve-3d;
+}
+
+.game-container .draw-flight .draw-flight-face {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    backface-visibility: hidden;
+}
+
+.game-container .draw-flight-front {
+    transform: rotateY(180deg);
+}
+
 /* Shared control positioning */
 
 #end-turn-button,

@@ -7,6 +7,26 @@ const AbilityInterpreter = (() => {
         return fresh.length === 1 && String(fresh[0].id) === String(event.id);
     }
 
+    function turnDraws(previous, current) {
+        if (!previous || typeof previous.yourTurn !== "boolean" || current.yourTurn !== !previous.yourTurn) {
+            return null;
+        }
+        const side = current.yourTurn ? "friendly" : "enemy";
+        const diff = StateDiff.compare(previous, current);
+        const count = -(diff.heroes[side].deckSize?.delta ?? 0);
+        if (!Number.isSafeInteger(count) || count <= 0) return null;
+
+        if (side === "friendly") {
+            const { added, removed } = diff.hands.friendly;
+            if (added.length !== count || removed.length) return null;
+            return { side, keys: added.map(card => String(card.uid)) };
+        }
+
+        const size = diff.hands.enemy.size;
+        if (size?.delta !== count || !Number.isSafeInteger(size.before) || size.before < 0) return null;
+        return { side, keys: Array.from({ length: count }, (_, offset) => size.before + offset) };
+    }
+
     function heroBattlecry(event, card, previous, current) {
         if (event.action.type !== "PLAY" || !card || !isOnlyFreshAction(event, previous, current)) {
             return null;
@@ -544,7 +564,7 @@ const AbilityInterpreter = (() => {
         return result;
     }
     return {
-        isOnlyFreshAction, heroBattlecry, areaDamageBattlecry, areaDamageAfterHeroPower,
+        isOnlyFreshAction, turnDraws, heroBattlecry, areaDamageBattlecry, areaDamageAfterHeroPower,
         areaDamageAtTurnEnd, areaDamageDeathrattle, destructionBattlecry, mechanicGrantBattlecry,
         silenceBattlecry, setStatsBattlecry, statBuffs
     };

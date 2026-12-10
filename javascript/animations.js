@@ -7,6 +7,7 @@ const GameAnimations = (() => {
 
     const pendingSummons = new Set();
     const pendingControlTransfers = new Set();
+    const pendingCardDraws = { friendly: new Map(), enemy: new Map() };
     const activeSummons = new Map();
     const preparedDeathrattles = new Set();
     let lastObservedEnemyHeroAttack = null;
@@ -29,6 +30,7 @@ const GameAnimations = (() => {
         playSilenceBurst,
         createMinionPullProxy,
         playMinionPull,
+        playCardDraw,
         playDestructionWave,
         playFelWave,
         playDisintegration,
@@ -41,6 +43,54 @@ const GameAnimations = (() => {
 
     function isSummonPending(uid) {
         return pendingSummons.has(String(uid));
+    }
+
+    function prepareTurnDraws(current, previous) {
+        const handUIDs = new Set(current.hand.map(card => String(card.uid)));
+        for (const uid of pendingCardDraws.friendly.keys()) {
+            if (!handUIDs.has(uid)) pendingCardDraws.friendly.delete(uid);
+        }
+        for (const index of pendingCardDraws.enemy.keys()) {
+            if (index >= current.opponent.handSize) pendingCardDraws.enemy.delete(index);
+        }
+
+        const plan = AbilityInterpreter.turnDraws(previous, current);
+        if (!plan) return;
+        const pending = pendingCardDraws[plan.side];
+        const draws = [];
+        for (const key of plan.keys) {
+            if (pending.has(key)) continue;
+            const draw = { key };
+            pending.set(key, draw);
+            draws.push(draw);
+        }
+        if (draws.length) enqueue("CARD_DRAW", { side: plan.side, draws });
+    }
+
+    function getDrawSlot(side, key) {
+        if (side === "enemy") return document.getElementById("enemy-cards")?.children[key];
+        const card = document.getElementById(key);
+        return card?.parentElement?.id === "friendly-cards" ? card : null;
+    }
+
+    async function playTurnDraws({ side, draws }) {
+        await Promise.resolve();
+        const pending = pendingCardDraws[side];
+        const results = await Promise.allSettled(draws.map(async (draw, index) => {
+            try {
+                if (index > 0) await new Promise(resolve => setTimeout(resolve, index * 120));
+                if (pending.get(draw.key) !== draw) return;
+                const deck = document.getElementById(`card-left-${side}`);
+                await playCardDraw(deck, getDrawSlot(side, draw.key), side === "friendly");
+            } finally {
+                if (pending.get(draw.key) === draw) {
+                    pending.delete(draw.key);
+                    getDrawSlot(side, draw.key)?.classList.remove("card-draw-pending");
+                }
+            }
+        }));
+        const failed = results.find(result => result.status === "rejected");
+        if (failed) throw failed.reason;
     }
 
     function queueEnemySummon(card) {
@@ -1680,6 +1730,7 @@ const GameAnimations = (() => {
         });
 
         AnimationQueue.register("CARD_REVEAL", playEnemySummon);
+        AnimationQueue.register("CARD_DRAW", playTurnDraws);
 
         AnimationQueue.register("AREA_DAMAGE", playAreaDamage);
 
@@ -1698,6 +1749,8 @@ const GameAnimations = (() => {
 
     return {
         process,
+        prepareTurnDraws,
+        isCardDrawPending: (side, key) => pendingCardDraws[side].has(key),
         queueOpponentFinisher,
         getDisplayedHealth,
         getDisplayedShield,

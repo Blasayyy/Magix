@@ -1,7 +1,7 @@
 # Magix — roadmap and next session
 
 ## Current checkpoint
-The user validated Step 21.17 Confusion stars and the cross-board pull in the browser. The separate double-Deathrattle follow-up still awaits verification. Step 21.16 was validated and pushed as 63b9ce2.
+The user validated Step 21.18 normal turn draws in the browser. The separate double-Deathrattle follow-up still awaits verification. Step 21.17 Confusion was pushed as e2c1f2b.
 
 ## Completed
 - API compatibility, polling, action throttling, victory/defeat screen.
@@ -26,9 +26,10 @@ The user validated Step 21.17 Confusion stars and the cross-board pull in the br
 - Silence fixtures cover observed losses on both sides, held visuals and stats, persistent marks, hover text, and cleanup on errors or minion replacement.
 - Set-stat fixtures cover increases, decreases, damaged HP under a new maximum, both boards, and cleanup after a failed effect.
 - Confusion fixtures cover state and mechanic markers, either caster, ambiguous targets, status removal, and cross-board pull timing and cleanup.
+- Normal turn draw fixtures cover matching hand and deck changes, the friendly flip, private enemy draws, staggering, and cleanup after an animation failure.
 
 ## Recommended next increments (proposed, not mandatory)
-1. Step 21.18: animate card draws using observed hand and deck changes. Preserve hidden enemy card identities.
+1. Step 21.19: extend the same draw effect to Battlecries that explicitly draw cards. Keep generated cards and ambiguous hand changes out of draw attribution.
 2. Continue with other hand/deck effects, control/transform, mana and hero-power refresh as their server behavior is verified.
 3. Regression/performance pass: lethal event race, multiple events, rapid turns, pending cleanup, debug log reduction, responsive ultrawide and smaller screens, interaction readiness including Cannot attack. User chooses further polish.
 

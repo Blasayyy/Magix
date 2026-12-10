@@ -472,6 +472,70 @@ const AnimationEffects = (() => {
             .finally(() => aura.remove());
     }
 
+    async function playCardDraw(deck, slot, showFront) {
+        const container = document.querySelector(".game-container");
+        if (!container || !deck?.isConnected || !slot?.isConnected) return;
+
+        const board = container.getBoundingClientRect();
+        const start = deck.getBoundingClientRect();
+        const end = slot.getBoundingClientRect();
+        if (!end.width || !end.height) return;
+
+        const startX = start.left + start.width / 2 - end.width / 2;
+        const startY = start.top + start.height / 2 - end.height / 2;
+        const dx = end.left - startX;
+        const dy = end.top - startY;
+        const arc = board.height * (showFront ? -0.1 : 0.06);
+
+        const flight = document.createElement("div");
+        flight.className = "draw-flight";
+        flight.setAttribute("aria-hidden", "true");
+        flight.style.left = `${startX - board.left}px`;
+        flight.style.top = `${startY - board.top}px`;
+        flight.style.width = `${end.width}px`;
+        flight.style.height = `${end.height}px`;
+
+        const card = document.createElement("div");
+        card.className = "draw-flight-card";
+        const back = document.createElement("div");
+        back.className = "cardback draw-flight-face";
+        card.appendChild(back);
+        if (showFront) {
+            const front = slot.cloneNode(true);
+            front.removeAttribute("id");
+            front.draggable = false;
+            front.classList.remove("card-draw-pending");
+            front.classList.add("draw-flight-face", "draw-flight-front");
+            front.style.margin = "0";
+            card.appendChild(front);
+        }
+        flight.appendChild(card);
+        container.appendChild(flight);
+
+        try {
+            const timing = { duration: 530, fill: "forwards", easing: "ease-out" };
+            const movement = flight.animate([
+                { transform: "translate(0, 0) rotate(12deg) scale(0.35)", opacity: 0 },
+                { transform: `translate(${dx * 0.24}px, ${dy * 0.24 + arc}px) rotate(-9deg) scale(0.78)`, opacity: 1, offset: 0.36 },
+                { transform: `translate(${dx * 0.86}px, ${dy * 0.86 + arc * 0.35}px) rotate(-4deg) scale(1.06)`, opacity: 1, offset: 0.8 },
+                { transform: `translate(${dx}px, ${dy}px) scale(1)`, opacity: 1 }
+            ], timing);
+            if (showFront) {
+                const flip = card.animate([
+                    { transform: "rotateY(0deg)" },
+                    { transform: "rotateY(0deg)", offset: 0.42 },
+                    { transform: "rotateY(180deg)", offset: 0.82 },
+                    { transform: "rotateY(180deg)" }
+                ], timing);
+                await Promise.all([movement.finished, flip.finished]);
+            } else {
+                await movement.finished;
+            }
+        } finally {
+            flight.remove();
+        }
+    }
+
     function createMinionPullProxy(source) {
         const container = document.querySelector(".game-container");
         if (!container || !source?.isConnected ||
@@ -1280,6 +1344,7 @@ const AnimationEffects = (() => {
         playHealingEffect,
         playBuffPulse,
         playSilenceBurst,
+        playCardDraw,
         createMinionPullProxy,
         playMinionPull,
         playBuffTransfer,

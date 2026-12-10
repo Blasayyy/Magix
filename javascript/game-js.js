@@ -1,5 +1,4 @@
 let initialParamsSet = false;
-let currentHandSizeEnemy = -1;
 let currentBoardSizeFriendly = -1;
 let currentHand = [];
 let currentBoard = [];
@@ -49,6 +48,7 @@ window.addEventListener("load", () => {
     });
 
     GameState.subscribe(GameEvents.process);
+    GameState.subscribe(GameAnimations.prepareTurnDraws);
     GameState.subscribe(renderGameState);
 
     setTimeout(state, 1000);   
@@ -141,19 +141,18 @@ const renderGameState = (data) => {
 
 
 const displayEnemyCards = numCards => {
-    let container = document.getElementById("enemy-cards");
-    if(currentHandSizeEnemy != numCards){
-        while(container.firstChild){
-            container.removeChild(container.lastChild);
-        }
-
-        for(let i = 0; i < numCards; i++){
-            let cardDiv = document.createElement("div");
-            cardDiv.className = "cardback";
-            container.appendChild(cardDiv);
-        }
-        currentHandSizeEnemy = numCards;
+    const container = document.getElementById("enemy-cards");
+    const count = Number(numCards);
+    const handSize = Number.isSafeInteger(count) && count > 0 ? count : 0;
+    while (container.children.length > handSize) container.lastElementChild.remove();
+    while (container.children.length < handSize) {
+        const card = document.createElement("div");
+        card.className = "cardback";
+        container.appendChild(card);
     }
+    Array.from(container.children).forEach((card, index) => {
+        card.classList.toggle("card-draw-pending", GameAnimations.isCardDrawPending("enemy", index));
+    });
 }
 
 const displayFriendlyHand = hand => {
@@ -169,6 +168,7 @@ const displayFriendlyHand = hand => {
         // Update existing cards
         (element, card) => {
             BoardRenderer.updateStats(element, card);
+            element.classList.toggle("card-draw-pending", GameAnimations.isCardDrawPending("friendly", String(card.uid)));
 
             element.style.margin = hand.length >= 7
                 ? "0 -2cqh"
