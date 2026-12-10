@@ -277,6 +277,14 @@ const AnimationEffects = (() => {
     }
 
     async function playArcaneMissile(source, target, index) {
+        return playPowerProjectile(source, target, index, "arcane-missile");
+    }
+
+    async function playFelBlade(source, target, index, converging) {
+        return playPowerProjectile(source, target, index, "fel-blade", converging);
+    }
+
+    async function playPowerProjectile(source, target, index, style, converging = false) {
         const container = document.querySelector(".game-container");
         if (!container || !source?.isConnected || !target?.isConnected) return;
 
@@ -288,19 +296,37 @@ const AnimationEffects = (() => {
         const dx = end.left + end.width / 2 - board.left - x;
         const dy = end.top + end.height / 2 - board.top - y;
         const distance = Math.hypot(dx, dy) || 1;
-        const bend = board.height * [0.09, -0.075, 0.045][index % 3];
+        const fel = style === "fel-blade";
+        const bend = board.height * (fel ? [0.13, -0.12] : [0.09, -0.075, 0.045])[index % (fel ? 2 : 3)];
         const curveX = -dy / distance * bend;
         const curveY = dx / distance * bend;
-        const duration = 365;
+        const duration = fel ? 300 : 365;
         const heading = Math.atan2(dy, dx);
+        const flank = index === 0 ? -1 : 1;
+        const sweepX = board.height * 0.18 * flank;
+        const artAngle = fel ? 9 : 14;
 
         function point(t) {
-            const tangent = Math.atan2(dy + curveY * 4 * (1 - 2 * t), dx + curveX * 4 * (1 - 2 * t));
+            let px = dx * t + curveX * 4 * t * (1 - t);
+            let py = dy * t + curveY * 4 * t * (1 - t);
+            let vx = dx + curveX * 4 * (1 - 2 * t);
+            let vy = dy + curveY * 4 * (1 - 2 * t);
+            if (converging) {
+                // The last control point makes the two blades arrive from opposite
+                // horizontal sides of the target, independent of button position.
+                const a = 1 - t;
+                const firstX = dx * 0.25 + sweepX;
+                const firstY = dy * 0.3;
+                const lastX = dx + sweepX;
+                px = 3 * a * a * t * firstX + 3 * a * t * t * lastX + t * t * t * dx;
+                py = 3 * a * a * t * firstY + 3 * a * t * t * dy + t * t * t * dy;
+                vx = 3 * a * a * firstX + 6 * a * t * (lastX - firstX) + 3 * t * t * (dx - lastX);
+                vy = 3 * a * a * firstY + 6 * a * t * (dy - firstY);
+            }
+            const tangent = Math.atan2(vy, vx);
             const turn = Math.atan2(Math.sin(tangent - heading), Math.cos(tangent - heading));
             return {
-                x: dx * t + curveX * 4 * t * (1 - t),
-                y: dy * t + curveY * 4 * t * (1 - t),
-                angle: (heading + turn) * 180 / Math.PI + 14
+                x: px, y: py, angle: (heading + turn) * 180 / Math.PI + artAngle
             };
         }
 
@@ -313,7 +339,7 @@ const AnimationEffects = (() => {
             return effect;
         }
 
-        const projectile = addEffect("arcane-missile", x, y);
+        const projectile = addEffect(style, x, y);
         const particles = [];
         try {
             const frames = Array.from({ length: 13 }, (_, step) => {
@@ -328,7 +354,7 @@ const AnimationEffects = (() => {
             for (let step = 1; step <= 8; step++) {
                 const progress = step / 10;
                 const frame = point(progress);
-                const spark = addEffect("arcane-missile-spark", x + frame.x, y + frame.y);
+                const spark = addEffect(`${style}-spark`, x + frame.x, y + frame.y);
                 particles.push(spark);
                 spark.animate([
                     { transform: "translate(-50%, -50%) scale(1)", opacity: 0.85 },
@@ -338,14 +364,15 @@ const AnimationEffects = (() => {
             }
             await projectile.animate(frames, { duration, easing: "linear" }).finished;
 
-            const flash = addEffect("arcane-missile-flash", x + dx, y + dy);
+            const flash = addEffect(converging && index === 1
+                ? "fel-blade-flash fel-blade-flash--reverse" : `${style}-flash`, x + dx, y + dy);
             particles.push(flash);
             flash.animate([
                 { transform: "translate(-50%, -50%) scale(0.25)", opacity: 1 },
                 { transform: "translate(-50%, -50%) scale(1.2)", opacity: 0 }
             ], { duration: 255, easing: "ease-out" }).finished.catch(() => {}).finally(() => flash.remove());
             for (let step = 0; step < 5; step++) {
-                const spark = addEffect("arcane-missile-spark", x + dx, y + dy);
+                const spark = addEffect(`${style}-spark`, x + dx, y + dy);
                 particles.push(spark);
                 const angle = (step * 2 * Math.PI / 5) + index;
                 spark.animate([
@@ -1484,6 +1511,7 @@ const AnimationEffects = (() => {
 
     return {
         playArcaneMissile,
+        playFelBlade,
         playFireball,
         playHealingEffect,
         playBuffPulse,

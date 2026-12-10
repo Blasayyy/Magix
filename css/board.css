@@ -1370,10 +1370,43 @@
     scale: 1.6;
 }
 
-.game-container :is(.arcane-missile, .arcane-missile-spark, .arcane-missile-flash) {
+.game-container :is(.arcane-missile, .arcane-missile-spark, .arcane-missile-flash, .fel-blade, .fel-blade-spark, .fel-blade-flash) {
     position: absolute;
     pointer-events: none;
     z-index: 1730;
+}
+
+.game-container .fel-blade {
+    width: 11cqh;
+    height: 7cqh;
+    background: url("../images/fel-blade.webp") center / contain no-repeat;
+    filter: drop-shadow(0 0 0.65cqh #70ef39);
+}
+
+.game-container .fel-blade-spark {
+    width: 1.35cqh;
+    height: 1.35cqh;
+    opacity: 0;
+    background: radial-gradient(circle, #f7ffb1, #90ff41 28%, transparent 73%);
+}
+
+.game-container .fel-blade-flash {
+    width: 10cqh;
+    height: 10cqh;
+    background: radial-gradient(circle, #ecffbd 5%, #a8ff5999 28%, transparent 66%);
+}
+
+.game-container .fel-blade-flash::after {
+    content: "";
+    position: absolute;
+    inset: 43% 0;
+    transform: rotate(var(--fel-slash-angle, -42deg));
+    background: linear-gradient(90deg, transparent, #85fa2e 16%, #f1ffb9, #6be237 85%, transparent);
+    clip-path: polygon(0 65%, 100% 20%, 88% 59%, 14% 91%);
+}
+
+.game-container .fel-blade-flash--reverse {
+    --fel-slash-angle: 42deg;
 }
 
 .game-container .arcane-missile {

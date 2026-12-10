@@ -30,6 +30,7 @@ const GameAnimations = (() => {
     const {
         playFireball,
         playArcaneMissile,
+        playFelBlade,
         playHealingEffect,
         playBuffPulse,
         playBuffTransfer,
@@ -1465,19 +1466,30 @@ const GameAnimations = (() => {
             });
         }
 
-        let areaBefore = utility?.areaBefore ?? previous;
-        if (caster.heroClass === "Mage") {
-            const missiles = AbilityInterpreter.arcaneMissiles(event, previous, current, side);
-            if (missiles) queueAreaDamage(event, missiles, current, previous, buttonID);
-            if (missiles?.leech) {
-                const { leech } = missiles;
+        const areaBefore = utility?.areaBefore ?? previous;
+        if (caster.heroClass === "Mage" || caster.heroClass === "DemonHunter") {
+            const power = caster.heroClass === "Mage"
+                ? AbilityInterpreter.arcaneMissiles(event, previous, current, side)
+                : AbilityInterpreter.felCleave(event, previous, current, side);
+            if (power?.areaPlan) {
+                const { areaPlan, areaBefore: between, areaSourceUID, areaFirst } = power;
+                if (areaFirst) {
+                    queueAreaDamage(event, areaPlan, between, previous, areaSourceUID);
+                    queueAreaDamage(event, power, current, between, buttonID);
+                } else {
+                    queueAreaDamage(event, power, between, previous, buttonID);
+                    queueAreaDamage(event, areaPlan, current, between, areaSourceUID);
+                }
+                return;
+            }
+            if (power) queueAreaDamage(event, power, current, previous, buttonID);
+            if (power?.leech) {
+                const { leech } = power;
                 enqueue("HERO_BATTLECRY", {
                     ...leech, damage: holdHeroChange(leech.damage), healing: holdHeroChange(leech.healing)
                 });
             }
-            // Animate secondary damage only when the snapshot supports a distinct total.
-            if (!missiles?.areaBefore) return;
-            areaBefore = missiles.areaBefore;
+            return;
         }
 
         const triggered = AbilityInterpreter.areaDamageAfterHeroPower(event, areaBefore, current);
@@ -1725,7 +1737,17 @@ const GameAnimations = (() => {
                 await playMissiles();
                 return;
             }
-            if (visual === "fel-wave") {
+            if (visual === "fel-cleave") {
+                const button = document.getElementById(sourceUID);
+                const destinations = [...targets.map(target => target.element), ...heroHits.map(hit =>
+                    document.getElementById(`${hit.side}-hero`))];
+                const converging = destinations.length === 1;
+                const bladeTargets = converging ? [destinations[0], destinations[0]] : destinations;
+                const flights = await Promise.allSettled(bladeTargets.map((target, index) =>
+                    playFelBlade(button, target, index, converging)));
+                const failed = flights.find(flight => flight.status === "rejected");
+                if (failed) throw failed.reason;
+            } else if (visual === "fel-wave") {
                 if (waveOrigins.length) {
                     for (const [index, { uid, rect }] of waveOrigins.entries()) {
                         if (index > 0) await new Promise(resolve => setTimeout(resolve, 120));
@@ -1744,8 +1766,10 @@ const GameAnimations = (() => {
             }
 
             // Give the effect time to spread before applying damage.
-            const impactDelay = visual === "fel-wave" ? 350 : 250;
-            await new Promise(resolve => setTimeout(resolve, impactDelay));
+            if (visual !== "fel-cleave") {
+                const impactDelay = visual === "fel-wave" ? 350 : 250;
+                await new Promise(resolve => setTimeout(resolve, impactDelay));
+            }
 
             heroHits.forEach(hit => showHeroHealthChange(hit));
             for (const target of targets) {

@@ -93,6 +93,9 @@ function loadClient({ failFire = false, realCombat = false, failPowerTransfer = 
                 powerEffects.push(["missile", button.id, target.id, index]);
                 if (failArcane) throw new Error("missile failed");
             },
+            async playFelBlade(button, target, index, converging) {
+                powerEffects.push(["blade", button.id, target.id, index, converging]);
+            },
             playBuffPulse: (element, variant) => powerEffects.push(["charge", element.id, variant]),
             async playBuffTransfer(button, target, variant, destination) {
                 powerEffects.push(["transfer", button.id, target.id, variant, destination?.left]);
@@ -940,6 +943,101 @@ test("Mage plays three missiles before the minion's leech on either side, with o
         assert.equal(elements.get(`${opposing}-hp`).textContent, 17);
         assert.deepEqual(errors, []);
     }
+});
+
+test("Mage separates stacked one- and two-damage triggers from missiles on a populated board", async () => {
+    const { GameState, GameEvents, GameAnimations, addMinion, visuals, areaEffects, errors } = loadClient();
+    const first = minion(3, 5, [shield]);
+    const middle = minion(4, 5);
+    const { previous, current } = mageSnapshots({
+        before: [first, middle], after: [{ ...first, hp: 2, mechanics: [] }, { ...middle, hp: 2 }], heroHP: [20, 15]
+    });
+    previous.board = [
+        minion(1, 2, ["After using Hero Power: Deal 1HP to all enemies."]),
+        minion(2, 2, ["After using your Hero Power, deal 2 damage to all enemies."])
+    ];
+    current.board = previous.board;
+    previous.board.forEach(card => addMinion(card, "friendly"));
+    previous.opponent.board.forEach(card => addMinion(card, "enemy"));
+    GameEvents.subscribe(GameAnimations.process);
+    GameState.subscribe(GameEvents.process);
+    GameState.update(previous);
+    GameState.update(current);
+    assert.equal(GameAnimations.getDisplayedHealth(3, 2), 5);
+    await GameAnimations.waitUntilIdle();
+    assert.deepEqual(visuals, [
+        ["shield break", "3"], ["shield removed", "3"], ["damage", "enemy-hero", 1], ["damage", "enemy-hero", 1],
+        ["damage", "enemy-hero", 3], ["damage", "3", 3], ["damage", "4", 3]
+    ]);
+    assert.deepEqual(areaEffects, [["fire", "3"], ["fire", "4"], ["fire", "enemy-hero"]]);
+    assert.deepEqual(errors, []);
+});
+
+test("Mage can separate a fire trigger that must break the shield before a missile can deal damage", () => {
+    const { AbilityInterpreter } = loadClient();
+    const victim = minion(3, 5, [shield]);
+    const { event, previous, current } = mageSnapshots({
+        before: [victim], after: [{ ...victim, hp: 4, mechanics: [] }], heroHP: [20, 16]
+    });
+    previous.board = current.board = [minion(1, 2, ["After using your Hero Power, deal 2 damage to all enemies."])];
+    const plan = AbilityInterpreter.arcaneMissiles(event, previous, current, "friendly");
+    assert.equal(plan.areaFirst, true);
+    assert.equal(plan.areaPlan.minions[0].shieldBroken, true);
+    assert.equal(plan.minions[0].damage, 1);
+    assert.equal(plan.heroes[0].delta, -2);
+});
+
+test("Fel Cleave sweeps both edges or converges on a lone target for one damage event", async () => {
+    for (const enemy of [false, true]) {
+        for (const count of [0, 1, 3]) {
+            const { GameState, GameEvents, GameAnimations, addMinion, visuals, powerEffects, errors } = loadClient();
+            const cards = Array.from({ length: count }, (_, index) => minion(3 + index, 5, count === 3 && index === 0 ? [shield] : []));
+            const after = cards.map((card, index) => {
+                if (count === 1) return { ...card, hp: 3 };
+                if (index === 0) return { ...card, mechanics: [] };
+                return index === count - 1 ? { ...card, hp: 4 } : card;
+            });
+            const { previous, current } = mageSnapshots({ enemy, before: cards, after, heroHP: [20, count ? 20 : 17] });
+            for (const snapshot of [previous, current]) (enemy ? snapshot.opponent : snapshot).heroClass = "DemonHunter";
+            const victim = enemy ? "friendly" : "enemy";
+            const button = enemy ? "enemy-hero-power" : "hero-power";
+            cards.forEach(card => addMinion(card, victim));
+            GameEvents.subscribe(GameAnimations.process);
+            GameState.subscribe(GameEvents.process);
+            GameState.update(previous);
+            GameState.update(current);
+            await GameAnimations.waitUntilIdle();
+            const loneTarget = count ? "3" : `${victim}-hero`;
+            const targetUIDs = count === 3 ? ["3", "5"] : [loneTarget, loneTarget];
+            assert.deepEqual(powerEffects, [
+                ["charge", button, "power-fel"], ...targetUIDs.map((uid, index) => ["blade", button, uid, index, count < 2])
+            ]);
+            assert.deepEqual(visuals.at(-1), ["damage", targetUIDs.at(-1), count === 3 ? 1 : count === 1 ? 2 : 3]);
+            if (count < 2) assert.equal(visuals.length, 1);
+            assert.deepEqual(errors, []);
+        }
+    }
+});
+
+test("Fel Cleave preserves a separate after-Hero-Power area trigger", async () => {
+    const { GameState, GameEvents, GameAnimations, addMinion, areaEffects, visuals, powerEffects, errors } = loadClient();
+    const cards = [3, 4, 5].map(uid => minion(uid, 4));
+    const { previous, current } = mageSnapshots({
+        before: cards, after: cards.map(card => ({ ...card, hp: card.uid === 4 ? 2 : 1 })), heroHP: [20, 18]
+    });
+    previous.heroClass = current.heroClass = "DemonHunter";
+    previous.board = current.board = [minion(1, 2, ["After using Hero Power: Deal 2 damage to all enemies."])];
+    previous.board.forEach(card => addMinion(card, "friendly"));
+    cards.forEach(card => addMinion(card, "enemy"));
+    GameEvents.subscribe(GameAnimations.process);
+    GameState.subscribe(GameEvents.process);
+    GameState.update(previous);
+    GameState.update(current);
+    await GameAnimations.waitUntilIdle();
+    assert.deepEqual(powerEffects.map(effect => effect[0]), ["charge", "blade", "blade"]);
+    assert.deepEqual(visuals.slice(0, 2), [["damage", "3", 1], ["damage", "5", 1]]);
+    assert.deepEqual(areaEffects, [["fire", "3"], ["fire", "4"], ["fire", "5"], ["fire", "enemy-hero"]]);
+    assert.deepEqual(errors, []);
 });
 
 function turnEndSnapshots({ enemy = false } = {}) {

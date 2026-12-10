@@ -525,7 +525,6 @@ const AbilityInterpreter = (() => {
         if (health && (!Number.isSafeInteger(health.delta) || health.delta >= 0 || health.after < 0)) return null;
         const minionHits = minions.reduce((sum, hit) => sum + hit.damage + hit.shields, 0);
         let leech;
-        let areaBefore;
         if (hasLeech) {
             // Leech only targets the hero. Confirm the three missile impacts first,
             // then assign the remaining observed hero loss to the known trigger.
@@ -542,23 +541,167 @@ const AbilityInterpreter = (() => {
             health = heroMissiles ? { ...health, after: afterMissiles, delta: -heroMissiles } : null;
         } else if (powerTriggers.length) {
             const triggers = readEnemyAreaTriggers(caster.board, afterHeroPower);
-            if (triggers.length !== powerTriggers.length || victim.board.length || diff.enteredBoard.length || !health) return null;
-
-            // An empty opposing board forces all missiles onto the hero, so known secondary
-            // damage can be separated if both portions account for the final total.
-            const afterMissiles = Math.max(0, health.before - 3);
-            const secondaryDamage = triggers.reduce((sum, trigger) => sum + (trigger.hitsHero ? trigger.amount : 0), 0);
-            if (health.after !== Math.max(0, afterMissiles - secondaryDamage)) return null;
-            areaBefore = enemySide === "friendly"
-                ? { ...previous, hp: afterMissiles }
-                : { ...previous, opponent: { ...previous.opponent, hp: afterMissiles } };
-            health = { ...health, after: afterMissiles, delta: afterMissiles - health.before };
+            if (triggers.length !== powerTriggers.length) return null;
+            const victimAfter = enemySide === "friendly" ? current : current.opponent;
+            return splitProjectileArea(previous, victim, victimAfter, enemySide, triggers);
         }
         const heroes = health ? [{ ...health, side: enemySide }] : [];
         const hits = minionHits - (health?.delta ?? 0);
         if (hits !== 3 && !(hits > 0 && hits < 3 && health?.after === 0)) return null;
 
-        return { minions, heroes, visual: "arcane-missiles", areaBefore, leech };
+        return { minions, heroes, visual: "arcane-missiles", leech };
+    }
+
+    function splitProjectileArea(previous, victim, victimAfter, side, triggers, cleave = false, areaFirst = false) {
+        if (![victim.hp, victimAfter.hp].every(Number.isSafeInteger) || victim.hp <= 0) return null;
+        const finalBoard = new Map(victimAfter.board.map(card => [String(card.uid), card]));
+        const amounts = triggers.map(trigger => trigger.amount);
+        const heroAreaDamage = triggers.reduce((sum, trigger) => sum + (trigger.hitsHero ? trigger.amount : 0), 0);
+        // With stacked shields, different trigger orders can consume different amounts.
+        // Every target must fit the same candidate order before it can be animated.
+        const orders = [amounts, [...amounts].sort((a, b) => a - b), [...amounts].sort((a, b) => b - a)];
+        const edges = victim.board.length > 1 ? [victim.board[0], victim.board.at(-1)] : victim.board;
+
+        for (const order of orders) {
+            const choices = victim.board.map(before => {
+                const after = finalBoard.get(String(before.uid)) ?? null;
+                const shields = StateDiff.countDivineShields(before);
+                const initialAreaDamage = areaFirst ? order.slice(shields).reduce((sum, amount) => sum + amount, 0) : 0;
+                const missileShields = areaFirst ? Math.max(0, shields - order.length) : shields;
+                const missileHP = Math.max(0, before.hp - initialAreaDamage);
+                const options = [];
+                const fixedHits = edges.includes(before) ? 1 : 0;
+                const strength = cleave && edges.length === 1 ? 2 : 1;
+                for (let hits = cleave ? fixedHits : 0; hits <= Math.min(cleave ? fixedHits : 3, missileShields + missileHP); hits++) {
+                    const remainingShields = Math.max(0, missileShields - hits);
+                    const hp = Math.max(0, missileHP - Math.max(0, hits - missileShields) * strength);
+                    const areaDamage = areaFirst ? 0 : order.slice(remainingShields).reduce((sum, amount) => sum + amount, 0);
+                    const finalHP = Math.max(0, hp - areaDamage);
+                    const finalShields = areaFirst ? remainingShields : Math.max(0, remainingShields - order.length);
+                    if (after ? after.hp !== finalHP || StateDiff.countDivineShields(after) !== finalShields : finalHP !== 0) continue;
+                    // The final snapshot does not identify new Deathrattle cards
+                    // early enough to expose them between the primary and secondary effects.
+                    const middleHP = areaFirst ? missileHP : hp;
+                    const middleShields = areaFirst ? missileShields : remainingShields;
+                    if (!middleHP && before.mechanics?.some(text => /^Deathrattle\b/i.test(text))) continue;
+                    const middle = middleHP > 0 ? {
+                        ...before, hp: middleHP, mechanics: StateDiff.formatDivineShields(before.mechanics, middleShields)
+                    } : null;
+                    options.push({ hits, before, middle, after });
+                }
+                return options;
+            });
+
+            function allocate(index, left, selected) {
+                if (index === choices.length) return left === 0 ? selected : null;
+                for (const option of choices[index]) {
+                    if (option.hits > left) continue;
+                    const match = allocate(index + 1, left - option.hits, [...selected, option]);
+                    if (match) return match;
+                }
+                return null;
+            }
+
+            const heroBeforeMissiles = areaFirst ? Math.max(0, victim.hp - heroAreaDamage) : victim.hp;
+            for (let heroHits = 0; heroHits <= Math.min(3, heroBeforeMissiles); heroHits++) {
+                if (cleave && heroHits !== (edges.length ? 0 : Math.min(3, heroBeforeMissiles))) continue;
+                const afterMissiles = heroBeforeMissiles - heroHits;
+                const middleHP = areaFirst ? heroBeforeMissiles : afterMissiles;
+                if (victimAfter.hp !== Math.max(0, afterMissiles - (areaFirst ? 0 : heroAreaDamage))) continue;
+                let allocation = allocate(0, cleave ? edges.length : 3 - heroHits, []);
+                if (!cleave && !allocation && afterMissiles === 0) {
+                    for (let hits = 2 - heroHits; hits >= 0 && !allocation; hits--) allocation = allocate(0, hits, []);
+                }
+                if (!allocation) continue;
+
+                const minions = [];
+                const areaMinions = [];
+                const board = [];
+                const minionChange = (before, after) => {
+                    if (!before) return null;
+                    const shields = StateDiff.countDivineShields(before) - StateDiff.countDivineShields(after);
+                    const damage = before.hp - (after?.hp ?? 0);
+                    return damage || shields ? { before, after, damage, shields, shieldBroken: shields > 0 } : null;
+                };
+                for (const { before, middle, after } of allocation) {
+                    if (middle) board.push(middle);
+                    const first = minionChange(before, middle);
+                    const second = minionChange(middle, after);
+                    if (first) (areaFirst ? areaMinions : minions).push(first);
+                    if (second) (areaFirst ? minions : areaMinions).push(second);
+                }
+                const middleVictim = { ...victim, hp: middleHP, board };
+                const areaBefore = side === "friendly" ? { ...previous, hp: middleHP, board }
+                    : { ...previous, opponent: middleVictim };
+                const heroChange = (before, after) => before > after
+                    ? [{ side, before, after, delta: after - before }] : [];
+                const firstHeroes = heroChange(victim.hp, middleHP);
+                const secondHeroes = heroChange(middleHP, victimAfter.hp);
+                return {
+                    minions, heroes: areaFirst ? secondHeroes : firstHeroes,
+                    visual: cleave ? "fel-cleave" : "arcane-missiles", areaBefore,
+                    areaPlan: { minions: areaMinions, heroes: areaFirst ? firstHeroes : secondHeroes, visual: "fire" },
+                    areaSourceUID: triggers[0].uid, areaFirst
+                };
+            }
+        }
+        return areaFirst ? null : splitProjectileArea(previous, victim, victimAfter, side, triggers, cleave, true);
+    }
+
+    function felCleave(event, previous, current, casterSide) {
+        if (event.action.type !== "HERO_POWER" || !isOnlyFreshAction(event, previous, current) ||
+            previous.yourTurn !== current.yourTurn) return null;
+        const enemy = casterSide === "friendly";
+        const side = enemy ? "enemy" : "friendly";
+        const caster = enemy ? previous : previous.opponent;
+        const victim = enemy ? previous.opponent : previous;
+        const other = enemy ? current.opponent : current;
+        const diff = StateDiff.compare(previous, current);
+        const powerTriggers = caster.board.flatMap(card => (card.mechanics ?? []).filter(text =>
+            /^(?:After|When|Whenever|Each time)\b.*hero power/i.test(text)));
+        if (diff.ownershipChanged.length || diff.modified.some(({ changes }) => changes.cardId) ||
+            diff.leftBoard.some(({ card }) => card.mechanics?.some(text => /^Deathrattle\b/i.test(text) &&
+                !isSummonDeathrattle(text) && !readDraw(text.replace(/^Deathrattle\s*:\s*/i, ""))))) return null;
+
+        if (powerTriggers.length) {
+            const triggers = readEnemyAreaTriggers(caster.board, afterHeroPower);
+            const hasSummoner = diff.leftBoard.some(({ side: owner, card }) =>
+                owner === side && card.mechanics?.some(isSummonDeathrattle));
+            if (triggers.length !== powerTriggers.length || diff.heroes[casterSide].health ||
+                diff.leftBoard.some(entry => entry.side !== side) ||
+                diff.enteredBoard.some(entry => entry.side !== side || !hasSummoner) ||
+                diff.modified.some(({ side: owner, changes }) =>
+                    owner !== side || changes.baseHealth || changes.attack || changes.confusion ||
+                    [...(changes.mechanics?.lost ?? []), ...(changes.mechanics?.gained ?? [])]
+                        .some(text => !/^Divine Shield\b/i.test(text)))) return null;
+            return splitProjectileArea(previous, victim, other, side, triggers, true);
+        }
+
+        const before = victim.board;
+        const plan = { minions: [], heroes: [], visual: "fel-cleave" };
+        if (!before.length) {
+            const health = diff.heroes[side].health;
+            if (!health || health.before <= 0 || health.after !== Math.max(0, health.before - 3)) return null;
+            plan.heroes.push({ ...health, side });
+            return plan;
+        }
+        const targets = before.length === 1 ? before : [before[0], before.at(-1)];
+        const strength = before.length === 1 ? 2 : 1;
+        const afterByUID = new Map(other.board.map(card => [String(card.uid), card]));
+        for (const card of before) {
+            const after = afterByUID.get(String(card.uid)) ?? null;
+            const shields = StateDiff.countDivineShields(card);
+            const selected = targets.includes(card);
+            const shieldBroken = selected && shields > 0;
+            const damage = selected && !shieldBroken ? Math.min(card.hp, strength) : 0;
+            if (!Number.isSafeInteger(card.hp) || card.hp <= 0 || (after
+                ? after.hp !== card.hp - damage || StateDiff.countDivineShields(after) !== shields - Number(shieldBroken)
+                : card.hp !== damage)) return null;
+            if (selected) plan.minions.push({ before: card, after, damage, shieldBroken });
+        }
+        if (diff.heroes[side].health || diff.enteredBoard.some(entry => entry.side !== side ||
+            !plan.minions.some(target => !target.after && target.before.mechanics?.some(isSummonDeathrattle)))) return null;
+        return plan;
     }
 
     function areaDamageAtTurnEnd(event, previous, current) {
@@ -599,7 +742,7 @@ const AbilityInterpreter = (() => {
                 const trigger = text.match(prefix);
                 if (!trigger) return [];
                 const damage = text.slice(trigger[0].length).match(
-                    /^deal\s+(\d+)(?:\s+(?:damage|HP))?\s+to all (enemies|enemy characters|enemy minions)\.?$/i
+                    /^deal\s+(\d+)(?:\s*(?:damage|HP))?\s+to all (enemies|enemy characters|enemy minions)[.!]?$/i
                 );
                 if (!damage) return [];
                 const amount = Number(damage[1]);
@@ -1085,7 +1228,7 @@ const AbilityInterpreter = (() => {
         isOnlyFreshAction, turnDraws, battlecryDraws, deathrattleDraws, generatedHandCards, returnedHandCard,
         battlecryDiscards, turnEndHandCosts, playedResourceChange, deathrattleDrawAfterRemoval, controlBattlecry,
         battlecryTransforms, combatTransforms,
-        heroBattlecry, areaDamageBattlecry, summoningHeroPower, utilityHeroPower, areaDamageAfterHeroPower, arcaneMissiles,
+        heroBattlecry, areaDamageBattlecry, summoningHeroPower, utilityHeroPower, areaDamageAfterHeroPower, arcaneMissiles, felCleave,
         areaDamageAtTurnEnd, areaDamageDeathrattle, destructionBattlecry, mechanicGrantBattlecry,
         silenceBattlecry, setStatsBattlecry, statBuffs
     };
