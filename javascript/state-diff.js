@@ -2,6 +2,8 @@
 const StateDiff = (() => {
 
     const shieldText = /^Divine Shield(?:\s*[x×]\s*([1-9]\d*))?$/i;
+    const isConfusionStatus = text => /^Confus(?:ed|ion)$/i.test(text);
+    const isConfused = card => isConfusionStatus(card.state) || (card.mechanics ?? []).some(isConfusionStatus);
 
     function countDivineShields(card) {
         return (card?.mechanics ?? []).reduce((count, mechanic) => {
@@ -81,6 +83,11 @@ const StateDiff = (() => {
             before.baseHP, after.baseHP
         );
         compareValue(changes, "divineShields", countDivineShields(before), countDivineShields(after));
+        const confusedBefore = isConfused(before);
+        const confusedAfter = isConfused(after);
+        if (confusedBefore !== confusedAfter) {
+            changes.confusion = { before: confusedBefore, after: confusedAfter };
+        }
 
         const oldMechanics = new Set(
             before.mechanics ?? []
@@ -299,6 +306,8 @@ const StateDiff = (() => {
     return {
         countDivineShields,
         formatDivineShields,
+        isConfusionStatus,
+        isConfused,
         compare,
         hasChanges
     };

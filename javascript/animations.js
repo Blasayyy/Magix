@@ -6,6 +6,7 @@ const GameAnimations = (() => {
     } = AnimationQueue;
 
     const pendingSummons = new Set();
+    const pendingControlTransfers = new Set();
     const activeSummons = new Map();
     const preparedDeathrattles = new Set();
     let lastObservedEnemyHeroAttack = null;
@@ -26,6 +27,8 @@ const GameAnimations = (() => {
         playBuffPulse,
         playBuffTransfer,
         playSilenceBurst,
+        createMinionPullProxy,
+        playMinionPull,
         playDestructionWave,
         playFelWave,
         playDisintegration,
@@ -1018,20 +1021,26 @@ const GameAnimations = (() => {
         if (!plan) return;
 
         const { mechanic } = plan;
-        const targets = plan.targets.map(({ card, before }) => ({
-            uid: card.uid,
-            hold: AnimationOverrides.holdMechanic(card.uid, mechanic, before)
-        }));
+        const targets = plan.targets.map(({ card, before, destinationBoardID }) => {
+            const uid = String(card.uid);
+            let proxy = null;
+            if (destinationBoardID && !pendingControlTransfers.has(uid)) {
+                proxy = createMinionPullProxy(document.getElementById(uid));
+                if (proxy) pendingControlTransfers.add(uid);
+            }
+            return { uid, destinationBoardID, proxy, hold: AnimationOverrides.holdMechanic(uid, mechanic, before) };
+        });
         enqueue("MECHANIC_GRANT", { sourceUID: source.uid, mechanic, targets });
     }
 
     async function playMechanicGrant({ sourceUID, mechanic, targets }) {
-        const visual = { Taunt: "taunt", Stealth: "stealth" }[mechanic];
+        const visual = { Taunt: "taunt", Stealth: "stealth", Confusion: "confusion" }[mechanic];
         const particles = visual ? `buff-particle buff-particle--${visual}` : undefined;
         const applyVisual = {
             "Divine Shield": BoardRenderer.updateShield,
             "Taunt": (element, card) => CardArt.updateMinionFrame(element, card),
-            "Stealth": BoardRenderer.updateStealth
+            "Stealth": BoardRenderer.updateStealth,
+            "Confusion": BoardRenderer.updateConfusion
         }[mechanic];
         try {
             await Promise.resolve();
@@ -1039,15 +1048,29 @@ const GameAnimations = (() => {
             const source = document.getElementById(sourceUID);
             if (source?.isConnected) {
                 playBuffPulse(source, visual);
-                await Promise.all(targets.map(({ uid }) => {
-                    const target = document.getElementById(uid);
+                await Promise.all(targets.map(({ uid, proxy }) => {
+                    const target = proxy ?? document.getElementById(uid);
                     if (target?.isConnected && target !== source) {
                         return playBuffTransfer(source, target, particles);
                     }
                 }));
             }
+            for (const { uid, destinationBoardID, proxy } of targets) {
+                if (!proxy) continue;
+                const target = document.getElementById(uid);
+                if (target?.parentElement?.id === destinationBoardID) {
+                    await playMinionPull(proxy, target);
+                }
+            }
         } finally {
-            for (const { hold } of targets) AnimationOverrides.releaseMechanic(hold);
+            for (const { uid, proxy, hold } of targets) {
+                AnimationOverrides.releaseMechanic(hold);
+                if (proxy) {
+                    pendingControlTransfers.delete(uid);
+                    proxy.remove();
+                    document.getElementById(uid)?.classList.remove("control-transfer-pending");
+                }
+            }
             const latest = GameState.getCurrent();
             const board = [...(latest?.board ?? []), ...(latest?.opponent.board ?? [])];
             for (const { uid } of targets) {
@@ -1078,6 +1101,7 @@ const GameAnimations = (() => {
                 ["Divine Shield", StateDiff.countDivineShields(before), StateDiff.countDivineShields(after)],
                 ["Taunt", oldMechanics.includes("Taunt"), newMechanics.includes("Taunt")],
                 ["Stealth", hasStealth(before, oldMechanics), hasStealth(after, newMechanics)],
+                ["Confusion", StateDiff.isConfused(before), StateDiff.isConfused(after)],
                 ["Deathrattle", hasDeathrattle(oldMechanics), hasDeathrattle(newMechanics)]
             ].filter(([, oldValue, newValue]) => oldValue > newValue)
                 .map(([name, oldValue]) => AnimationOverrides.holdMechanic(uid, name, oldValue));
@@ -1680,6 +1704,7 @@ const GameAnimations = (() => {
         waitUntilIdle,
         playHeroDestruction,
         playSummon,
+        isControlTransferPending: uid => pendingControlTransfers.has(String(uid)),
         isSummonPending
     };
 

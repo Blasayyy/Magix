@@ -472,6 +472,48 @@ const AnimationEffects = (() => {
             .finally(() => aura.remove());
     }
 
+    function createMinionPullProxy(source) {
+        const container = document.querySelector(".game-container");
+        if (!container || !source?.isConnected ||
+            !source.classList.contains("minion") ||
+            source.classList.contains("animation-pending-removal") ||
+            source.classList.contains("summon-pending")) return null;
+
+        const board = container.getBoundingClientRect();
+        const rect = source.getBoundingClientRect();
+        const proxy = source.cloneNode(true);
+        proxy.removeAttribute("id");
+        proxy.setAttribute("aria-hidden", "true");
+        proxy.classList.remove(
+            "is-ready", "is-targetable", "is-targeting", "targeting-hover",
+            "drag-over", "animation-hidden", "control-transfer-pending"
+        );
+        proxy.classList.add("animation-minion", "control-transfer-proxy");
+        proxy.style.left = `${rect.left - board.left}px`;
+        proxy.style.top = `${rect.top - board.top}px`;
+        proxy.style.width = `${rect.width}px`;
+        proxy.style.height = `${rect.height}px`;
+        container.appendChild(proxy);
+        return proxy;
+    }
+
+    async function playMinionPull(proxy, destination) {
+        if (!proxy?.isConnected || !destination?.isConnected) return;
+        const start = proxy.getBoundingClientRect();
+        const end = destination.getBoundingClientRect();
+        const dx = end.left + (end.width - start.width) / 2 - start.left;
+        const dy = end.top + (end.height - start.height) / 2 - start.top;
+        const arc = dx < 0 ? -18 : 18;
+
+        await proxy.animate([
+            { transform: "translate(0, 0) scale(1)" },
+            { transform: `translate(${-dx * 0.04}px, ${-dy * 0.05}px) scale(1.06)`, offset: 0.18 },
+            { transform: `translate(${dx * 0.63 + arc}px, ${dy * 0.63}px) rotate(-9deg) scale(0.74, 0.93)`, offset: 0.55 },
+            { transform: `translate(${dx}px, ${dy}px) scale(0.94)`, offset: 0.9 },
+            { transform: `translate(${dx}px, ${dy}px) scale(1)` }
+        ], { duration: 590, easing: "cubic-bezier(0.3, 0.05, 0.66, 1)", fill: "forwards" }).finished;
+    }
+
     function playSilenceBurst(target) {
         const container = document.querySelector(".game-container");
         if (!target?.isConnected || !container) return;
@@ -1238,6 +1280,8 @@ const AnimationEffects = (() => {
         playHealingEffect,
         playBuffPulse,
         playSilenceBurst,
+        createMinionPullProxy,
+        playMinionPull,
         playBuffTransfer,
         playDestructionWave,
         playFelWave,

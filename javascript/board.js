@@ -118,7 +118,9 @@ const BoardRenderer = (() => {
                 !isInitialRender &&
                 element.classList.contains("minion")
             ) {
-                if (GameAnimations.isSummonPending(uid)) {
+                if (GameAnimations.isControlTransferPending(uid)) {
+                    element.classList.add("control-transfer-pending");
+                } else if (GameAnimations.isSummonPending(uid)) {
                     element.classList.add("summon-pending");
                 }
 
@@ -130,7 +132,8 @@ const BoardRenderer = (() => {
             animateReposition(container, previousPositions);
 
             for (const element of summonedMinions) {
-                if (!element.classList.contains("summon-pending")) {
+                if (!element.classList.contains("summon-pending") &&
+                    !element.classList.contains("control-transfer-pending")) {
                     GameAnimations.playSummon(element);
                 }
             }
@@ -172,7 +175,10 @@ const BoardRenderer = (() => {
         const description = element.querySelector(".card-desc");
         if (!description) return;
         const count = AnimationOverrides.getDisplayedShieldCount(card.uid, StateDiff.countDivineShields(card));
-        const labels = StateDiff.formatDivineShields(mechanics, count);
+        const labels = StateDiff.formatDivineShields(mechanics, count).filter(text => !StateDiff.isConfusionStatus(text));
+        if (AnimationOverrides.getDisplayedMechanic(card.uid, "Confusion", StateDiff.isConfused(card))) {
+            labels.push("Confused");
+        }
         const existing = Array.from(description.children, child => child.textContent);
         if (existing.length === labels.length && existing.every((text, index) => text === labels[index])) {
             return;
@@ -225,6 +231,22 @@ const BoardRenderer = (() => {
         } else if (!hasStealth && stealth) {
             stealth.remove();
         }
+    }
+
+    function updateConfusion(element, card) {
+        const visible = AnimationOverrides.getDisplayedMechanic(card.uid, "Confusion", StateDiff.isConfused(card));
+        const marker = element.querySelector(".confusion-mark");
+        if (visible === Boolean(marker)) return;
+        if (visible) {
+            const badge = document.createElement("div");
+            badge.className = "confusion-mark";
+            badge.title = "Confused";
+            element.appendChild(badge);
+        } else {
+            marker.remove();
+        }
+        updateDescription(element, card);
+        CardPreview.update();
     }
 
     function isSilenced(element, card) {
@@ -298,6 +320,7 @@ const BoardRenderer = (() => {
         element.classList.toggle("has-deathrattle", hasDeathrattle);
         updateShield(element, card);
         updateStealth(element, card);
+        updateConfusion(element, card);
         updateSilenced(element, card);
 
         // Damaged health
@@ -320,6 +343,7 @@ const BoardRenderer = (() => {
         updateDescription,
         updateShield,
         updateStealth,
+        updateConfusion,
         markSilenced,
         isSilenced,
         updateBoardCard,

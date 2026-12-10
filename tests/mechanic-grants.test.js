@@ -35,7 +35,7 @@ function fixture({ enemy = false, text = randomGrant, self = false, secondTarget
     return { event, played, previous, current };
 }
 
-function loadClient({ failTransfer = false, failSilence = false } = {}) {
+function loadClient({ failTransfer = false, failSilence = false, failPull = false } = {}) {
     const elements = new Map();
     const events = [];
     const visualStyles = [];
@@ -44,6 +44,8 @@ function loadClient({ failTransfer = false, failSilence = false } = {}) {
     const transfer = new Promise(resolve => { finishTransfer = resolve; });
     let finishSummon;
     const summon = new Promise(resolve => { finishSummon = resolve; });
+    let finishPull;
+    const pullFinished = new Promise(resolve => { finishPull = resolve; });
     function createElement() {
         const classes = new Set();
         return {
@@ -67,6 +69,8 @@ function loadClient({ failTransfer = false, failSilence = false } = {}) {
             style: {},
             classList: {
                 contains: name => classes.has(name),
+                add: name => classes.add(name),
+                remove: name => classes.delete(name),
                 toggle(name, value) {
                     if (value) classes.add(name);
                     else classes.delete(name);
@@ -108,6 +112,19 @@ function loadClient({ failTransfer = false, failSilence = false } = {}) {
             playSilenceBurst(element) {
                 if (failSilence) throw new Error("silence failed");
                 if (element?.isConnected) events.push(["silence burst", element.id]);
+            },
+            createMinionPullProxy(element) {
+                events.push(["pull origin", element.id]);
+                return {
+                    id: "proxy",
+                    isConnected: true,
+                    remove() { events.push(["proxy removed"]); }
+                };
+            },
+            async playMinionPull(_proxy, destination) {
+                events.push(["pulled", destination.id, destination.parentElement.id]);
+                await pullFinished;
+                if (failPull) throw new Error("pull failed");
             }
         }
     });
@@ -121,9 +138,9 @@ function loadClient({ failTransfer = false, failSilence = false } = {}) {
     }
 
     const modules = vm.runInContext(
-        "({ GameState, GameEvents, GameAnimations, AnimationOverrides, BoardRenderer, CardArt, AbilityInterpreter })", context
+        "({ GameState, GameEvents, GameAnimations, AnimationOverrides, BoardRenderer, CardArt, AbilityInterpreter, StateDiff })", context
     );
-    return { ...modules, context, elements, events, visualStyles, errors, addMinion, finishTransfer, finishSummon };
+    return { ...modules, context, elements, events, visualStyles, errors, addMinion, finishTransfer, finishSummon, finishPull };
 }
 
 test("the interpreter identifies a random shield grant on either player's board", () => {
@@ -373,6 +390,162 @@ test("silence checks the observed losses on both sides, including state-only Ste
     current.latestActions.push({ id: 2, action: { type: "ATTACK" } });
     assert.equal(interpret(), null);
 });
+
+function confusionFixture({ enemy = false, boardStatus = "CONFUSED", batch = false } = {}) {
+    const text = "Battlecry: Confuse a random enemy minion.";
+    const { event, played, previous, current } = fixture({ enemy, text, batch });
+    const opposition = enemy ? current.board : current.opponent.board;
+    opposition[0] = boardStatus === "CONFUSED"
+        ? { ...opposition[0], state: boardStatus }
+        : { ...opposition[0], mechanics: [...opposition[0].mechanics, boardStatus] };
+    return { event, played, previous, current };
+}
+
+test("Confusion requires one observed status gain on the opposing board", () => {
+    const { StateDiff, AbilityInterpreter } = loadClient();
+    for (const options of [{}, { enemy: true, boardStatus: "Confusion" }]) {
+        const { event, played, previous, current } = confusionFixture(options);
+        const plan = AbilityInterpreter.mechanicGrantBattlecry(event, played, previous, current);
+        assert.equal(plan.mechanic, "Confusion");
+        assert.deepEqual(Array.from(plan.targets, ({ card }) => card.uid), [4]);
+        assert.equal(StateDiff.compare(previous, current).modified.some(({ changes }) => changes.confusion?.after), true);
+    }
+
+    for (const options of [{ boardStatus: "Taunt" }, { batch: true }]) {
+        const { event, played, previous, current } = confusionFixture(options);
+        assert.equal(AbilityInterpreter.mechanicGrantBattlecry(event, played, previous, current), null);
+    }
+    const { event, played, previous, current } = confusionFixture();
+    const other = minion(5);
+    previous.opponent.board.push(other);
+    current.opponent.board.push({ ...other, mechanics: ["Confused"] });
+    assert.equal(AbilityInterpreter.mechanicGrantBattlecry(event, played, previous, current), null);
+});
+
+test("Confusion stars and text appear at impact and clear with the status", async () => {
+    const { GameState, GameEvents, GameAnimations, BoardRenderer, addMinion,
+        finishSummon, finishTransfer, events, visualStyles, errors } = loadClient();
+    const { previous, current } = confusionFixture();
+    const target = addMinion(4);
+    const marker = () => target.querySelector(".confusion-mark");
+    const labels = () => target.querySelector(".card-desc").children.map(child => child.textContent);
+    let atRender;
+    GameEvents.subscribe(GameAnimations.process);
+    GameState.subscribe(GameEvents.process);
+    GameState.subscribe(state => {
+        if (state !== current) return;
+        BoardRenderer.updateStats(target, current.opponent.board[0]);
+        BoardRenderer.updateBoardCard(target, current.opponent.board[0], false);
+        atRender = [marker(), labels()];
+        GameAnimations.playSummon(addMinion(1));
+    });
+    GameState.update(previous);
+    GameState.update(current);
+    finishSummon();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(atRender, [null, []]);
+    assert.equal(marker(), null);
+    assert.deepEqual(events.slice(-2), [["pulse", "1"], ["transfer", "1", "4"]]);
+    finishTransfer();
+    await GameAnimations.waitUntilIdle();
+    assert.deepEqual(visualStyles, ["confusion", "buff-particle buff-particle--confusion", "confusion"]);
+    assert.equal(marker()?.title, "Confused");
+    assert.deepEqual(labels(), ["Confused"]);
+    BoardRenderer.updateBoardCard(target, previous.opponent.board[0], false);
+    assert.equal(marker(), null);
+    assert.deepEqual(labels(), []);
+    assert.deepEqual(errors, []);
+});
+
+function movedConfusion({ enemy = false } = {}) {
+    const { event, played, previous, current } = confusionFixture({ enemy });
+    const destination = enemy ? current.opponent.board : current.board;
+    const opposition = enemy ? current.board : current.opponent.board;
+    const moved = opposition.shift();
+    destination.push(moved);
+    return { event, played, previous, current, moved };
+}
+
+test("Confusion identifies the opposing minion when the same UID crosses boards", () => {
+    const { AbilityInterpreter } = loadClient();
+    for (const enemy of [false, true]) {
+        const { event, played, previous, current } = movedConfusion({ enemy });
+        const plan = AbilityInterpreter.mechanicGrantBattlecry(event, played, previous, current);
+        assert.equal(plan.targets[0].card.uid, 4);
+        assert.equal(plan.targets[0].destinationBoardID, enemy ? "enemy-board" : "friendly-board");
+    }
+    const { event, played, previous, current, moved } = movedConfusion();
+    moved.id = 99;
+    assert.equal(AbilityInterpreter.mechanicGrantBattlecry(event, played, previous, current), null);
+});
+
+for (const failPull of [false, true]) {
+    test(failPull ? "a failed pull still reveals the minion on its new board" :
+        "Confusion pulls the minion into its new slot after the star transfer", async () => {
+        const { GameState, GameEvents, GameAnimations, BoardRenderer, addMinion, elements, events,
+            finishSummon, finishTransfer, finishPull, errors } = loadClient({ failPull });
+        const { previous, current } = movedConfusion();
+        const rect = () => ({ left: 0, top: 0 });
+
+        function row(id) {
+            return {
+                id, children: [],
+                insertBefore(element, next) {
+                    this.children = this.children.filter(child => child !== element);
+                    const index = next ? this.children.indexOf(next) : this.children.length;
+                    this.children.splice(index, 0, element);
+                    element.parentElement = this;
+                }
+            };
+        }
+        const friendly = row("friendly-board");
+        const enemy = row("enemy-board");
+
+        function render(state) {
+            for (const [board, cards, ownSide] of [[friendly, state.board, true], [enemy, state.opponent.board, false]]) {
+                BoardRenderer.reconcile(board, cards, card => {
+                    const node = addMinion(card.uid);
+                    node.getBoundingClientRect = rect;
+                    node.remove = () => {
+                        node.parentElement.children = node.parentElement.children.filter(child => child !== node);
+                        node.isConnected = false;
+                        if (elements.get(node.id) === node) elements.delete(node.id);
+                    };
+                    return node;
+                }, (node, card) => BoardRenderer.updateBoardCard(node, card, ownSide));
+            }
+        }
+
+        GameEvents.subscribe(GameAnimations.process);
+        GameState.subscribe(GameEvents.process);
+        GameState.subscribe(render);
+        GameState.update(previous);
+        const oldNode = elements.get("4");
+        GameState.update(current);
+        const destination = elements.get("4");
+        assert.equal(oldNode.isConnected, false);
+        assert.equal(destination.parentElement.id, "friendly-board");
+        assert.equal(destination.classList.contains("control-transfer-pending"), true);
+        assert.equal(GameAnimations.isControlTransferPending(4), true);
+        assert.equal(events.some(([type, uid]) => type === "summon" && uid === "4"), false);
+
+        finishSummon();
+        await new Promise(resolve => setImmediate(resolve));
+        assert.deepEqual(events.slice(-2), [["pulse", "1"], ["transfer", "1", "proxy"]]);
+        finishTransfer();
+        await new Promise(resolve => setImmediate(resolve));
+        assert.deepEqual(events.at(-1), ["pulled", "4", "friendly-board"]);
+        assert.equal(destination.classList.contains("control-transfer-pending"), true);
+
+        finishPull();
+        await GameAnimations.waitUntilIdle();
+        assert.equal(GameAnimations.isControlTransferPending(4), false);
+        assert.equal(destination.classList.contains("control-transfer-pending"), false);
+        assert.equal(destination.querySelector(".confusion-mark")?.title, "Confused");
+        assert.equal(events.some(([type]) => type === "proxy removed"), true);
+        assert.equal(errors.length, failPull ? 1 : 0);
+    });
+}
 
 for (const failSilence of [false, true]) {
     test(failSilence ? "a failed silence burst still releases the held visuals and stats" :

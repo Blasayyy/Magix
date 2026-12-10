@@ -369,12 +369,13 @@ const AbilityInterpreter = (() => {
                 const shieldLost = StateDiff.countDivineShields(old) > StateDiff.countDivineShields(card);
                 const stealthLost = old.state === "STEALTH" && card.state !== "STEALTH" &&
                     !mechanics.includes("Stealth");
+                const confusionLost = StateDiff.isConfused(old) && !StateDiff.isConfused(card);
                 const silenced = mechanics.includes("Silenced") && !old.mechanics?.includes("Silenced");
                 const statsReset = oldByUID.has(uid) && (
                     (Number.isFinite(old.atk) && Number.isFinite(card.atk) && old.atk !== card.atk) ||
                     (Number.isFinite(old.baseHP) && Number.isFinite(card.baseHP) && old.baseHP !== card.baseHP)
                 );
-                if (removed || shieldLost || stealthLost || silenced || statsReset) {
+                if (removed || shieldLost || stealthLost || confusionLost || silenced || statsReset) {
                     targets.push({ before: old, after: card });
                 }
             }
@@ -387,38 +388,61 @@ const AbilityInterpreter = (() => {
 
         const battlecry = (card.mechanics ?? []).find(text => /^Battlecry\s*:/i.test(text));
         const grant = battlecry?.replace(/\bthe (Taunt|Stealth) (?:mechanic|ability)\b/gi, "$1").match(
-            /^Battlecry\s*:\s*(?:(?:Give|Grant) (?:a )?(Divine Shield|Taunt|Stealth) to (.+?)|(?:Give|Grant) (.+?) (?:a )?(Divine Shield|Taunt|Stealth)|(.+?) (?:gains?|gets?|receives?) (?:a )?(Divine Shield|Taunt|Stealth))\.?$/i
+            /^Battlecry\s*:\s*(?:(?:Give|Grant) (?:a )?(Divine Shield|Taunt|Stealth|Confusion) to (.+?)|(?:Give|Grant) (.+?) (?:a )?(Divine Shield|Taunt|Stealth|Confusion)|(.+?) (?:gains?|gets?|receives?) (?:a )?(Divine Shield|Taunt|Stealth|Confusion))\.?$/i
         );
-        if (!grant) return null;
+        const confuse = battlecry?.match(
+            /^Battlecry\s*:\s*(?:Confuses?|Inflict Confusion on) (.+?)(?: for \d+ turns?)?\.?$/i
+        );
+        if (!grant && !confuse) return null;
 
-        const mechanicText = (grant[1] ?? grant[4] ?? grant[6]).toLowerCase();
-        const mechanic = ["Divine Shield", "Taunt", "Stealth"].find(name => name.toLowerCase() === mechanicText);
-        const targetText = grant[2] ?? grant[3] ?? grant[5];
-        const random = /^(?:(?:a|one|1) )?random (other )?friendly minion$/i.exec(targetText);
-        const group = /^(?:all (other )?friendly|your( other)?) minions$/i.exec(targetText);
-        const leftmost = /^(?:(?:your|the) )?left[ -]?most(?: (other))?(?: friendly)? minion(?: on your (?:board|side(?: of the board)?))?$|^(?:your |the )?minion (?:on|to) the (?:far )?left(?: of your board)?$/i.exec(targetText);
+        const mechanicText = (grant?.[1] ?? grant?.[4] ?? grant?.[6] ?? "Confusion").toLowerCase();
+        const mechanic = ["Divine Shield", "Taunt", "Stealth", "Confusion"].find(name => name.toLowerCase() === mechanicText);
+        const targetText = grant?.[2] ?? grant?.[3] ?? grant?.[5] ?? confuse?.[1];
+        const targetsEnemy = mechanic === "Confusion";
+        const random = targetsEnemy
+            ? /^(?:(?:a|one|1) )?random (?:enemy(?: minion)?|opposing minion)$/i.exec(targetText)
+            : /^(?:(?:a|one|1) )?random (other )?friendly minion$/i.exec(targetText);
+        const group = targetsEnemy ? null : /^(?:all (other )?friendly|your( other)?) minions$/i.exec(targetText);
+        const leftmost = targetsEnemy ? null : /^(?:(?:your|the) )?left[ -]?most(?: (other))?(?: friendly)? minion(?: on your (?:board|side(?: of the board)?))?$|^(?:your |the )?minion (?:on|to) the (?:far )?left(?: of your board)?$/i.exec(targetText);
         if (!random && !group && !leftmost) return null;
         const excludesSource = Boolean(random?.[1] || group?.[1] || group?.[2] || leftmost?.[1]);
 
-        const friendly = event.from !== current.opponent.username;
+        const friendlyCaster = event.from !== current.opponent.username;
+        const friendly = targetsEnemy ? !friendlyCaster : friendlyCaster;
         const sourceUID = String(card.uid);
         const before = friendly ? previous.board : previous.opponent.board;
         const after = friendly ? current.board : current.opponent.board;
         const includesCard = minion => !excludesSource || String(minion.uid) !== sourceUID;
-        const mechanicValue = minion => mechanic === "Divine Shield" ? StateDiff.countDivineShields(minion) :
-            (minion.mechanics ?? []).includes(mechanic) || (mechanic === "Stealth" && minion.state === "STEALTH");
+        const mechanicValue = minion => {
+            if (mechanic === "Divine Shield") return StateDiff.countDivineShields(minion);
+            if (mechanic === "Confusion") return StateDiff.isConfused(minion);
+            return (minion.mechanics ?? []).includes(mechanic) || (mechanic === "Stealth" && minion.state === "STEALTH");
+        };
         const beforeByUID = new Map(before.map(minion => [String(minion.uid), minion]));
 
         const targets = after.flatMap(minion => {
             if (!includesCard(minion)) return [];
             const uid = String(minion.uid);
-            const old = beforeByUID.get(uid) ?? (friendly && uid === sourceUID
+            const old = beforeByUID.get(uid) ?? (!targetsEnemy && friendly && uid === sourceUID
                 ? previous.hand.find(entry => String(entry.uid) === uid)
                 : null);
             if (!old || old.id !== minion.id) return [];
             const before = mechanicValue(old);
             return mechanicValue(minion) > before ? [{ card: minion, before }] : [];
         });
+        if (targetsEnemy) {
+            const destination = friendlyCaster ? current.board : current.opponent.board;
+            for (const minion of destination) {
+                const old = beforeByUID.get(String(minion.uid));
+                if (old && old.id === minion.id) {
+                    targets.push({
+                        card: minion,
+                        before: mechanicValue(old),
+                        destinationBoardID: friendlyCaster ? "friendly-board" : "enemy-board"
+                    });
+                }
+            }
+        }
         if (!targets.length || ((random || leftmost) && targets.length !== 1)) return null;
         if (leftmost) {
             const uid = String(targets[0].card.uid);

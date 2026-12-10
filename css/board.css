@@ -917,6 +917,15 @@
     visibility: hidden;
 }
 
+.game-container .minion.control-transfer-pending {
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.game-container .card.minion.control-transfer-proxy {
+    filter: drop-shadow(0 0.5cqh 0.65cqh #000a) drop-shadow(0 0 0.8cqh #efbb5ab3);
+}
+
 .game-container .card.minion.animation-dead-target {
     z-index: 1400;
 }
@@ -1354,6 +1363,54 @@
 
 .game-container .buff-particle--stat-set {
     background: radial-gradient(circle, #f2fffe 8%, #9bf5e1 29%, #37bea8 52%, transparent 76%);
+}
+
+.game-container .buff-aura--confusion {
+    background: radial-gradient(ellipse, #fff3a415 23%, #edc2688c 49%, #b8843d70 61%, transparent 76%);
+}
+
+.game-container .buff-particle--confusion {
+    border-radius: 15%;
+    clip-path: polygon(50% 0, 62% 37%, 100% 50%, 62% 63%, 50% 100%, 38% 63%, 0 50%, 38% 37%);
+    background: radial-gradient(circle, #fff8cf 14%, #ffdf7b 43%, #c08338 82%);
+}
+
+.game-container .minion .confusion-mark {
+    position: absolute;
+    top: -4%;
+    left: 50%;
+    z-index: 5;
+    width: 57%;
+    height: 24%;
+    border-top: 0.18cqh dashed #f3c675c9;
+    border-radius: 50%;
+    transform: translateX(-50%) rotate(-8deg);
+    pointer-events: none;
+}
+
+.game-container .minion .confusion-mark::before,
+.game-container .minion .confusion-mark::after {
+    content: "";
+    position: absolute;
+    top: -0.22cqh;
+    width: 1.2cqh;
+    height: 1.2cqh;
+    background: #ffe59b;
+    clip-path: polygon(50% 0, 65% 34%, 100% 50%, 65% 66%, 50% 100%, 35% 66%, 0 50%, 35% 34%);
+}
+
+.game-container .minion .confusion-mark::before { left: 12%; }
+.game-container .minion .confusion-mark::after { right: 8%; transform: scale(0.72); }
+
+@media (prefers-reduced-motion: no-preference) {
+    .game-container .minion .confusion-mark {
+        animation: confusion-sway 2.3s ease-in-out infinite alternate;
+    }
+}
+
+@keyframes confusion-sway {
+    from { transform: translateX(-50%) rotate(-12deg); }
+    to { transform: translateX(-50%) rotate(12deg); }
 }
 
 .game-container .silence-burst {
