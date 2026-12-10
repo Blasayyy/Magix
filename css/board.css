@@ -1363,6 +1363,27 @@
     background: linear-gradient(#f1ffff, #30a9e6);
 }
 
+.game-container .buff-particle.power-shaman {
+    clip-path: polygon(54% 0, 15% 55%, 45% 54%, 29% 100%, 90% 39%, 60% 42%);
+    background: linear-gradient(135deg, #f2ffff, #42e2e5 48%, #2785dd);
+}
+
+.game-container .shaman-lightning {
+    position: absolute;
+    z-index: 1730;
+    pointer-events: none;
+    transform-origin: left center;
+    filter: drop-shadow(0 0 0.75cqh #42bdffbb);
+}
+
+.game-container .shaman-lightning::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: url("../images/lightning.webp") center / 100% 100% no-repeat;
+    transform: skewY(var(--lightning-skew));
+}
+
 .game-container .summon-particle.power-druid {
     border-radius: 85% 5% 85% 5%;
     background: linear-gradient(135deg, #d2f690, #2f9e52);

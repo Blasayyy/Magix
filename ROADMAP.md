@@ -1,7 +1,7 @@
 # Magix — roadmap and next session
 
 ## Current checkpoint
-The user approved Step 22.6 for push. It adds Demon Hunter Fel Cleave with converging blades on lone targets and separates projectile damage from recognized after-Hero-Power area triggers. The Mage leech follow-up shipped as 1ddad15.
+The user approved Step 22.7 for push. It adds the Shaman summon’s delayed end-of-turn hit with an illustrated lightning bolt and completes the local Hero Power regression pass. The Step 22.6 follow-up shipped as 0f84bcd.
 
 The user approved the Step 22.6 follow-up for push. An immediate attack can follow a Confusion pull, and a Hero Power click during a mana-grant request waits for the client cooldown before sending.
 
@@ -42,8 +42,7 @@ The follow-up also adds shadow disintegration for random-destroy Battlecries and
 - Step 21.27 reviewed animation queue cleanup and removed routine action, snapshot and animation traces from the game client. Warnings and errors remain available.
 
 ## Recommended next increments (proposed, not mandatory)
-1. Step 22.7: Hero Power regression and visual polish, including the Shaman summon’s delayed end-of-turn damage.
-2. Step 22.8: review targeting and interaction feedback, including how the board communicates which cards can act.
+1. Step 22.8: review targeting and interaction feedback, including how the board communicates which cards can act.
 
 ## Card mechanic inventory from prior game screenshots/discussion
 This is a working inventory, not authoritative server data. Verify exact wording, IDs and trigger behavior in live snapshots/catalog before implementing. IDs not listed here may be vanilla or simple mechanics; no claim of complete catalogue. Generic effects should use descriptions/deltas, not hardcode these IDs except justified fallback.

@@ -97,6 +97,10 @@ function loadClient({ failFire = false, realCombat = false, failPowerTransfer = 
         },
         AnimationEffects: {
             playSummonEffects() {},
+            async playShamanLightning(source, target, onImpact) {
+                powerEffects.push(["lightning", source.id, target.id]);
+                onImpact();
+            },
             createMinionPullProxy: () => ({ id: "proxy", isConnected: true, remove() {} }),
             async playMinionPull(_proxy, target) { powerEffects.push(["pulled", target.id]); },
             async playArcaneMissile(button, target, index, impact = true) {
@@ -1173,6 +1177,57 @@ test("end-of-turn damage plans hits against the incoming player on either side",
             [enemy ? "friendly" : "enemy", -2]
         ]);
     }
+});
+
+test("end-of-turn Shaman bolts hold the incoming hero's HP and cap the final hit on either side", async () => {
+    for (const enemy of [false, true]) {
+        const { GameState, GameEvents, GameAnimations, addMinion, powerEffects, visuals, errors } = loadClient();
+        const { previous, current } = turnEndSnapshots({ enemy });
+        const beforeCaster = enemy ? previous.opponent : previous;
+        const afterCaster = enemy ? current.opponent : current;
+        const beforeVictim = enemy ? previous : previous.opponent;
+        const afterVictim = enemy ? current : current.opponent;
+        beforeCaster.board = afterCaster.board = [7, 8].map(uid => ({
+            ...minion(uid, 1, ["At the end of your turn, deal 2HP to the opponent's hero."]), atk: 0
+        }));
+        beforeVictim.board = afterVictim.board = [];
+        beforeVictim.hp = 3;
+        afterVictim.hp = 0;
+        beforeCaster.board.forEach(card => addMinion(card, enemy ? "enemy" : "friendly"));
+        const side = enemy ? "friendly" : "enemy";
+        GameEvents.subscribe(GameAnimations.process);
+        GameState.subscribe(GameEvents.process);
+        GameState.update(previous);
+        GameState.update(current);
+        assert.equal(GameAnimations.getDisplayedHealth(`${side}-hp`, 0), 3);
+        GameState.update({ ...current, stateCounter: current.stateCounter + 1 });
+        await GameAnimations.waitUntilIdle();
+        assert.deepEqual(powerEffects, [
+            ["charge", "7", "power-shaman"], ["lightning", "7", `${side}-hero`],
+            ["charge", "8", "power-shaman"], ["lightning", "8", `${side}-hero`]
+        ]);
+        assert.deepEqual(visuals, [["damage", `${side}-hero`, 2], ["damage", `${side}-hero`, 1]]);
+        assert.equal(GameAnimations.getDisplayedHealth(`${side}-hp`, 0), 0);
+        assert.deepEqual(errors, []);
+    }
+});
+
+test("a Shaman turn-end bolt and area damage split one observed hero loss", async () => {
+    const { GameState, GameEvents, GameAnimations, addMinion, areaEffects, visuals, errors } = loadClient();
+    const { previous, current } = turnEndSnapshots();
+    const token = minion(7, 1, ["End of your turn: Deal 2 damage to the enemy hero"]);
+    previous.board = current.board = [...previous.board, token];
+    current.opponent.hp = previous.opponent.hp - 4;
+    previous.board.forEach(card => addMinion(card, "friendly"));
+    previous.opponent.board.forEach(card => addMinion(card, "enemy"));
+    GameEvents.subscribe(GameAnimations.process);
+    GameState.subscribe(GameEvents.process);
+    GameState.update(previous);
+    GameState.update(current);
+    await GameAnimations.waitUntilIdle();
+    assert.deepEqual(visuals.slice(0, 2), [["damage", "enemy-hero", 2], ["damage", "enemy-hero", 2]]);
+    assert.ok(areaEffects.some(effect => effect[1] === "enemy-hero"));
+    assert.deepEqual(errors, []);
 });
 
 test("end-of-turn attribution skips competing turn effects and inconsistent transitions", () => {

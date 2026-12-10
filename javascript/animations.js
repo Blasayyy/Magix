@@ -30,6 +30,7 @@ const GameAnimations = (() => {
     const {
         playFireball,
         playArcaneMissile,
+        playShamanLightning,
         playFelBlade,
         playHealingEffect,
         playBuffPulse,
@@ -1359,10 +1360,13 @@ const GameAnimations = (() => {
         if (event.action.type === "END_TURN") {
             const triggered = AbilityInterpreter.areaDamageAtTurnEnd(event, previous, current);
             if (triggered) {
+                if (triggered.heroHits.length) enqueue("TURN_END_HERO_DAMAGE", triggered.heroHits.map(holdHeroChange));
                 const [sourceUID, ...otherSourceUIDs] = triggered.sourceUIDs;
-                queueAreaDamage(event, triggered.plan, current, previous, sourceUID, {
-                    precedingSummonUIDs: otherSourceUIDs
-                });
+                if (sourceUID != null) {
+                    queueAreaDamage(event, triggered.plan, current, previous, sourceUID, {
+                        precedingSummonUIDs: otherSourceUIDs
+                    });
+                }
             }
             if (!prepareStatBuffs(event, current, previous)) {
                 prepareTurnBuffs(event, current, previous);
@@ -2042,6 +2046,20 @@ const GameAnimations = (() => {
         AnimationQueue.register("HAND_COSTS", playHandCosts);
         AnimationQueue.register("HERO_RESOURCES", playResourceChange);
         AnimationQueue.register("HERO_POWER", playHeroPower);
+        AnimationQueue.register("TURN_END_HERO_DAMAGE", async hits => {
+            try {
+                await Promise.resolve();
+                for (const hit of hits) {
+                    await activeSummons.get(String(hit.sourceUID));
+                    const source = document.getElementById(hit.sourceUID);
+                    const hero = document.getElementById(`${hit.side}-hero`);
+                    playBuffPulse(source, "power-shaman");
+                    await playShamanLightning(source, hero, () => showHeroHealthChange(hit));
+                }
+            } finally {
+                hits.forEach(applyHeroHealth);
+            }
+        });
         AnimationQueue.register("ARCANE_DISCHARGE", ({ buttonID, boardID }) =>
             playArcaneMissile(document.getElementById(buttonID), document.getElementById(boardID), 0, false)
         );

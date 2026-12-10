@@ -278,6 +278,53 @@ const AnimationEffects = (() => {
         playExplosion(target);
     }
 
+    async function playShamanLightning(source, target, onImpact) {
+        const container = document.querySelector(".game-container");
+        if (!container || !source?.isConnected || !target?.isConnected) {
+            onImpact();
+            return;
+        }
+        const board = container.getBoundingClientRect();
+        const start = source.getBoundingClientRect();
+        const end = target.getBoundingClientRect();
+        const x = start.left + start.width / 2;
+        const y = start.top + start.height / 2;
+        const dx = end.left + end.width / 2 - x;
+        const dy = end.top + end.height / 2 - y;
+        const length = Math.hypot(dx, dy);
+        if (length < 1) {
+            onImpact();
+            return;
+        }
+        const height = Math.min(board.height * 0.22, length * 0.48);
+        const bolt = document.createElement("div");
+        bolt.className = "shaman-lightning";
+        bolt.style.left = `${x - board.left}px`;
+        bolt.style.top = `${y - board.top - height / 2}px`;
+        bolt.style.width = `${length}px`;
+        bolt.style.height = `${height}px`;
+        const rotation = `rotate(${Math.atan2(dy, dx)}rad)`;
+        bolt.style.transform = rotation;
+        bolt.style.setProperty("--lightning-skew", `${Math.atan2(height * 0.64, length)}rad`);
+        container.appendChild(bolt);
+
+        try {
+            await bolt.animate([
+                { transform: `${rotation} scale(0.15, 0.85)`, opacity: 0.3 },
+                { transform: `${rotation} scale(1)`, opacity: 1 }
+            ], { duration: 85, easing: "ease-out", fill: "forwards" }).finished;
+            onImpact();
+            await bolt.animate([
+                { opacity: 1 },
+                { opacity: 0.4, offset: 0.22 },
+                { opacity: 0.85, offset: 0.4 },
+                { opacity: 0 }
+            ], { duration: 220, easing: "ease-out", fill: "forwards" }).finished;
+        } finally {
+            bolt.remove();
+        }
+    }
+
     async function playArcaneMissile(source, target, index, impact = true) {
         return playPowerProjectile(source, target, index, "arcane-missile", false, impact);
     }
@@ -1516,6 +1563,7 @@ const AnimationEffects = (() => {
     }
 
     return {
+        playShamanLightning,
         playArcaneMissile,
         playFelBlade,
         playFireball,

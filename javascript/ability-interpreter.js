@@ -729,16 +729,24 @@ const AbilityInterpreter = (() => {
         const endingBoard = friendlyEnding ? previous.board : previous.opponent.board;
         const incomingBefore = friendlyEnding ? previous.opponent.board : previous.board;
         const incomingAfter = friendlyEnding ? current.opponent.board : current.board;
-        const endPrefix = /^(?:At (?:the )?end of your turn|End of your turn)(?:\s*[,:]\s*|\s+)/i;
+        const endPrefix = /^(?:At (?:the )?)?end of (?:your|the) turn(?:\s*[,:]\s*|\s+)/i;
         const startPrefix = /^(?:At (?:the )?start of your turn|Start of your turn)\b/i;
         const triggers = readEnemyAreaTriggers(endingBoard, endPrefix);
-        if (!triggers.length) return null;
+        const strikes = endingBoard.flatMap(card => (card.mechanics ?? []).flatMap(text => {
+            if (!endPrefix.test(text)) return [];
+            const match = text.replace(endPrefix, "").match(
+                /^deal\s+(\d+)(?:\s*(?:damage|HP))?\s+to (?:(?:the|your)\s+)?(?:opponent(?:['’]s)?|enemy|opposing)\s+hero[.!]?$/i
+            );
+            const amount = Number(match?.[1]);
+            return Number.isSafeInteger(amount) && amount > 0 ? [{ uid: card.uid, amount }] : [];
+        }));
+        if (!triggers.length && !strikes.length) return null;
 
         // Other turn effects can change the same targets in the same snapshot.
         const endEffects = endingBoard.flatMap(card =>
             (card.mechanics ?? []).filter(text => endPrefix.test(text))
         );
-        if (triggers.length !== endEffects.length || [...incomingBefore, ...incomingAfter].some(card =>
+        if (triggers.length + strikes.length !== endEffects.length || [...incomingBefore, ...incomingAfter].some(card =>
             (card.mechanics ?? []).some(text => startPrefix.test(text))
         )) return null;
 
@@ -747,7 +755,32 @@ const AbilityInterpreter = (() => {
         if (diff.ownershipChanged.length || diff.modified.some(change => change.changes.cardId) ||
             diff.leftBoard.some(entry => entry.side !== enemySide)) return null;
 
-        return planEnemyAreaTriggers(diff, triggers, enemySide);
+        const heroHits = [];
+        if (strikes.length) {
+            const hero = diff.heroes[enemySide];
+            const health = hero.health;
+            const total = [...strikes, ...triggers.filter(trigger => trigger.hitsHero)]
+                .reduce((sum, trigger) => sum + trigger.amount, 0);
+            const competingDeathrattle = diff.leftBoard.some(({ card }) => card.mechanics?.some(text =>
+                /^Deathrattle\s*:/i.test(text) && !isSummonDeathrattle(text) && !readDraw(text.replace(/^Deathrattle\s*:\s*/i, ""))
+            ));
+            if (health && !competingDeathrattle && !hero.maxHealth && health.before > 0 &&
+                health.after === Math.max(0, health.before - total)) {
+                let before = health.before;
+                for (const { uid, amount } of strikes) {
+                    if (before === 0) break;
+                    const after = Math.max(0, before - amount);
+                    heroHits.push({ sourceUID: uid, side: enemySide, before, after, delta: after - before });
+                    before = after;
+                }
+                hero.health = before > health.after ? { ...health, before, delta: health.after - before } : undefined;
+            } else {
+                // The area effect can still account for minion changes, but its share of hero HP is unknown.
+                hero.health = undefined;
+            }
+        }
+
+        return { ...planEnemyAreaTriggers(diff, triggers, enemySide), heroHits };
     }
 
     function readEnemyAreaTriggers(board, prefix) {
