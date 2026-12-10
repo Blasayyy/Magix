@@ -36,7 +36,8 @@ function loadClient({ rejected = false, realCombat = false } = {}) {
     const board = makeElement("game-container", 0, 0, 900, 500);
     function makeElement(id, left = 0, top = 0, width = 60, height = 84) {
         const element = {
-            id, className: "", style: {}, children: [], isConnected: true,
+            id, className: "", style: { setProperty(name, value) { this[name] = String(value); } },
+            children: [], isConnected: true,
             classList: {
                 contains(name) { return element.className.split(/\s+/).includes(name); },
                 add(...names) {

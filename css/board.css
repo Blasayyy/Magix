@@ -24,7 +24,8 @@
     --enemy-minion-y: 36%;
     --friendly-minion-y: 55%;
 
-    --hand-x: 48%;
+    --enemy-hand-left: 20%;
+    --enemy-hand-right: 58.5%;
     --enemy-hand-y: 3%;
     --friendly-hand-y: 91%;
     --friendly-hand-x: 39%;
@@ -126,8 +127,23 @@
 }
 
 #enemy-cards {
-    left: var(--hand-x);
+    left: var(--enemy-hand-left);
     top: var(--enemy-hand-y);
+    width: calc(var(--enemy-hand-right) - var(--enemy-hand-left));
+    transform: translateY(-50%);
+    --enemy-card-width: 9cqh;
+}
+
+#enemy-cards > .cardback {
+    width: var(--enemy-card-width);
+    margin: 0;
+}
+
+#enemy-cards > .cardback + .cardback {
+    margin-inline-start: min(
+        0.2cqh,
+        calc((100% - var(--enemy-card-width)) / max(1, var(--enemy-hand-size, 1) - 1) - var(--enemy-card-width))
+    );
 }
 
 #friendly-cards {
@@ -272,16 +288,73 @@
 
 /* Mana */
 
+#friendly-mana,
+#enemy-mana {
+    min-inline-size: 4cqw;
+    font-size: 1.75cqh;
+    font-weight: bold;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    white-space: nowrap;
+    color: #f5faff;
+    text-shadow: 0 0.12cqh 0.28cqh #001529;
+}
+
 #friendly-mana {
     left: var(--friendly-mana-x);
     top: var(--friendly-mana-y);
-    font-size: 2cqh;
 }
 
 #enemy-mana {
     left: var(--enemy-mana-x);
     top: var(--enemy-mana-y);
-    font-size: 2cqh;
+}
+
+#friendly-mana-crystals {
+    position: absolute;
+    left: 66.1%;
+    top: var(--friendly-mana-y);
+    width: 16.8cqw;
+    height: 2.8cqh;
+    transform: translateY(-50%);
+    display: grid;
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    place-items: center;
+    pointer-events: none;
+}
+
+.mana-crystal {
+    width: min(80%, 1.15cqw);
+    height: 100%;
+    background: url("../images/mana-crystal.webp") center / contain no-repeat;
+    filter: grayscale(1) brightness(0.52) drop-shadow(0 0 0.22cqh transparent);
+    opacity: 0.8;
+}
+
+.mana-crystal.is-available {
+    filter: grayscale(0) brightness(1) drop-shadow(0 0 0.22cqh #50b7ff);
+    opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .mana-crystal {
+        transition: filter 160ms ease-out, opacity 160ms ease-out;
+    }
+
+    .mana-crystal.is-new {
+        animation: mana-crystal-gain 320ms ease-out;
+    }
+}
+
+@keyframes mana-crystal-gain {
+    0% { transform: scale(0.86); opacity: 0.5; }
+    45% {
+        transform: scale(1.14);
+        filter: grayscale(0.2) brightness(1.12) drop-shadow(0 0 0.32cqh #50b7ff);
+    }
+    100% { transform: scale(1); }
 }
 
 /* Hero health */
@@ -491,16 +564,24 @@
    Battlefield minions
    ========================= */
 
+.game-container .card.minion,
+.game-container .control-transfer-slot {
+    width: 13cqh;
+    height: 15cqh;
+    margin: 0 0.3cqh;
+    flex-shrink: 0;
+}
+
+.game-container .control-transfer-slot {
+    visibility: hidden;
+}
+
 .game-container .card.minion {
     position: relative;
     box-sizing: border-box;
     isolation: isolate;
 
-    width: 13cqh;
-    height: 15cqh;
     aspect-ratio: auto;
-
-    margin: 0 0.3cqh;
 
     border: none;
     border-radius: 0;

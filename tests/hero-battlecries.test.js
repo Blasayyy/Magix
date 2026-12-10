@@ -31,12 +31,33 @@ function loadClient({ failTransfer = false } = {}) {
             [id, { id, isConnected: true, getBoundingClientRect: rect }]
         )
     );
+    const crystals = [];
+    const tray = {
+        dataset: {},
+        children: crystals,
+        get lastElementChild() { return crystals.at(-1); },
+        appendChild: crystal => crystals.push(crystal)
+    };
+    elements.set("friendly-mana-crystals", tray);
     const context = vm.createContext({
         console: { log() {}, error: (...args) => errors.push(args) },
         setTimeout: setImmediate,
         document: {
             querySelector: () => ({ getBoundingClientRect: rect }),
-            getElementById: uid => elements.get(String(uid))
+            getElementById: uid => elements.get(String(uid)),
+            createElement: () => {
+                const classes = new Set();
+                const crystal = {
+                    set className(value) { value.split(" ").forEach(name => classes.add(name)); },
+                    classList: {
+                        toggle: (name, on) => on ? classes.add(name) : classes.delete(name),
+                        contains: name => classes.has(name)
+                    },
+                    addEventListener() {},
+                    remove: () => crystals.splice(crystals.indexOf(crystal), 1)
+                };
+                return crystal;
+            }
         },
         AnimationEffects: {
             playFireball: async (_origin, target) => visuals.push(["fireball", target.id]),
@@ -54,7 +75,7 @@ function loadClient({ failTransfer = false } = {}) {
     });
     for (const script of [
         "state.js", "events.js", "state-diff.js", "ability-interpreter.js",
-        "animations/overrides.js", "animations/queue.js", "animations.js"
+        "animations/overrides.js", "mana-display.js", "animations/queue.js", "animations.js"
     ]) {
         const filename = path.join(__dirname, "..", "javascript", script);
         vm.runInContext(fs.readFileSync(filename, "utf8"), context, { filename });
@@ -115,22 +136,26 @@ async function playResource(text, options, clientOptions) {
     const { previous, current } = resourceFixture(text, options);
     const mana = elements.get("friendly-mana");
     let firstRender;
+    let firstCrystalCount;
     GameEvents.subscribe(GameAnimations.process);
     GameState.subscribe(GameEvents.process);
     GameState.subscribe(state => {
         GameAnimations.renderMana(state);
-        if (state === current) firstRender = mana.textContent;
+        if (state === current) {
+            firstRender = mana.textContent;
+            firstCrystalCount = elements.get("friendly-mana-crystals").children.length;
+        }
     });
     assert.equal(GameState.update(previous), true);
     assert.equal(GameState.update(current), true);
     await GameAnimations.waitUntilIdle();
-    return { ...client, firstRender, finalMana: mana.textContent };
+    return { ...client, firstRender, firstCrystalCount, finalMana: mana.textContent };
 }
 
 test("mana shows the post-payment balance before the transfer and restores the snapshot at impact", async () => {
     const result = await playResource("Get 1 crystal (this turn only)");
-    assert.equal(result.firstRender, 2);
-    assert.equal(result.finalMana, 3);
+    assert.equal(result.firstRender, "2/4");
+    assert.equal(result.finalMana, "3/4");
     assert.deepEqual(result.visuals, [
         ["buff-particle buff-particle--mana", "1", "friendly-mana"],
         ["friendly-mana", "+1 mana"]
@@ -140,19 +165,57 @@ test("mana shows the post-payment balance before the transfer and restores the s
 
 test("a failed resource transfer releases held mana", async () => {
     const result = await playResource("Get 1 crystal (this turn only)", {}, { failTransfer: true });
-    assert.equal(result.firstRender, 2);
-    assert.equal(result.finalMana, 3);
+    assert.equal(result.firstRender, "2/4");
+    assert.equal(result.finalMana, "3/4");
     assert.equal(result.errors.length, 1);
 });
 
 test("a spent-to-ready Hero Power change highlights the player's power", async () => {
     const result = await playResource("Battlecry: Refresh your Hero Power", { refresh: true, finalMana: 2 });
-    assert.equal(result.firstRender, 2);
+    assert.equal(result.firstRender, "2/4");
     assert.deepEqual(result.visuals, [
         ["buff-particle buff-particle--mana", "1", "hero-power"],
         ["hero-power", "Hero Power Ready"]
     ]);
     assert.deepEqual(result.errors, []);
+});
+
+test("a permanent crystal stays out of the tray until the resource effect lands", async () => {
+    const result = await playResource("Gain an empty Mana Crystal", { finalMana: 2, maxGain: 1 });
+    assert.equal(result.firstRender, "2/4");
+    assert.equal(result.firstCrystalCount, 4);
+    assert.equal(result.finalMana, "2/5");
+    const crystals = result.elements.get("friendly-mana-crystals").children;
+    assert.equal(crystals.length, 5);
+    assert.equal(crystals.filter(crystal => crystal.classList.contains("is-available")).length, 2);
+    assert.equal(crystals.filter(crystal => crystal.classList.contains("is-new")).length, 1);
+});
+
+test("mana crystals reconcile empty, spent, replenished and capped trays without replacing slots", () => {
+    const { GameAnimations, elements } = loadClient();
+    const tray = elements.get("friendly-mana-crystals");
+    const lit = () => tray.children.filter(crystal => crystal.classList.contains("is-available")).length;
+    const render = (mp, maxMp) => GameAnimations.renderMana({ mp, maxMp, opponent: { mp: 3, maxMp: 5 } });
+    render(0, 0);
+    assert.equal(tray.children.length, 0);
+    render(3, 5);
+    const original = [...tray.children];
+    assert.equal(tray.children.length, 5);
+    assert.equal(lit(), 3);
+    assert.equal(elements.get("enemy-mana").textContent, "3/5");
+    render(1, 5);
+    assert.equal(lit(), 1);
+    render(5, 5);
+    assert.equal(lit(), 5);
+    render(5, 5);
+    assert.deepEqual(tray.children, original);
+    render(11, 10);
+    assert.equal(tray.children.length, 10);
+    assert.equal(lit(), 10);
+    assert.equal(elements.get("friendly-mana").textContent, "11/10");
+    assert.equal(tray.children[0], original[0]);
+    render(2, 2);
+    assert.equal(tray.children.length, 2);
 });
 
 test("damage Battlecries resolve self and opposing hero relative to the caster", () => {

@@ -157,22 +157,24 @@ const GameAnimations = (() => {
     }
 
     function renderMana(data) {
-        for (const [id, mana] of [["friendly-mana", data.mp], ["enemy-mana", data.opponent.mp]]) {
-            const element = document.getElementById(id);
-            if (element) element.textContent = AnimationOverrides.getDisplayedMechanic(id, "Mana", mana);
-        }
+        ManaDisplay.render(data);
     }
 
     function prepareResourceChange(event, card, current, previous) {
         const plan = AbilityInterpreter.playedResourceChange(event, card, previous, current);
         if (!plan) return;
         const mana = plan.mana;
-        const hold = mana && mana.holdValue !== null
-            ? AnimationOverrides.holdMechanic(mana.target, "Mana", mana.holdValue) : null;
-        enqueue("HERO_RESOURCES", { ...plan, hold });
+        const holds = [];
+        if (mana?.holdValue != null) {
+            holds.push(AnimationOverrides.holdMechanic(mana.target, "Mana", mana.holdValue));
+        }
+        if (mana?.holdMaximum != null) {
+            holds.push(AnimationOverrides.holdMechanic(mana.target, "Max Mana", mana.holdMaximum));
+        }
+        enqueue("HERO_RESOURCES", { ...plan, holds });
     }
 
-    async function playResourceChange({ sourceUID, mana, powerTarget, hold }) {
+    async function playResourceChange({ sourceUID, mana, powerTarget, holds }) {
         try {
             await Promise.resolve();
             await activeSummons.get(sourceUID);
@@ -181,8 +183,8 @@ const GameAnimations = (() => {
                 playBuffTransfer(source, document.getElementById(id), "buff-particle buff-particle--mana")
             ));
         } finally {
-            if (hold) {
-                AnimationOverrides.releaseMechanic(hold);
+            if (holds.length) {
+                holds.forEach(AnimationOverrides.releaseMechanic);
                 const latest = GameState.getCurrent();
                 if (latest) renderMana(latest);
             }
@@ -1183,12 +1185,17 @@ const GameAnimations = (() => {
         const targets = plan.targets.map(({ card, before, destinationBoardID }) => {
             const uid = String(card.uid);
             let proxy = null;
+            let releaseSourceSlot = null;
             if (destinationBoardID && !pendingControlTransfers.has(uid)) {
-                proxy = createMinionPullProxy(document.getElementById(uid));
-                if (proxy) pendingControlTransfers.add(uid);
+                const minion = document.getElementById(uid);
+                proxy = createMinionPullProxy(minion);
+                if (proxy) {
+                    pendingControlTransfers.add(uid);
+                    releaseSourceSlot = BoardRenderer.reserveTransferSlot(minion);
+                }
             }
             const hold = mechanic ? AnimationOverrides.holdMechanic(uid, mechanic, before) : null;
-            return { uid, destinationBoardID, proxy, hold };
+            return { uid, destinationBoardID, proxy, hold, releaseSourceSlot };
         });
         enqueue("MECHANIC_GRANT", { sourceUID: source.uid, mechanic, targets });
     }
@@ -1223,12 +1230,13 @@ const GameAnimations = (() => {
                 }
             }
         } finally {
-            for (const { uid, proxy, hold } of targets) {
+            for (const { uid, proxy, hold, releaseSourceSlot } of targets) {
                 if (hold) AnimationOverrides.releaseMechanic(hold);
                 if (proxy) {
                     pendingControlTransfers.delete(uid);
                     proxy.remove();
                     document.getElementById(uid)?.classList.remove("control-transfer-pending");
+                    releaseSourceSlot();
                 }
             }
             const latest = GameState.getCurrent();

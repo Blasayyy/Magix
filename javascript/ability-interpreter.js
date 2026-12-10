@@ -192,6 +192,7 @@ const AbilityInterpreter = (() => {
                 mana = {
                     target: enemy ? "enemy-mana" : "friendly-mana",
                     holdValue: refill > 0 ? baseline : null,
+                    holdMaximum: crystalGain ? before.maxMp : null,
                     amount: crystalGain || refill,
                     unit: crystalGain ? "crystal" : "mana"
                 };

@@ -129,6 +129,9 @@ const displayEnemyCards = numCards => {
     const container = document.getElementById("enemy-cards");
     const count = Number(numCards);
     const handSize = Number.isSafeInteger(count) && count > 0 ? count : 0;
+    if (container.children.length !== handSize) {
+        container.style.setProperty("--enemy-hand-size", handSize);
+    }
     while (container.children.length > handSize) container.lastElementChild.remove();
     while (container.children.length < handSize) {
         const card = document.createElement("div");

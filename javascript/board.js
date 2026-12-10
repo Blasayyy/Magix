@@ -2,6 +2,7 @@ const BoardRenderer = (() => {
 
     const initializedBoards = new WeakSet();
     const silencedCards = new WeakMap();
+    const transferSlots = new WeakMap();
 
     function capturePositions(container) {
         const positions = new Map();
@@ -55,13 +56,27 @@ const BoardRenderer = (() => {
         }
     }
 
+    function reserveTransferSlot(minion) {
+        const slot = document.createElement("div");
+        slot.className = "control-transfer-slot";
+        transferSlots.set(minion, slot);
+
+        return () => {
+            transferSlots.delete(minion);
+            const row = slot.parentElement;
+            if (!row) return;
+            const previousPositions = capturePositions(row);
+            slot.remove();
+            animateReposition(row, previousPositions);
+        };
+    }
+
     function reconcile(container, cards, createCard, updateCard) {
         const isInitialRender = !initializedBoards.has(container);
         const existingCards = new Map(
-            Array.from(container.children).map(element => [
-                element.id,
-                element
-            ])
+            Array.from(container.children)
+                .filter(element => !element.classList.contains("control-transfer-slot"))
+                .map(element => [element.id, element])
         );
 
         const previousPositions = capturePositions(container);
@@ -77,6 +92,8 @@ const BoardRenderer = (() => {
         for (const [uid, element] of existingCards) {
             if (!activeUIDs.has(uid)) {
                 if (!element.classList.contains("animation-pending-removal")) {
+                    const slot = transferSlots.get(element);
+                    if (slot) container.insertBefore(slot, element);
                     element.remove();
                 }
 
@@ -104,7 +121,8 @@ const BoardRenderer = (() => {
             // Maintain the correct card order
             const activeElements = Array.from(container.children)
                 .filter(child =>
-                    !child.classList.contains("animation-pending-removal")
+                    !child.classList.contains("animation-pending-removal") &&
+                    !child.classList.contains("control-transfer-slot")
                 );
 
             const elementAtIndex = activeElements[index];
@@ -339,6 +357,7 @@ const BoardRenderer = (() => {
     }
 
     return {
+        reserveTransferSlot,
         reconcile,
         updateStats,
         updateDescription,

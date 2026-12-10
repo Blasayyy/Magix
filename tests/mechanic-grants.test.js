@@ -50,6 +50,16 @@ function loadClient({ failTransfer = false, failSilence = false, failPull = fals
         const classes = new Set();
         return {
             children: [],
+            get className() { return [...classes].join(" "); },
+            set className(value) {
+                classes.clear();
+                value.split(/\s+/).forEach(name => classes.add(name));
+            },
+            remove() {
+                const row = this.parentElement;
+                row.children = row.children.filter(child => child !== this);
+                this.parentElement = null;
+            },
             appendChild(child) { this.children.push(child); },
             replaceChildren() { this.children = []; },
             classList: {
@@ -495,7 +505,9 @@ for (const [failPull, control] of [[false, false], [true, false], [false, true]]
             played.mechanics = ["Battlecry: Take control of a random enemy minion"];
             moved.state = "SLEEP";
         }
-        const rect = () => ({ left: 0, top: 0 });
+        const survivor = { ...moved, uid: 5, state: "SLEEP", mechanics: [] };
+        previous.opponent.board.push(survivor);
+        current.opponent.board.push(survivor);
 
         function row(id) {
             return {
@@ -515,7 +527,10 @@ for (const [failPull, control] of [[false, false], [true, false], [false, true]]
             for (const [board, cards, ownSide] of [[friendly, state.board, true], [enemy, state.opponent.board, false]]) {
                 BoardRenderer.reconcile(board, cards, card => {
                     const node = addMinion(card.uid);
-                    node.getBoundingClientRect = rect;
+                    node.getBoundingClientRect = () => ({
+                        left: board.children.indexOf(node) * 100 - board.children.length * 50,
+                        top: 0
+                    });
                     node.remove = () => {
                         node.parentElement.children = node.parentElement.children.filter(child => child !== node);
                         node.isConnected = false;
@@ -531,6 +546,10 @@ for (const [failPull, control] of [[false, false], [true, false], [false, true]]
         GameState.subscribe(render);
         GameState.update(previous);
         const oldNode = elements.get("4");
+        const survivorNode = elements.get("5");
+        const originalLeft = survivorNode.getBoundingClientRect().left;
+        const reposition = [];
+        survivorNode.animate = frames => reposition.push(frames);
         GameState.update(current);
         const destination = elements.get("4");
         assert.equal(oldNode.isConnected, false);
@@ -538,6 +557,11 @@ for (const [failPull, control] of [[false, false], [true, false], [false, true]]
         assert.equal(destination.classList.contains("control-transfer-pending"), true);
         assert.equal(GameAnimations.isControlTransferPending(4), true);
         assert.equal(events.some(([type, uid]) => type === "summon" && uid === "4"), false);
+        const slot = enemy.children[0];
+        assert.equal(slot.classList.contains("control-transfer-slot"), true);
+        assert.equal(survivorNode.getBoundingClientRect().left, originalLeft);
+        render(current);
+        assert.equal(enemy.children[0], slot);
 
         finishSummon();
         await new Promise(resolve => setImmediate(resolve));
@@ -546,11 +570,15 @@ for (const [failPull, control] of [[false, false], [true, false], [false, true]]
         await new Promise(resolve => setImmediate(resolve));
         assert.deepEqual(events.at(-1), ["pulled", "4", "friendly-board"]);
         assert.equal(destination.classList.contains("control-transfer-pending"), true);
+        assert.equal(enemy.children[0], slot);
+        assert.equal(reposition.length, 0);
 
         finishPull();
         await GameAnimations.waitUntilIdle();
         assert.equal(GameAnimations.isControlTransferPending(4), false);
         assert.equal(destination.classList.contains("control-transfer-pending"), false);
+        assert.deepEqual(enemy.children, [survivorNode]);
+        assert.equal(reposition[0][0].translate, "50px 0px");
         assert.equal(destination.querySelector(".confusion-mark")?.title, control ? undefined : "Confused");
         assert.equal(events.some(([type]) => type === "proxy removed"), true);
         assert.equal(errors.length, failPull ? 1 : 0);

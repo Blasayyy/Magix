@@ -22,6 +22,7 @@
         <script src="javascript/board.js"></script>
         <script src="javascript/targeting.js"></script>
         <script src="javascript/animations/overrides.js"></script>
+        <script src="javascript/mana-display.js"></script>
         <script src="javascript/animations/queue.js"></script>
         <script src="javascript/animations/effects.js"></script>
         <script src="javascript/animations/combat.js"></script>

@@ -20,6 +20,7 @@
         <button type="button" id="end-turn-button" onclick="endTurn()">End Turn </button>
         <button type="button" id="chat-button" onclick="toggleChat()">Chat </button>
         <div id="friendly-mana"></div>
+        <div id="friendly-mana-crystals" aria-hidden="true"></div>
         <div id="enemy-mana"></div>
         <div id="time-remaining"></div>
         <div id="card-left-friendly"></div>
