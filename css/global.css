@@ -484,21 +484,6 @@ a:active { text-decoration: none; }
     opacity: 0%;
 }
 
-#hero-power{
-    position:fixed;
-    background-image: url('../images/hpower.png');
-    height: 8vh;
-    width: 8vh;
-    background-size: 100% 100%;
-    top: 75vh;
-    right: 87vh;
-}
-
-#hero-power:hover{
-    border-radius: 40px;
-    box-shadow: 0px 0px 10px yellow;
-}
-
 #chat-div{
     position: fixed;
     top: 60vh;
@@ -676,33 +661,4 @@ a:active { text-decoration: none; }
     -webkit-animation: glow 1s ease-in-out infinite alternate;
     -moz-animation: glow 1s ease-in-out infinite alternate;
     animation: glow 1s ease-in-out infinite alternate;
-}
-
-#tooltip{
-    position: absolute;
-    display: none;
-    flex-direction: column;
-    justify-content: center;
-    background-image: url('../images/parchment.jpg');
-    width: 200px;
-    height:120px;
-    align-items: center;
-}
-
-#tooltipIcon{
-    background-repeat: no-repeat;
-    background-size: contain;
-    margin-top: 1vh;
-    flex: 0 0 40%;
-    height:40%;
-    width:50%;
-    align-items: center;
-    justify-content: center;
-}
-
-#tooltipText{
-    font-size: large;
-    color: black;
-    flex: 1;
-    align-items: center;
 }

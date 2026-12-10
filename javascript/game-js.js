@@ -9,8 +9,7 @@ let currentBoardSize = -1;
 let isYourTurn = false;
 let enemyHasTaunt = false;
 let chatOn = false;
-let playerHero = "";
-let enemyHero = "";
+let heroPowerTooltip;
 
 window.addEventListener("load", () => {
     const page = window.location.pathname.split("/").pop();
@@ -29,6 +28,7 @@ window.addEventListener("load", () => {
     friendlyBoard.addEventListener("drop", dragDrop);
 
     Targeting.init();
+    heroPowerTooltip = HeroPowerTooltip.create(document.querySelector(".game-container"));
 
     GameEvents.subscribe(GameAnimations.process);
 
@@ -114,10 +114,11 @@ const renderGameState = (data) => {
     setTimeLeft(data);
     setHP(data);
 
-    // Initialize heroes once
+    heroPowerTooltip?.update(data);
+
+    // Initialize hero portraits once
     if (!initialParamsSet) {
         setHeroPortraits(data);
-        setHeroes(data);
         initialParamsSet = true;
     }
 
@@ -349,36 +350,10 @@ const setHeroPortraits = data =>{
     let enemyPortrait = document.getElementById("enemy-hero");
     let friendlyPortrait = document.getElementById("friendly-hero");
 
-    let enemyPortraitImage = "";
-    let friendlyPortraitImage = "";
-
-    switch(data["opponent"]["heroClass"]){
-        case 'Rogue': enemyPortraitImage = "images/rogue.png"; break;
-        case 'DemonHunter': enemyPortraitImage = "images/demonhunter.png"; break;
-        case 'Druid': enemyPortraitImage = "images/druid.png"; break;
-        case 'Hunter': enemyPortraitImage = "images/hunter.png"; break;
-        case 'Mage': enemyPortraitImage = "images/mage.png"; break;
-        case 'Paladin': enemyPortraitImage = "images/paladin.png"; break;
-        case 'Priest': enemyPortraitImage = "images/priest.png"; break;
-        case 'Shaman': enemyPortraitImage = "images/shaman.png"; break;
-        case 'Warlock': enemyPortraitImage = "images/warlock.png"; break;
-        case 'Warrior': enemyPortraitImage = "images/warrior.png"; break;
-    }
-    switch(data["heroClass"]){
-        case 'Rogue': friendlyPortraitImage = "images/rogue.png"; break;
-        case 'DemonHunter': friendlyPortraitImage = "images/demonhunter.png"; break;
-        case 'Druid': friendlyPortraitImage = "images/druid.png"; break;
-        case 'Hunter': friendlyPortraitImage = "images/hunter.png"; break;
-        case 'Mage': friendlyPortraitImage = "images/mage.png"; break;
-        case 'Paladin': friendlyPortraitImage = "images/paladin.png"; break;
-        case 'Priest': friendlyPortraitImage = "images/priest.png"; break;
-        case 'Shaman': friendlyPortraitImage = "images/shaman.png"; break;
-        case 'Warlock': friendlyPortraitImage = "images/warlock.png"; break;
-        case 'Warrior': friendlyPortraitImage = "images/warrior.png"; break;
-    }
-
-    enemyPortrait.style.backgroundImage = "url("+ enemyPortraitImage + ")";
-    friendlyPortrait.style.backgroundImage = "url(" + friendlyPortraitImage + ")";
+    const enemyClass = HeroClasses.get(data.opponent.heroClass);
+    const friendlyClass = HeroClasses.get(data.heroClass);
+    enemyPortrait.style.backgroundImage = enemyClass?.portrait ? `url(${enemyClass.portrait})` : "";
+    friendlyPortrait.style.backgroundImage = friendlyClass?.portrait ? `url(${friendlyClass.portrait})` : "";
 
     if(!enemyHasTaunt){
         enemyPortrait.style.boxShadow = ("0x 0px 10px yellow");
@@ -501,6 +476,7 @@ const endGame = async (result) => {
     if (endingGame) return;
 
     endingGame = true;
+    heroPowerTooltip?.stop();
 
     const won = result === "LAST_GAME_WON";
 
@@ -627,43 +603,4 @@ const dragDrop = event =>{
     }
     draggable.style.opacity = "1.0";
     event.currentTarget.classList.remove("drag-over");
-}
-
-const displayTooltip = () =>{
-    const tooltip = document.getElementById("tooltip");
-    const heroPower = document.getElementById("hero-power");
-    const tooltipIcon = document.getElementById("tooltipIcon");
-    const tooltipText = document.getElementById("tooltipText");
-        
-    // Position the tooltip near the hero-power div
-    const rect = heroPower.getBoundingClientRect();
-    tooltip.style.left = `${rect.right + window.scrollX + 30}px`;
-    tooltip.style.top = `${rect.top + window.scrollY - 30}px`;
-    
-    // Show the tooltip
-    tooltip.style.display = "flex";
-
-    switch(playerHero){
-        case 'Rogue': tooltipIcon.style.backgroundImage = "url('images/rogueicon.png')"; tooltipText.innerHTML = "Randomly deal 3 HP to enemies"; break;
-        case 'DemonHunter': tooltipIcon.style.backgroundImage = "url('images/demonhuntericon.png')"; break;
-        case 'Druid': tooltipIcon.style.backgroundImage = "url('images/druidicon.png')"; break;
-        case 'Hunter': tooltipIcon.style.backgroundImage = "url('images/huntericon.png')"; break;
-        case 'Mage': tooltipIcon.style.backgroundImage = "url('images/mageicon.png')"; tooltipText.innerHTML = "Randomly deal 3 HP to enemies"; break;
-        case 'Paladin': tooltipIcon.style.backgroundImage = "url('images/paladinicon.png')"; break;
-        case 'Priest': tooltipIcon.style.backgroundImage = "url('images/priesticon.png')"; break;
-        case 'Shaman': tooltipIcon.style.backgroundImage = "url('images/shamanicon.png')"; break;
-        case 'Warlock': tooltipIcon.style.backgroundImage = "url('images/warlockicon.png')"; break;
-        case 'Warrior': tooltipIcon.style.backgroundImage = "url('images/warrioricon.png')"; break;
-    }
-    
-}
-
-const hideTooltip = () =>{
-    const tooltip = document.getElementById("tooltip");
-    tooltip.style.display = "none";
-}
-
-const setHeroes = data =>{
-    playerHero = data["heroClass"];
-    enemyHero = data["opponent"]["heroClass"];
 }

@@ -1,7 +1,7 @@
 # Magix — roadmap and next session
 
 ## Current checkpoint
-The user approved Step 22.1 for push. It adds a bounded enemy hand and friendly mana crystals, and keeps the source row steady during cross-board minion pulls. Automated checks and local browser layout fixtures pass. Step 21.27 closed the modular animation pass and shipped as 1aa580a.
+The user approved Step 22.2 for push. It adds a shared Hero Power tooltip and an inspection button for the opponent. Step 22.1 shipped as ebf51b3.
 
 ## Completed
 - API compatibility, polling, action throttling, victory/defeat screen.
@@ -38,7 +38,7 @@ The user approved Step 22.1 for push. It adds a bounded enemy hand and friendly 
 - Step 21.27 reviewed animation queue cleanup and removed routine action, snapshot and animation traces from the game client. Warnings and errors remain available.
 
 ## Recommended next increments (proposed, not mandatory)
-1. Step 22.2: review targeting and interaction feedback, including how the board communicates which cards can act.
+1. Step 22.3: review targeting and interaction feedback, including how the board communicates which cards can act.
 
 ## Card mechanic inventory from prior game screenshots/discussion
 This is a working inventory, not authoritative server data. Verify exact wording, IDs and trigger behavior in live snapshots/catalog before implementing. IDs not listed here may be vanilla or simple mechanics; no claim of complete catalogue. Generic effects should use descriptions/deltas, not hardcode these IDs except justified fallback.

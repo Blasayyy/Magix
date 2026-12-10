@@ -47,7 +47,6 @@
     --friendly-hp-y: 80%;
 
     --hero-power-x: 57%;
-    --hero-power-y: 73%;
 
     position: relative;
 
@@ -237,7 +236,7 @@
 #card-left-enemy,
 #friendly-hp,
 #enemy-hp,
-#hero-power {
+.hero-power-button {
     position: absolute;
     right: auto;
     bottom: auto;
@@ -381,13 +380,121 @@
 
 /* Hero power */
 
-#hero-power {
+.hero-power-button {
     left: var(--hero-power-x);
-    top: var(--hero-power-y);
-
     width: 8cqh;
     height: 8cqh;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent url("../images/hpower.png") center / contain no-repeat;
+}
+
+#hero-power {
+    top: var(--friendly-hero-y);
     cursor: pointer;
+}
+
+#hero-power:hover {
+    box-shadow: 0 0 1.2cqh #f5d77d80;
+}
+
+#enemy-hero-power {
+    top: var(--enemy-hero-y);
+    cursor: help;
+}
+
+.hero-power-button:focus-visible {
+    outline: 1px solid #dfbe72;
+    outline-offset: 2px;
+}
+
+.hero-power-tooltip {
+    --tooltip-shift: 4px;
+    position: absolute;
+    z-index: 1300;
+    box-sizing: border-box;
+    width: clamp(142px, 17cqw, 242px);
+    max-width: calc(100cqw - 14px);
+    padding: clamp(8px, 1.3cqh, 15px);
+    border: 1px solid #9c8050;
+    border-radius: 6px;
+    background: linear-gradient(155deg, #2b3444, #131d2c 75%);
+    box-shadow: 0 4px 12px #060a11af;
+    color: #f3eddb;
+    font-size: clamp(12px, 1.75cqh, 18px);
+    line-height: 1.3;
+    pointer-events: none;
+    visibility: hidden;
+    opacity: 0;
+    transform: translateY(var(--tooltip-shift));
+    transition: opacity 125ms ease-out, transform 125ms ease-out;
+}
+
+.hero-power-tooltip.is-visible {
+    visibility: visible;
+    opacity: 1;
+    transform: none;
+}
+
+.hero-power-tooltip[data-placement="below"] {
+    --tooltip-shift: -4px;
+}
+
+.hero-power-tooltip::after {
+    content: "";
+    position: absolute;
+    left: var(--tooltip-pointer-x, 50%);
+    width: 8px;
+    height: 8px;
+    border: solid #9c8050;
+    border-width: 0 1px 1px 0;
+    transform: translateX(-50%) rotate(45deg);
+    bottom: -5px;
+    background: #141f2e;
+}
+
+.hero-power-tooltip[data-placement="below"]::after {
+    top: -5px;
+    bottom: auto;
+    transform: translateX(-50%) rotate(225deg);
+    background: #283242;
+}
+
+.hero-power-tooltip__header {
+    display: flex;
+    align-items: center;
+    gap: clamp(6px, 1cqh, 12px);
+    padding-bottom: 0.5em;
+    border-bottom: 1px solid #bd9d604d;
+}
+
+.hero-power-tooltip__icon {
+    width: clamp(25px, 4.2cqh, 48px);
+    aspect-ratio: 1;
+    object-fit: contain;
+    flex-shrink: 0;
+}
+
+.hero-power-tooltip__class {
+    color: #ebca83;
+    font-size: 1.15em;
+}
+
+.hero-power-tooltip__subtitle {
+    color: #bdc0c8;
+    font-size: 0.83em;
+}
+
+.hero-power-tooltip__description {
+    margin: 0.55em 0 0;
+    overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .hero-power-tooltip {
+        transition: none;
+    }
 }
 
 /* Secondary controls */

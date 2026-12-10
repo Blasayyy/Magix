@@ -27,10 +27,17 @@
         <div id="card-left-enemy"></div>
         <div id="friendly-hp"></div>
         <div id="enemy-hp"></div>
-        <div id="hero-power" onclick="heroPower()" onmouseover="displayTooltip()" onmouseout="hideTooltip()"></div>
-        <div id="tooltip">
-            <div id="tooltipIcon"></div>
-            <div id="tooltipText"></div>
+        <button type="button" class="hero-power-button" id="hero-power" aria-label="Your Hero Power" onclick="heroPower()"></button>
+        <button type="button" class="hero-power-button" id="enemy-hero-power" aria-label="Inspect enemy Hero Power"></button>
+        <div id="hero-power-tooltip" class="hero-power-tooltip" role="tooltip" aria-hidden="true">
+            <div class="hero-power-tooltip__header">
+                <img class="hero-power-tooltip__icon" alt="" hidden>
+                <div>
+                    <div class="hero-power-tooltip__class"></div>
+                    <div class="hero-power-tooltip__subtitle">Hero Power</div>
+                </div>
+            </div>
+            <p class="hero-power-tooltip__description"></p>
         </div>
         <div id="error-message"></div>
         <iframe id="chat-div" style="width:700px;height:240px;" onload="applyStyles(this)"
