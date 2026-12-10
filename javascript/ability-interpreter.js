@@ -359,6 +359,46 @@ const AbilityInterpreter = (() => {
         };
     }
 
+    const heroPowerSummons = new Map([
+        ["Warrior", { attack: 1, hp: 2, matches: card => card.mechanics?.includes("Taunt") }],
+        ["Rogue", { attack: 2, hp: 1, matches: card =>
+            card.mechanics?.includes("Charge") && (card.mechanics.includes("Stealth") || card.state === "STEALTH") }],
+        ["Paladin", { attack: 1, hp: 1, matches: card => StateDiff.countDivineShields(card) > 0 }],
+        ["Shaman", { attack: 0, hp: 1 }],
+        ["Druid", { attack: 1, hp: 1 }]
+    ]);
+
+    function summoningHeroPower(event, previous, current, side, heroClass) {
+        const summon = heroPowerSummons.get(heroClass);
+        if (!summon || event.action.type !== "HERO_POWER" || !isOnlyFreshAction(event, previous, current) ||
+            previous.yourTurn !== current.yourTurn) return null;
+
+        const diff = StateDiff.compare(previous, current);
+        if (diff.ownershipChanged.length || diff.modified.some(({ changes }) => changes.cardId)) return null;
+
+        const caster = side === "friendly" ? previous : previous.opponent;
+        const powerTriggers = caster.board.flatMap(minion => (minion.mechanics ?? []).filter(text =>
+            /^(?:After|When|Whenever|Each time)\b.*hero power/i.test(text)
+        ));
+        const arrivals = diff.enteredBoard.filter(entry => entry.side === side);
+        const competingSummon = powerTriggers.some(text => /\b(?:spawn|summon)\b/i.test(text)) ||
+            diff.leftBoard.some(entry => entry.side === side && entry.card.mechanics?.some(isSummonDeathrattle));
+        const card = arrivals.length === 1 && !competingSummon ? arrivals[0].card : null;
+        const spawnedUID = card && card.atk === summon.attack && (card.baseHP ?? card.hp) === summon.hp &&
+            (!summon.matches || summon.matches(card)) ? String(card.uid) : null;
+
+        const health = diff.heroes[side].health;
+        if (heroClass !== "Druid" || !health || health.delta <= 0 || health.delta > 2) {
+            return { spawnedUID, healing: null };
+        }
+        const hasSecondaryEffects = diff.leftBoard.some(({ card: departed }) =>
+            departed.mechanics?.some(text => /^Deathrattle\b/i.test(text) && !isSummonDeathrattle(text))
+        ) || powerTriggers.some(text => /\b(?:heal|restore|leech)\b/i.test(text));
+        const healing = hasSecondaryEffects ? null : { ...health, side };
+
+        return { spawnedUID, healing };
+    }
+
     function areaDamageAfterHeroPower(event, previous, current) {
         if (event.action.type !== "HERO_POWER" || !isOnlyFreshAction(event, previous, current)) return null;
 
@@ -906,7 +946,7 @@ const AbilityInterpreter = (() => {
         isOnlyFreshAction, turnDraws, battlecryDraws, deathrattleDraws, generatedHandCards, returnedHandCard,
         battlecryDiscards, turnEndHandCosts, playedResourceChange, deathrattleDrawAfterRemoval, controlBattlecry,
         battlecryTransforms, combatTransforms,
-        heroBattlecry, areaDamageBattlecry, areaDamageAfterHeroPower,
+        heroBattlecry, areaDamageBattlecry, summoningHeroPower, areaDamageAfterHeroPower,
         areaDamageAtTurnEnd, areaDamageDeathrattle, destructionBattlecry, mechanicGrantBattlecry,
         silenceBattlecry, setStatsBattlecry, statBuffs
     };

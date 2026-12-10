@@ -28,12 +28,13 @@ function snapshots(before, after, { enemy = false, batch = false, mixed = false 
     return { event, previous, current };
 }
 
-function loadClient({ failFire = false, realCombat = false } = {}) {
-    const elements = new Map(["friendly-hero", "enemy-hero", "friendly-hp", "enemy-hp"]
+function loadClient({ failFire = false, realCombat = false, failPowerTransfer = false } = {}) {
+    const elements = new Map(["friendly-hero", "enemy-hero", "friendly-hp", "enemy-hp", "hero-power", "enemy-hero-power"]
         .map(id => [id, { id, isConnected: true }]));
     const visuals = [];
     const areaEffects = [];
     const errors = [];
+    const powerEffects = [];
     const board = { children: [] };
     function createMinion(card, side) {
         const classes = new Set(["minion"]);
@@ -88,6 +89,12 @@ function loadClient({ failFire = false, realCombat = false } = {}) {
         },
         AnimationEffects: {
             playSummonEffects() {},
+            playBuffPulse: (element, variant) => powerEffects.push(["charge", element.id, variant]),
+            async playBuffTransfer(button, target, variant, destination) {
+                powerEffects.push(["transfer", button.id, target.id, variant, destination.left]);
+                if (failPowerTransfer) throw new Error("power transfer failed");
+            },
+            playHealingEffect: element => powerEffects.push(["heal", element.id]),
             playFireEffect(element) {
                 if (failFire) throw new Error("fire failed");
                 areaEffects.push(["fire", element.id]);
@@ -104,7 +111,12 @@ function loadClient({ failFire = false, realCombat = false } = {}) {
             playImpact() {}
         },
         BoardRenderer: {
-            materializeMinion: element => visuals.push(["summoned", element.id]),
+            getSummonDestination: () => ({ left: 42 }),
+            materializeMinion(element, variant) {
+                visuals.push(["summoned", element.id]);
+                if (variant) powerEffects.push(["burst", element.id, variant]);
+                return element.summonFinished;
+            },
             updateShield: (element, card) => {
                 const { AnimationOverrides, StateDiff } = vm.runInContext("({ AnimationOverrides, StateDiff })", context);
                 const count = AnimationOverrides.getDisplayedShieldCount(card.uid, StateDiff.countDivineShields(card));
@@ -121,7 +133,7 @@ function loadClient({ failFire = false, realCombat = false } = {}) {
         vm.runInContext(fs.readFileSync(filename, "utf8"), context, { filename });
     }
     const modules = vm.runInContext("({ GameState, GameEvents, GameAnimations, AbilityInterpreter })", context);
-    return { ...modules, addMinion, elements, visuals, areaEffects, errors };
+    return { ...modules, addMinion, elements, visuals, areaEffects, errors, powerEffects };
 }
 
 test("area damage attributes observed HP loss, shield loss and compatible lethal damage", () => {
@@ -428,7 +440,8 @@ function powerSnapshots({ enemy = false, heroClass = "Paladin", extraTrigger = f
     const sourceCard = minion(1, 3, trigger);
     const shielded = minion(2, 2, [shield]);
     const target = minion(3, 3);
-    const powerSummon = minion(4, 1, heroClass === "Rogue" ? ["Charge", "Stealth"] : [shield]);
+    const rogue = heroClass === "Rogue";
+    const powerSummon = { ...minion(4, 1, rogue ? ["Charge", "Stealth"] : [shield]), atk: rogue ? 2 : 1 };
     const event = { id: 1, from: enemy ? "opponent" : "player", action: { type: "HERO_POWER" } };
     const caster = { heroClass, hp: 20, board: extraTrigger
         ? [sourceCard, minion(5, 3, ["After using your Hero Power: Deal 1 to all enemies."])]
@@ -495,7 +508,7 @@ test("Hero Power triggers work without a summon and skip batched or out-of-range
 
 test("Paladin's 1/1 Divine Shield summon plays before its triggered damage", async () => {
     const client = loadClient();
-    const { GameState, GameEvents, GameAnimations, addMinion, elements, areaEffects, visuals, errors } = client;
+    const { GameState, GameEvents, GameAnimations, addMinion, elements, areaEffects, visuals, errors, powerEffects } = client;
     const { previous, current, powerSummon } = powerSnapshots();
     let finishSummon;
     const summonFinished = new Promise(resolve => { finishSummon = resolve; });
@@ -512,10 +525,9 @@ test("Paladin's 1/1 Divine Shield summon plays before its triggered damage", asy
             GameAnimations.getDisplayedHealth("enemy-hp", 18),
             GameAnimations.getDisplayedShield(2, false)
         ];
+        assert.equal(GameAnimations.isSummonPending(4), true);
         addMinion(powerSummon, "friendly");
-        const element = elements.get("4");
-        element.animate = () => ({ finished: summonFinished });
-        GameAnimations.playSummon(element);
+        elements.get("4").summonFinished = summonFinished;
     });
     GameState.update(previous);
     GameState.update(current);
@@ -527,7 +539,12 @@ test("Paladin's 1/1 Divine Shield summon plays before its triggered damage", asy
     await GameAnimations.waitUntilIdle();
     assert.deepEqual(areaEffects, [["fire", "2"], ["fire", "3"], ["fire", "enemy-hero"]]);
     assert.deepEqual(visuals, [
-        ["damage", "enemy-hero", 2], ["shield break", "2"], ["shield removed", "2"], ["damage", "3", 2]
+        ["summoned", "4"], ["damage", "enemy-hero", 2], ["shield break", "2"], ["shield removed", "2"], ["damage", "3", 2]
+    ]);
+    assert.deepEqual(powerEffects, [
+        ["charge", "hero-power", "power-paladin"],
+        ["transfer", "hero-power", "4", "buff-particle power-paladin", 42],
+        ["burst", "4", "power-paladin"]
     ]);
     assert.equal(elements.get("enemy-hp").textContent, 18);
     assert.deepEqual(errors, []);
@@ -552,15 +569,15 @@ test("two Hero Power triggers show the observed combined hit and break shields o
     await GameAnimations.waitUntilIdle();
     assert.deepEqual(areaEffects, [["fire", "2"], ["fire", "3"], ["fire", "enemy-hero"]]);
     assert.deepEqual(visuals, [
-        ["damage", "enemy-hero", 3], ["shield break", "2"], ["shield removed", "2"],
+        ["summoned", "4"], ["damage", "enemy-hero", 3], ["shield break", "2"], ["shield removed", "2"],
         ["damage", "2", 1], ["damage", "3", 2]
     ]);
     assert.deepEqual(errors, []);
 });
 
-test("enemy Hero Power reveal and summon play before the triggered area damage", async () => {
+test("the enemy Hero Power button charges and summons before the triggered area damage", async () => {
     const client = loadClient();
-    const { GameState, GameEvents, GameAnimations, addMinion, visuals, errors } = client;
+    const { GameState, GameEvents, GameAnimations, addMinion, visuals, errors, powerEffects } = client;
     const { previous, current, powerSummon } = powerSnapshots({ enemy: true });
     previous.board.forEach(card => addMinion(card, "friendly"));
     previous.opponent.board.forEach(card => addMinion(card, "enemy"));
@@ -579,6 +596,80 @@ test("enemy Hero Power reveal and summon play before the triggered area damage",
         ["shield break", "2"], ["shield removed", "2"], ["damage", "3", 2]
     ]);
     assert.equal(GameAnimations.isSummonPending(4), false);
+    assert.deepEqual(powerEffects, [
+        ["charge", "enemy-hero-power", "power-paladin"],
+        ["transfer", "enemy-hero-power", "4", "buff-particle power-paladin", 42],
+        ["burst", "4", "power-paladin"]
+    ]);
+    assert.deepEqual(errors, []);
+});
+
+test("unique friendly and enemy Hero Power summons match their class, while batches fall back", () => {
+    const { AbilityInterpreter } = loadClient();
+    for (const [heroClass, atk, hp, mechanics] of [
+        ["Warrior", 1, 2, ["Taunt"]], ["Rogue", 2, 1, ["Charge", "Stealth"]],
+        ["Paladin", 1, 1, [shield]], ["Shaman", 0, 1, []], ["Druid", 1, 1, []]
+    ]) {
+        for (const enemy of [false, true]) {
+            const { event, previous, current, powerSummon } = powerSnapshots({ enemy, heroClass });
+            Object.assign(powerSummon, { atk, hp, baseHP: hp, mechanics });
+            const side = enemy ? "enemy" : "friendly";
+            const interpret = () => AbilityInterpreter.summoningHeroPower(event, previous, current, side, heroClass);
+            assert.equal(interpret().spawnedUID, "4", heroClass);
+            const board = enemy ? current.opponent.board : current.board;
+            board.push({ ...powerSummon, uid: 9 });
+            assert.equal(interpret().spawnedUID, null);
+            board.pop();
+            current.latestActions.push({ id: 2, action: { type: "PLAY" } });
+            assert.equal(interpret(), null);
+        }
+    }
+});
+
+test("Druid's capped heal and pending summon both resolve even if its transfer fails", async () => {
+    const { GameState, GameEvents, GameAnimations, addMinion, elements, visuals, errors, powerEffects } =
+        loadClient({ failPowerTransfer: true });
+    const { previous, current, powerSummon } = powerSnapshots({ heroClass: "Druid" });
+    previous.hp = 29;
+    current.hp = 30;
+    previous.board = [];
+    current.board = [powerSummon];
+    powerSummon.mechanics = [];
+    current.opponent = previous.opponent;
+    GameEvents.subscribe(GameAnimations.process);
+    GameState.subscribe(GameEvents.process);
+    GameState.subscribe(state => {
+        if (state !== current) return;
+        assert.equal(GameAnimations.isSummonPending(4), true);
+        assert.equal(GameAnimations.getDisplayedHealth("friendly-hp", 30), 29);
+        addMinion(powerSummon, "friendly");
+    });
+    GameState.update(previous);
+    GameState.update(current);
+    await GameAnimations.waitUntilIdle();
+    assert.equal(GameAnimations.isSummonPending(4), false);
+    assert.equal(elements.get("friendly-hp").textContent, 30);
+    assert.deepEqual(powerEffects, [
+        ["charge", "hero-power", "power-druid"],
+        ["transfer", "hero-power", "4", "buff-particle power-druid", 42],
+        ["burst", "4", "power-druid"],
+        ["heal", "friendly-hero"]
+    ]);
+    assert.deepEqual(visuals, [["summoned", "4"], ["damage", "friendly-hero", 1]]);
+    assert.equal(errors.length, 1);
+});
+
+test("a batched non-summoning Hero Power charges once without holding unrelated board changes", async () => {
+    const { GameState, GameEvents, GameAnimations, powerEffects, errors } = loadClient();
+    const { previous, current } = powerSnapshots({ enemy: true, heroClass: "Mage", batch: true });
+    GameEvents.subscribe(GameAnimations.process);
+    GameState.subscribe(GameEvents.process);
+    GameState.update(previous);
+    GameState.update(current);
+    assert.equal(GameAnimations.isSummonPending(4), false);
+    GameState.update({ ...current, stateCounter: 3 });
+    await GameAnimations.waitUntilIdle();
+    assert.deepEqual(powerEffects, [["charge", "enemy-hero-power", "power-mage"]]);
     assert.deepEqual(errors, []);
 });
 

@@ -11,6 +11,11 @@ const GameAnimations = (() => {
     const activeSummons = new Map();
     const preparedDeathrattles = new Set();
     let lastObservedEnemyHeroAttack = null;
+    const heroPowerThemes = new Map([
+        ["Warrior", "warrior"], ["Priest", "paladin"], ["Hunter", "hunter"],
+        ["Warlock", "warlock"], ["DemonHunter", "fel"], ["Rogue", "rogue"],
+        ["Paladin", "paladin"], ["Shaman", "shaman"], ["Druid", "druid"], ["Mage", "mage"]
+    ]);
 
     const {
         holdShield,
@@ -1056,7 +1061,7 @@ const GameAnimations = (() => {
         });
     }
 
-    async function materializeSummons(spawnedUIDs) {
+    async function materializeSummons(spawnedUIDs, variant) {
         let nextSpawn = 0;
 
         async function materialize(uid) {
@@ -1065,7 +1070,7 @@ const GameAnimations = (() => {
             const element = document.getElementById(uid);
 
             if (element?.isConnected) {
-                return BoardRenderer.materializeMinion(element);
+                return BoardRenderer.materializeMinion(element, variant);
             }
         }
 
@@ -1428,20 +1433,20 @@ const GameAnimations = (() => {
     }
 
     function prepareHeroPower(event, current, previous) {
-        if (!previous) return;
-
-        if (event.from === current.opponent.username) {
-            const previousUIDs = new Set(previous.opponent.board.map(card => String(card.uid)));
-            const playedUIDs = new Set((current.latestActions ?? [])
-                .filter(action => action.from === current.opponent.username && action.action.type === "PLAY")
-                .map(action => String(action.action.uid)));
-
-            for (const card of current.opponent.board) {
-                if (!previousUIDs.has(String(card.uid)) && !playedUIDs.has(String(card.uid))) {
-                    queueEnemySummon(card);
-                }
-            }
-        }
+        if (!previous || typeof event.from !== "string" || !event.from) return;
+        const side = event.from === current.opponent.username ? "enemy" : "friendly";
+        const caster = side === "enemy" ? current.opponent : current;
+        const theme = heroPowerThemes.get(caster.heroClass) ?? "paladin";
+        const summon = AbilityInterpreter.summoningHeroPower(event, previous, current, side, caster.heroClass);
+        const spawnedUIDs = summon?.spawnedUID && !pendingSummons.has(summon.spawnedUID)
+            ? [summon.spawnedUID] : [];
+        spawnedUIDs.forEach(uid => pendingSummons.add(uid));
+        enqueue("HERO_POWER", {
+            buttonID: side === "enemy" ? "enemy-hero-power" : "hero-power",
+            variant: `power-${theme}`,
+            spawnedUIDs,
+            healing: holdHeroChange(summon?.healing)
+        });
 
         const triggered = AbilityInterpreter.areaDamageAfterHeroPower(event, previous, current);
         if (triggered) {
@@ -1449,6 +1454,31 @@ const GameAnimations = (() => {
             queueAreaDamage(event, triggered.plan, current, previous, sourceUID, {
                 precedingSummonUIDs: [...triggered.summonUIDs, ...otherSourceUIDs]
             });
+        }
+    }
+
+    async function playHeroPower({ buttonID, variant, spawnedUIDs, healing }) {
+        try {
+            await Promise.resolve();
+            const button = document.getElementById(buttonID);
+            if (button?.isConnected) {
+                playBuffPulse(button, variant);
+                await new Promise(resolve => setTimeout(resolve, 225));
+                if (spawnedUIDs.length) {
+                    const target = document.getElementById(spawnedUIDs[0]);
+                    if (target?.isConnected) {
+                        await playBuffTransfer(button, target, `buff-particle ${variant}`,
+                            BoardRenderer.getSummonDestination(target));
+                    }
+                }
+            }
+        } finally {
+            try {
+                await materializeSummons(spawnedUIDs, variant);
+                if (healing) showHeroHealthChange(healing);
+            } finally {
+                applyHeroHealth(healing);
+            }
         }
     }
 
@@ -1666,10 +1696,10 @@ const GameAnimations = (() => {
         }
     }
 
-    function playSummon(element) {
+    function playSummon(element, variant) {
         if (!element?.isConnected) return;
 
-        playSummonEffects(element);
+        playSummonEffects(element, variant);
 
         const animation = element.animate([
             {
@@ -1866,6 +1896,7 @@ const GameAnimations = (() => {
         AnimationQueue.register("DISCARD", playDiscard);
         AnimationQueue.register("HAND_COSTS", playHandCosts);
         AnimationQueue.register("HERO_RESOURCES", playResourceChange);
+        AnimationQueue.register("HERO_POWER", playHeroPower);
         AnimationQueue.register("TRANSFORM", playTransforms);
 
         AnimationQueue.register("AREA_DAMAGE", playAreaDamage);

@@ -1,7 +1,7 @@
 # Magix — roadmap and next session
 
 ## Current checkpoint
-The user approved Step 22.2 for push. It adds a shared Hero Power tooltip and an inspection button for the opponent. Step 22.1 shipped as ebf51b3.
+Step 22.3 adds shared Hero Power activation and themed summoning for both players, plus Druid's snapshot-confirmed heal. The user confirmed the animations in the browser and provided the exact tooltip descriptions for all ten classes. Step 22.2 shipped as e5a49c1.
 
 ## Completed
 - API compatibility, polling, action throttling, victory/defeat screen.
@@ -38,7 +38,11 @@ The user approved Step 22.2 for push. It adds a shared Hero Power tooltip and an
 - Step 21.27 reviewed animation queue cleanup and removed routine action, snapshot and animation traces from the game client. Warnings and errors remain available.
 
 ## Recommended next increments (proposed, not mandatory)
-1. Step 22.3: review targeting and interaction feedback, including how the board communicates which cards can act.
+1. Step 22.4: animate the observed Hunter draw, Priest buff and Warlock leech using the shared Hero Power charge.
+2. Step 22.5: Mage Arcane Missiles with snapshot-consistent impacts and aggregate fallback.
+3. Step 22.6: Demon Hunter Fel Cleave with pre-action target positions and shared damage resolution.
+4. Step 22.7: Hero Power regression and visual polish, including the Shaman summon’s delayed end-of-turn damage.
+5. Step 22.8: review targeting and interaction feedback, including how the board communicates which cards can act.
 
 ## Card mechanic inventory from prior game screenshots/discussion
 This is a working inventory, not authoritative server data. Verify exact wording, IDs and trigger behavior in live snapshots/catalog before implementing. IDs not listed here may be vanilla or simple mechanics; no claim of complete catalogue. Generic effects should use descriptions/deltas, not hardcode these IDs except justified fallback.

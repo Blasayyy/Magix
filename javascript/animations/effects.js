@@ -661,7 +661,8 @@ const AnimationEffects = (() => {
     async function playBuffTransfer(
         source,
         target,
-        particleClass = "buff-particle"
+        particleClass = "buff-particle",
+        destination
     ) {
         if (!source?.isConnected || !target?.isConnected) {
             return;
@@ -671,7 +672,7 @@ const AnimationEffects = (() => {
         const boardRect = container.getBoundingClientRect();
 
         const sourceRect = source.getBoundingClientRect();
-        const targetRect = target.getBoundingClientRect();
+        const targetRect = destination ?? target.getBoundingClientRect();
 
         const x = sourceRect.left - boardRect.left
             + sourceRect.width / 2;
@@ -687,7 +688,8 @@ const AnimationEffects = (() => {
 
         const animations = [];
 
-        for (let i = 0; i < 18; i++) {
+        const count = destination ? 12 : 18;
+        for (let i = 0; i < count; i++) {
             const particle = document.createElement("div");
             particle.className = particleClass;
 
@@ -732,8 +734,8 @@ const AnimationEffects = (() => {
                     opacity: 0
                 }
             ], {
-                duration: 400 + Math.random() * 100,
-                delay: i * 15,
+                duration: (destination ? 270 : 400) + Math.random() * 100,
+                delay: i * (destination ? 9 : 15),
                 easing: "ease-in-out"
             });
 
@@ -1302,7 +1304,7 @@ const AnimationEffects = (() => {
         }
     }
 
-    function playSummonEffects(element) {
+    function playSummonEffects(element, variant) {
         const container = document.querySelector(".game-container");
 
         if (!container || !element.isConnected) return;
@@ -1317,6 +1319,7 @@ const AnimationEffects = (() => {
         const glow = document.createElement("div");
 
         glow.className = "summon-glow";
+        if (variant) glow.classList.add(variant);
         glow.style.left = `${x}px`;
         glow.style.top = `${y}px`;
         glow.style.width = `${rect.width * 1.8}px`;
@@ -1352,6 +1355,7 @@ const AnimationEffects = (() => {
             const particle = document.createElement("div");
 
             particle.className = "summon-particle";
+            if (variant) particle.classList.add(variant);
 
             const angle = Math.random() * Math.PI * 2;
             const distance = rect.width * (0.4 + Math.random() * 0.7);

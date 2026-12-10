@@ -161,7 +161,18 @@ const BoardRenderer = (() => {
         initializedBoards.add(container);
     }
 
-    function materializeMinion(element) {
+    function getSummonDestination(element) {
+        if (!element.classList.contains("summon-pending")) return element.getBoundingClientRect();
+        // Measure the final flex slot without painting or releasing the pending summon.
+        element.classList.remove("summon-pending");
+        try {
+            return element.getBoundingClientRect();
+        } finally {
+            element.classList.add("summon-pending");
+        }
+    }
+
+    function materializeMinion(element, variant) {
         const container = element?.parentElement;
 
         if (!container) return;
@@ -173,7 +184,7 @@ const BoardRenderer = (() => {
         animateReposition(container, previousPositions);
 
         if (!element.classList.contains("animation-pending-removal")) {
-            return GameAnimations.playSummon(element);
+            return GameAnimations.playSummon(element, variant);
         }
     }
 
@@ -357,6 +368,7 @@ const BoardRenderer = (() => {
     }
 
     return {
+        getSummonDestination,
         reserveTransferSlot,
         reconcile,
         updateStats,

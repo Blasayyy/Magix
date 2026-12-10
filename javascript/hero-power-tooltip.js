@@ -1,16 +1,21 @@
 const HeroClasses = (() => {
     const classes = new Map([
         ["DeathKnight", { name: "Death Knight", portrait: false }],
-        ["DemonHunter", { name: "Demon Hunter" }],
-        ["Druid", {}],
-        ["Hunter", {}],
-        ["Mage", { description: "Randomly deal 3 HP to enemies" }],
+        ["DemonHunter", {
+            name: "Demon Hunter",
+            description: "Deal 1 damage to the leftmost and rightmost enemy minions. " +
+                "If there is only one enemy minion, deal 2 damage to it. " +
+                "If there are no enemy minions, deal 3 damage to the opponent's hero."
+        }],
+        ["Druid", { description: "Summon a 1/1 minion and restore 2 HP to your hero." }],
+        ["Hunter", { description: "Draw 1 card." }],
+        ["Mage", { description: "Randomly deal 3 damage to enemies." }],
         ["Paladin", { description: "Summon a 1/1 minion with Divine Shield." }],
-        ["Priest", {}],
-        ["Rogue", { description: "Summon a minion with Charge and Stealth." }],
-        ["Shaman", {}],
-        ["Warlock", {}],
-        ["Warrior", {}]
+        ["Priest", { description: "Give a random friendly minion +2/+1." }],
+        ["Rogue", { description: "Summon a 2/1 minion with Charge and Stealth." }],
+        ["Shaman", { description: "Summon a 0/1 minion that deals 2 damage to the opponent's hero at the end of your turn." }],
+        ["Warlock", { description: "Leech 2 HP from the opponent's hero." }],
+        ["Warrior", { description: "Summon a 1/2 minion with Taunt." }]
     ].map(([key, { name = key, description, portrait = true }]) => {
         const stem = key.toLowerCase();
         return [key, {

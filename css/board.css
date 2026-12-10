@@ -1309,7 +1309,67 @@
     will-change: transform, opacity;
 }
 
-/* Pending enemy summons */
+/* Hero Power charge, transfer and summon */
+
+.game-container :is(.power-warrior, .buff-aura--power-warrior) { --power-energy: #fb9146; }
+.game-container :is(.power-paladin, .buff-aura--power-paladin) { --power-energy: #ffdb79; }
+.game-container :is(.power-hunter, .buff-aura--power-hunter) { --power-energy: #eaa945; }
+.game-container :is(.power-warlock, .buff-aura--power-warlock) { --power-energy: #d43a5a; }
+.game-container :is(.power-fel, .buff-aura--power-fel) { --power-energy: #96ed48; }
+.game-container :is(.power-rogue, .buff-aura--power-rogue) { --power-energy: #a274d7; }
+.game-container :is(.power-shaman, .buff-aura--power-shaman) { --power-energy: #54dcee; }
+.game-container :is(.power-druid, .buff-aura--power-druid) { --power-energy: #8adc62; }
+.game-container :is(.power-mage, .buff-aura--power-mage) { --power-energy: #ba72ff; }
+
+.game-container .buff-aura[class*="buff-aura--power-"] {
+    background: radial-gradient(circle, transparent 26%, var(--power-energy) 47%, transparent 70%);
+}
+
+.game-container .buff-particle[class*=" power-"] {
+    background: radial-gradient(circle, #fff8e9 5%, var(--power-energy) 30%, transparent 73%);
+}
+
+.game-container .summon-glow[class*=" power-"] {
+    background: radial-gradient(ellipse, var(--power-energy), transparent 66%);
+}
+
+.game-container .summon-particle[class*=" power-"] {
+    background: var(--power-energy);
+    box-shadow: 0 0 0.6cqh var(--power-energy);
+}
+
+.game-container .summon-particle.power-warrior {
+    border-radius: 0;
+    rotate: 45deg;
+    scale: 0.6 1.8;
+    background: linear-gradient(#fff4d4, #ff8136 60%, #6c341f);
+}
+
+.game-container .summon-particle.power-rogue {
+    background: radial-gradient(#a177cf, #352444b3 45%, transparent 72%);
+    box-shadow: none;
+    scale: 3;
+}
+
+.game-container .summon-particle.power-paladin {
+    scale: 0.55 2;
+    background: linear-gradient(transparent, #fff9d8, transparent);
+}
+
+.game-container .summon-particle.power-shaman {
+    scale: 2;
+    clip-path: polygon(58% 0, 12% 56%, 47% 56%, 35% 100%, 90% 39%, 53% 42%);
+    background: linear-gradient(#f1ffff, #30a9e6);
+}
+
+.game-container .summon-particle.power-druid {
+    border-radius: 85% 5% 85% 5%;
+    background: linear-gradient(135deg, #d2f690, #2f9e52);
+    rotate: -30deg;
+    scale: 1.6;
+}
+
+/* Pending summons */
 
 .game-container .card.minion.summon-pending {
     position: absolute;
