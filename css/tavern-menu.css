@@ -1,0 +1,107 @@
+.tavern-menu {
+    min-height: 100dvh;
+    background: #150f0c;
+    color: #f6dfaa;
+}
+
+.tavern-layout {
+    position: relative;
+    width: min(100%, calc(100dvh * 16 / 9));
+}
+
+.tavern-scene {
+    position: relative;
+    aspect-ratio: 16 / 9;
+    container-type: inline-size;
+    background: #26170f url('../images/magix_tavern.png') center / contain no-repeat;
+}
+
+.tavern-title,
+.tavern-actions {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    text-align: center;
+}
+
+.tavern-title {
+    top: 6%;
+    width: 65%;
+    text-shadow: 0 2px 4px #160c06, 0 0 12px #160c06;
+}
+
+.tavern-title h1 {
+    font-size: clamp(1.75rem, 6cqw, 6rem);
+    line-height: 1;
+}
+
+.tavern-title p {
+    font-size: clamp(.8rem, 1.6cqw, 1.4rem);
+}
+
+.tavern-actions {
+    top: 28%;
+    display: grid;
+    gap: clamp(4px, .55cqw, 8px);
+    width: clamp(9rem, 17cqw, 15rem);
+}
+
+.tavern-actions > * {
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    min-height: clamp(28px, 3.05cqw, 42px);
+    padding: 2px 6px;
+    border: 1px solid #ad8150;
+    border-radius: 4px;
+    background: #2d1a11;
+    color: inherit;
+    font-size: clamp(.85rem, 1.4cqw, 1.125rem);
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.tavern-actions > :hover {
+    background-color: #4a2b19;
+}
+
+.tavern-actions > :focus-visible {
+    outline: 2px solid #ffe8ad;
+    outline-offset: 2px;
+}
+
+.tavern-chat {
+    width: min(700px, calc(100% - 24px));
+    margin: 12px auto;
+}
+
+.tavern-chat iframe {
+    display: block;
+    width: 100%;
+    border: 0;
+    background: #231810;
+}
+
+@media (min-width: 960px) and (min-height: 630px) {
+    .tavern-chat {
+        position: absolute;
+        bottom: 2%;
+        left: 50%;
+        transform: translateX(-50%);
+        width: min(700px, 73%);
+        height: min(240px, 36%);
+        margin: 0;
+    }
+
+    .tavern-chat iframe {
+        height: 100%;
+    }
+}
+
+@media (max-width: 520px) {
+    .tavern-actions {
+        top: 43%;
+        grid-template-columns: repeat(2, 1fr);
+        width: min(72%, 16rem);
+    }
+}

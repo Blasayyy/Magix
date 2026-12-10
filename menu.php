@@ -4,31 +4,30 @@
     $action = new MenuAction();
     $data = $action->execute();
 
+    $isTavernMenu = true;
     require_once("partials/header.php");
 ?>
 
-<body id="menubody">
-    <div id="titleContainer">
-        <h1 id="title">Magix</h1>
-        <h2 id="subtitle">Totally not Hearthstone</h2>
-    </div>
-    <div id="menu-container">
-        <div id="menubox">
-            <button type="button" class="menuButton" id="playButton" onclick="startPvp()">Play</button>
-            <button type="button" class="menuButton" id="trainingButton" onclick="startTraining()">Play vs AI</button>
-            <a href="deck-builder.php" id="editButton"><button type="button" class="menuButton" >Edit Deck</button></a>
-            <a href="logout.php" id="logoutButton"><button type="button" class="menuButton" >Logout</button></a>
+<body class="tavern-menu">
+    <main class="tavern-layout">
+        <div class="tavern-scene">
+            <header class="tavern-title">
+                <h1>Magix</h1>
+                <p>Totally not Hearthstone</p>
+            </header>
+            <nav class="tavern-actions" aria-label="Main menu">
+                <button type="button" id="playButton" onclick="startPvp()">Play</button>
+                <button type="button" id="trainingButton" onclick="startTraining()">Play vs AI</button>
+                <a href="deck-builder.php" id="editButton">Edit Deck</a>
+                <a href="logout.php" id="logoutButton">Logout</a>
+            </nav>
         </div>
-        <div id="chatBoxContainer">
-            <iframe style="width:700px;height:240px;" 
+        <div class="tavern-chat">
+            <iframe title="Tavern Chat" width="700" height="240"
                 src="https://magix.apps-de-cours.com/server/chat/<?= htmlspecialchars($data['key'] ?? 'missing-key') ?>">
             </iframe>
         </div>
-
-    </div>
-    
-    <script src="javascript/hoverEffect.js"></script>
-
+    </main>
 </body>
 
 

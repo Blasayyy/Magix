@@ -7,6 +7,9 @@
         <title>Magix</title>
         <link rel="stylesheet" href="css/global.css">
         <link rel="stylesheet" href="css/board.css">
+        <?php if (!empty($isTavernMenu)): ?>
+            <link rel="stylesheet" href="css/tavern-menu.css">
+        <?php endif; ?>
         <link rel="icon" type="image/x-icon" href="images/logo.ico">
         <script src="javascript/javascript.js"></script>
         <script src="javascript/api.js"></script>

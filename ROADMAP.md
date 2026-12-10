@@ -3,10 +3,10 @@
 ## Current handoff
 
 - **Branch:** `feature/magix-refresh`. The user authorized publishing Steps 22.8–22.9 and this handoff on 2026-12-10.
-- **Step 22.8, opponent nameplate:** the user approved the visual direction and moved the label to the board’s top-left. Earlier local layout fixtures passed at two viewport sizes. The final placement has no recorded live-match confirmation.
-- **Step 22.9, turn UI:** includes the revised socket-traced SVG button, hero-frame illumination, countdown, and transition banners. The earlier WebP button shape was rejected in the browser. The replacement SVG passed local layout and interaction fixtures at viewport sizes 1414 × 807 and 614 × 807. User live-match confirmation is pending.
+- **Steps 22.8–22.9:** the user confirmed browser validation and publishing for the top-left opponent nameplate and turn UI.
+- **Step 22.11, tavern scene:** the user approved moving on from the responsive 16:9 tavern scene. The existing chat uses an interim layout.
 - **Local checks:** `node --test tests` passes all 143 tests. Changed JavaScript passed `node --check` and `game.php` and `partials/header.php` passed PHP lint during implementation. The local checks did not send live actions.
-- **Assets to preserve:** the legacy End Turn WebPs remain in `images/ui`. The source PNGs `arcane-missile.png`, `endturnbuttons.png`, `fel-blade.png`, `fireball.png`, `lightning.png`, `magix_tavern.png`, and `mana-crystal.png` remain local under `images/`.
+- **Assets to preserve:** the legacy End Turn WebPs remain in `images/ui`. The tavern scene requires `images/magix_tavern.png`; include it when publishing Step 22.11. The other source PNGs remain local under `images/`.
 
 ## Shipped milestones
 
@@ -22,8 +22,11 @@
 
 ## Next
 
-1. Validate Steps 22.8–22.9 in a browser match. Check the opponent plaque, both End Turn states, hero glow, 10s/5s urgency, timer reset at a turn change, one banner per transition, and no banner on refresh. Resize at least once, and exercise targeting and hand drag during a banner.
-2. **Step 22.10, targeting and readiness.** Review actionable minion cues and valid-target feedback, including a minion with **Cannot attack**. Verify the server’s available state and mechanic markers before changing client readiness.
+1. **Step 22.12, tavern menu controls.** Refine the wordmark and buttons, show the signed-in username, and move Logout to a secondary position.
+2. **Step 22.13, tavern chat.** Review iframe theming and blackboard fit with the user before choosing an integration.
+3. **Steps 22.14–22.17.** Add fireplace effects, independent lantern and candle lighting, optional atmosphere, and final polish in separate steps. Keep interactive objects and audio for later work.
+
+**Step 22.10, targeting and readiness** is deferred while the tavern menu takes priority. Review valid-target feedback and verify the available server markers for **Cannot attack** before changing readiness.
 
 ## Regression pointers
 

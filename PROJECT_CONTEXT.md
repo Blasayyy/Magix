@@ -34,6 +34,11 @@ See [ROADMAP.md](ROADMAP.md) for the current checkpoint, shipped milestones, ver
 - The local opponent nameplate shows `opponent.username` as plain text at the board’s top-left. Empty names hide it and long names truncate.
 - The local `turn-display.js` drives the button, hero-frame glow, countdown and independent turn banner. The shared SVG is traced from a 160 × 92 native-pixel socket region starting at (1424, 472), with a 0.95 inset and CSS palettes. Previous WebPs are retained in `images/ui`. The timer uses authoritative seconds, including same-counter polls for the same turn. The API provides no maximum duration, so the progress bar uses the highest observed sample since a visible transition. It starts with seconds only after connection or reconnect. Banners run outside the gameplay queue and clear on reconnect or game end. Reduced motion suppresses persistent effects.
 
+## Tavern menu
+
+- `menu.php` loads page-specific `css/tavern-menu.css` through the shared header. The 16:9 scene fits the viewport and uses the 3840 × 2160 `images/magix_tavern.png` artwork as its coordinate space. The title and actions use scene-relative placement. Narrow views arrange the actions in two columns.
+- The existing hosted chat iframe sits along the scene’s lower edge when there is room and flows below the scene on smaller displays. This is the interim layout for Step 22.11. The gameplay iframe sends styling hints using `postMessage`. The tavern iframe’s supported options and usable minimum width still need verification before choosing a blackboard integration.
+
 ## Known limitations
 
 - Readiness currently checks turn, attack and sleep state, and targeting checks Stealth and Taunt. General minion readiness still lacks an explicit `Cannot attack` mechanic guard. The separate inferred lethal fallback already checks it.
