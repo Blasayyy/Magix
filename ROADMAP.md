@@ -1,7 +1,7 @@
 # Magix — roadmap and next session
 
 ## Current checkpoint
-The user validated Step 21.15 Silence Battlecries and the diagonal, sparkling purple portrait bar in the browser. The separate double-Deathrattle follow-up still awaits verification. Step 21.14 grants and shield stacking were pushed as fdc935b.
+The user validated Step 21.16 set-stat Battlecries in the browser. The separate double-Deathrattle follow-up still awaits verification. Step 21.15 Silence was pushed as 1189651.
 
 ## Completed
 - API compatibility, polling, action throttling, victory/defeat screen.
@@ -24,10 +24,11 @@ The user validated Step 21.15 Silence Battlecries and the diagonal, sparkling pu
 - Taunt and Stealth share the mechanic-grant sequence and have distinct steel-blue and violet cues. Fixtures cover alternate leftmost wording, state-only Stealth and immediate targeting rules.
 - Divine Shield stack fixtures cover a grant to a shielded minion, live hover text, blue for multiple shields, gold for one, and shield removal after the last charge is spent.
 - Silence fixtures cover observed losses on both sides, held visuals and stats, persistent marks, hover text, and cleanup on errors or minion replacement.
+- Set-stat fixtures cover increases, decreases, damaged HP under a new maximum, both boards, and cleanup after a failed effect.
 
 ## Recommended next increments (proposed, not mandatory)
-1. Step 21.16: animate a Battlecry that sets minion attack and health. Use observed stat changes and show the new values at impact.
-2. Extend mechanic changes to confusion. Continue with hand/deck effects, control/transform, mana and hero-power refresh as their server behavior is verified.
+1. Step 21.17: animate observable Confusion grants. Verify how the server represents Confusion before attributing it.
+2. Continue with hand/deck effects, control/transform, mana and hero-power refresh as their server behavior is verified.
 3. Regression/performance pass: lethal event race, multiple events, rapid turns, pending cleanup, debug log reduction, responsive ultrawide and smaller screens, interaction readiness including Cannot attack. User chooses further polish.
 
 ## Card mechanic inventory from prior game screenshots/discussion

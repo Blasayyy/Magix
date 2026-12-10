@@ -24,19 +24,31 @@ function snapshot(changes = {}) {
     };
 }
 
-function loadClient() {
+function loadClient({ failTransfer = false } = {}) {
     const targets = new Map();
     const indicators = [];
     const errors = [];
+    const transfers = [];
+    const refreshed = [];
     const context = vm.createContext({
         console: { log() {}, warn: message => errors.push(message), error: (...args) => errors.push(args) },
         setTimeout: setImmediate,
         document: { getElementById: uid => targets.get(String(uid)) },
-        BoardRenderer: { updateStats() {} },
+        BoardRenderer: {
+            updateStats(_element, card) {
+                refreshed.push([
+                    AnimationOverrides.getDisplayedAttack(card.uid, card.atk),
+                    AnimationOverrides.getDisplayedHealth(card.uid, card.hp)
+                ]);
+            }
+        },
         AnimationCombat: { create: () => ({}) },
         AnimationEffects: {
             playBuffPulse() {},
-            async playBuffTransfer() {},
+            async playBuffTransfer(_source, _target, style) {
+                transfers.push(style);
+                if (failTransfer) throw new Error("stat transfer failed");
+            },
             showDamage: (...args) => indicators.push(args)
         }
     });
@@ -53,7 +65,8 @@ function loadClient() {
         "({ GameState, StateDiff, AbilityInterpreter, GameEvents, GameAnimations, AnimationOverrides })",
         context
     );
-    return { ...modules, targets, indicators, errors };
+    const { AnimationOverrides } = modules;
+    return { ...modules, targets, indicators, transfers, refreshed, errors };
 }
 
 function selfBuffSnapshots() {
@@ -135,16 +148,20 @@ test("generic attribution declines multiple fresh actions or competing sources",
     }
 });
 
-async function playSnapshots(previous, current, targetUID) {
-    const client = loadClient();
-    const { GameState, GameEvents, GameAnimations, AnimationOverrides, targets, indicators, errors } = client;
-    const card = current.board.find(card => card.uid === targetUID);
+async function playSnapshots(previous, current, targetUID, options) {
+    const client = loadClient(options);
+    const { GameState, GameEvents, GameAnimations, AnimationOverrides, targets, errors } = client;
+    const card = [...current.board, ...current.opponent.board].find(card => card.uid === targetUID);
     const displayedStats = () => [
         AnimationOverrides.getDisplayedAttack(card.uid, card.atk),
         AnimationOverrides.getDisplayedHealth(card.uid, card.hp)
     ];
     let firstRenderStats;
     targets.set(String(card.uid), { isConnected: true, querySelector: () => null });
+    const playEvent = current.latestActions.find(event => event.action.type === "PLAY");
+    if (playEvent && !targets.has(String(playEvent.action.uid))) {
+        targets.set(String(playEvent.action.uid), { isConnected: true, querySelector: () => null });
+    }
 
     GameEvents.subscribe(GameAnimations.process);
     GameState.subscribe(GameEvents.process);
@@ -154,8 +171,8 @@ async function playSnapshots(previous, current, targetUID) {
     assert.equal(GameState.update(previous), true);
     assert.equal(GameState.update(current), true);
     await GameAnimations.waitUntilIdle();
-    assert.deepEqual(errors, []);
-    return { firstRenderStats, finalStats: displayedStats(), indicators };
+    assert.equal(errors.length, options?.failTransfer ? 1 : 0);
+    return { ...client, firstRenderStats, finalStats: displayedStats() };
 }
 
 test("self-buff holds both stats before render and releases them after playback", async () => {
@@ -199,4 +216,64 @@ test("legacy fallback allows one fresh END_TURN alongside history and another ac
     assert.deepEqual(result.finalStats, [1, 2]);
     assert.equal(result.indicators.length, 1);
     assert.equal(result.indicators[0][4], undefined);
+});
+
+function setStatSnapshots(text = "Battlecry: Set the Attack and Health of all minions to 3.") {
+    const source = minion(1, { atk: 3, hp: 3, baseHP: 3, mechanics: [text] });
+    const large = minion(2, { atk: 7, hp: 6, baseHP: 6 });
+    const damaged = minion(3, { atk: 2, hp: 2, baseHP: 5 });
+    const unchanged = minion(4, { atk: 3, hp: 3, baseHP: 3 });
+    const unrelated = minion(5, { atk: 5, hp: 4, baseHP: 4 });
+    return [
+        snapshot({ hand: [source], board: [large, unchanged], opponent: { username: "opponent", board: [damaged, unrelated] } }),
+        snapshot({
+            stateCounter: 2, latestActions: [play], board: [large, unchanged, source].map(card =>
+                card.uid === large.uid ? { ...card, atk: 3, hp: 3, baseHP: 3 } : card
+            ),
+            opponent: { username: "opponent", board: [
+                { ...damaged, atk: 3, baseHP: 3 }, { ...unrelated, atk: 4, hp: 3 }
+            ] }
+        })
+    ];
+}
+
+test("a set-stat Battlecry accepts observed changes on either board and preserves damaged HP", () => {
+    const { AbilityInterpreter } = loadClient();
+    const [previous, current] = setStatSnapshots();
+    const source = current.board[2];
+    const plan = AbilityInterpreter.setStatsBattlecry(play, source, previous, current);
+    assert.deepEqual(Array.from(plan, ({ card }) => [card.uid, card.atk, card.hp]), [[2, 3, 3], [3, 3, 2]]);
+    assert.equal(AbilityInterpreter.statBuffs(play, previous, current).length, 0);
+
+    source.mechanics = ["Battlecry: Set all enemy minions' attack and HP to 3/3"];
+    const enemyOnly = AbilityInterpreter.setStatsBattlecry(play, source, previous, current);
+    assert.deepEqual(Array.from(enemyOnly, ({ card }) => card.uid), [3]);
+
+    current.latestActions.push(endTurn(2));
+    assert.equal(AbilityInterpreter.setStatsBattlecry(play, source, previous, current).length, 0);
+});
+
+test("set-stat playback holds decreases before render and shows the final values in teal", async () => {
+    const result = await playSnapshots(...setStatSnapshots("Battlecry: Set all minions to 3/3"), 2);
+    assert.deepEqual(result.firstRenderStats, [7, 6]);
+    assert.deepEqual(result.finalStats, [3, 3]);
+    assert.deepEqual(result.refreshed, [[3, 3]]);
+    assert.deepEqual(result.transfers, ["buff-particle buff-particle--stat-set"]);
+    assert.equal(result.indicators[0][4], "3/3");
+    assert.equal(result.indicators[0][5], "stat-set");
+});
+
+test("set-stat playback labels the actual HP when below the new maximum", async () => {
+    const result = await playSnapshots(...setStatSnapshots(), 3);
+    assert.deepEqual(result.firstRenderStats, [2, 2]);
+    assert.deepEqual(result.finalStats, [3, 2]);
+    assert.equal(result.indicators[0][4], "3/2");
+});
+
+test("a failed set-stat transfer still refreshes the latest attack and HP", async () => {
+    const result = await playSnapshots(...setStatSnapshots(), 2, { failTransfer: true });
+    assert.deepEqual(result.firstRenderStats, [7, 6]);
+    assert.deepEqual(result.finalStats, [3, 3]);
+    assert.deepEqual(result.refreshed, [[3, 3]]);
+    assert.equal(result.indicators.length, 0);
 });

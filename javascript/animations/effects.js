@@ -814,7 +814,8 @@ const AnimationEffects = (() => {
         amount,
         healing = false,
         buff = false,
-        customLabel = null
+        customLabel = null,
+        variant
     ) {
         if (!target?.isConnected || !(amount > 0)) return;
 
@@ -828,6 +829,7 @@ const AnimationEffects = (() => {
 
         if (buff) {
             indicator.classList.add("buff-indicator");
+            if (variant) indicator.classList.add(`buff-indicator--${variant}`);
         } else if (healing) {
             indicator.classList.add("healing-indicator");
         }

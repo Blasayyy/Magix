@@ -430,6 +430,51 @@ const AbilityInterpreter = (() => {
         return { mechanic, targets };
     }
 
+    function setStatsBattlecry(event, card, previous, current) {
+        if (event.action.type !== "PLAY" || !isOnlyFreshAction(event, previous, current)) return [];
+
+        const friendly = event.from !== current.opponent.username;
+        const sourceUID = String(event.action.uid);
+        const fromHand = friendly ? previous.hand.find(minion => String(minion.uid) === sourceUID) : null;
+        const battlecry = (card ?? fromHand)?.mechanics?.find(text => /^Battlecry\s*:/i.test(text));
+        const setStats = battlecry?.match(
+            /^Battlecry\s*:\s*Set (?:the )?(?:attack\s*(?:and|\/)\s*(?:health|HP)|stats) of all(?: (other|friendly|enemy))? minions to (\d+)(?:\s*\/\s*(\d+))?\.?$/i
+        ) ?? battlecry?.match(
+            /^Battlecry\s*:\s*Set all(?: (other|friendly|enemy))? minions?(?:['’]s?)?(?:\s+(?:attack\s*(?:and|\/)\s*(?:health|HP)|stats))? to (\d+)(?:\s*\/\s*(\d+))?\.?$/i
+        );
+        if (!setStats) return [];
+
+        const scope = setStats[1]?.toLowerCase();
+        const attack = Number(setStats[2]);
+        const health = Number(setStats[3] ?? setStats[2]);
+        if (!Number.isSafeInteger(attack) || !Number.isSafeInteger(health) || health <= 0) return [];
+
+        const targets = [];
+        for (const [ownSide, oldBoard, board] of [
+            [friendly, previous.board, current.board],
+            [!friendly, previous.opponent.board, current.opponent.board]
+        ]) {
+            if ((scope === "friendly" && !ownSide) || (scope === "enemy" && ownSide)) continue;
+            const oldByUID = new Map(oldBoard.map(minion => [String(minion.uid), minion]));
+            for (const minion of board) {
+                const uid = String(minion.uid);
+                if (scope === "other" && uid === sourceUID) continue;
+                const before = oldByUID.get(uid) ?? (friendly && ownSide && uid === sourceUID ? fromHand : null);
+                if (!before || before.id !== minion.id || minion.atk !== attack ||
+                    ![before.atk, before.hp, before.baseHP, minion.hp, minion.baseHP].every(Number.isFinite) ||
+                    minion.hp <= 0) continue;
+
+                const maxChanged = before.baseHP !== minion.baseHP;
+                const matchesHealth = minion.hp === health ||
+                    (minion.baseHP === health && minion.hp <= health && (maxChanged || before.hp === minion.hp));
+                if (matchesHealth && (before.atk !== minion.atk || before.hp !== minion.hp || maxChanged)) {
+                    targets.push({ card: minion, before, sourceUID: event.action.uid });
+                }
+            }
+        }
+        return targets;
+    }
+
     function statBuffs(event, previous, current) {
         if (!isOnlyFreshAction(event, previous, current)) return [];
         const type = event.action.type;
@@ -477,6 +522,6 @@ const AbilityInterpreter = (() => {
     return {
         isOnlyFreshAction, heroBattlecry, areaDamageBattlecry, areaDamageAfterHeroPower,
         areaDamageAtTurnEnd, areaDamageDeathrattle, destructionBattlecry, mechanicGrantBattlecry,
-        silenceBattlecry, statBuffs
+        silenceBattlecry, setStatsBattlecry, statBuffs
     };
 })();

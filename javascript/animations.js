@@ -945,54 +945,72 @@ const GameAnimations = (() => {
     }
 
     function prepareStatBuffs(event, current, previous) {
-        const plan = AbilityInterpreter.statBuffs(event, previous, current);
+        return queueStatChange(AbilityInterpreter.statBuffs(event, previous, current));
+    }
+
+    function queueStatChange(plan, setStats = false) {
         if (!plan.length) return false;
-        const targets = plan.map(({card, before, sourceUID}) => ({
+        const targets = plan.map(({ card, before, sourceUID }) => ({
             card, sourceUID,
-            attackHold: card.atk > before.atk
+            attackHold: card.atk !== before.atk
                 ? AnimationOverrides.holdAttack(card.uid, before.atk, card.atk) : null,
-            healthHold: card.hp > before.hp
+            healthHold: card.hp !== before.hp
                 ? holdHealth(card.uid, before.hp, card.hp) : null,
             attackGain: card.atk - before.atk,
-            healthGain: card.baseHP - before.baseHP
+            healthGain: card.baseHP - before.baseHP,
+            hpChange: card.hp - before.hp
         }));
-        enqueue("STAT_BUFF", targets);
+        enqueue("STAT_CHANGE", { targets, setStats });
         return true;
     }
 
-    async function playStatBuff(targets) {
-        function release(t) {
-            if (t.attackHold) AnimationOverrides.releaseAttack(t.attackHold);
-            if (t.healthHold) releaseHealth(t.healthHold);
-        }
+    async function playStatChange({ targets, setStats }) {
+        const variant = setStats ? "stat-set" : undefined;
         try {
             await Promise.resolve();
-            await Promise.all([...new Set(targets.map(t => String(t.sourceUID)))].map(uid => activeSummons.get(uid)));
-            const source = document.getElementById(targets[0].sourceUID);
-            if (source?.isConnected) playBuffPulse(source);
-            await Promise.all(targets.map(async t => {
-                const target = document.getElementById(t.card.uid);
-                if (source?.isConnected && target?.isConnected && source !== target) {
-                    await playBuffTransfer(source, target);
-                }
-            }));
-            for (const t of targets) {
-                release(t);
-                const target = document.getElementById(t.card.uid);
-                if (!target?.isConnected) continue;
-                const state = GameState.getCurrent();
-                const card = [...state.board, ...state.opponent.board].find(c => String(c.uid) === String(t.card.uid)) ?? t.card;
-                BoardRenderer.updateStats(target, card);
-                const hp = getDisplayedHealth(card.uid, card.hp);
-                target.querySelector(".card-hp")?.classList.toggle("is-damaged", hp < card.baseHP);
-                playBuffPulse(target);
-                const label = t.attackGain && t.healthGain ? `+${t.attackGain}/+${t.healthGain}` : t.attackGain ? `+${t.attackGain} ATK` : `+${t.healthGain} HP`;
-                showDamage(target, Math.max(t.attackGain, t.healthGain), false, true, label);
+            const sourceUID = targets[0].sourceUID;
+            await activeSummons.get(String(sourceUID));
+            const source = document.getElementById(sourceUID);
+            if (source?.isConnected) {
+                playBuffPulse(source, variant);
+                await Promise.all(targets.map(({ card }) => {
+                    const target = document.getElementById(card.uid);
+                    if (target?.isConnected && source !== target) {
+                        return playBuffTransfer(source, target, setStats ? "buff-particle buff-particle--stat-set" : undefined);
+                    }
+                }));
             }
-            await new Promise(resolve => setTimeout(resolve, 650));
         } finally {
-            targets.forEach(release);
+            for (const { attackHold, healthHold } of targets) {
+                if (attackHold) AnimationOverrides.releaseAttack(attackHold);
+                if (healthHold) releaseHealth(healthHold);
+            }
+            const latest = GameState.getCurrent();
+            const board = [...(latest?.board ?? []), ...(latest?.opponent.board ?? [])];
+            for (const { card: planned } of targets) {
+                const target = document.getElementById(planned.uid);
+                if (!target?.isConnected) continue;
+                const card = board.find(card => String(card.uid) === String(planned.uid)) ?? planned;
+                BoardRenderer.updateStats(target, card);
+                const displayedHP = getDisplayedHealth(card.uid, card.hp);
+                target.querySelector(".card-hp")?.classList.toggle("is-damaged", displayedHP < card.baseHP);
+            }
         }
+
+        for (const { card, attackGain, healthGain, hpChange } of targets) {
+            const target = document.getElementById(card.uid);
+            if (!target?.isConnected) continue;
+
+            const label = setStats ? `${card.atk}/${card.hp}` :
+                attackGain && healthGain ? `+${attackGain}/+${healthGain}` :
+                attackGain ? `+${attackGain} ATK` : `+${healthGain} HP`;
+            const amount = setStats
+                ? Math.max(Math.abs(attackGain), Math.abs(healthGain), Math.abs(hpChange))
+                : Math.max(attackGain, healthGain);
+            playBuffPulse(target, variant);
+            showDamage(target, amount, false, true, label, variant);
+        }
+        await new Promise(resolve => setTimeout(resolve, 650));
     }
 
     function prepareMechanicGrant(event, source, current, previous) {
@@ -1166,7 +1184,8 @@ const GameAnimations = (() => {
 
             if (prepareSilence(event, current, previous)) return;
 
-            prepareStatBuffs(event, current, previous);
+            const setStats = AbilityInterpreter.setStatsBattlecry(event, playedCard, previous, current);
+            if (!queueStatChange(setStats, true)) prepareStatBuffs(event, current, previous);
             prepareMechanicGrant(event, playedCard, current, previous);
 
             // Handle Battlecry minion spawning
@@ -1641,7 +1660,7 @@ const GameAnimations = (() => {
         AnimationQueue.register("AREA_DAMAGE", playAreaDamage);
 
         AnimationQueue.register("HEALTH_BUFF", playHealthBuff);
-        AnimationQueue.register("STAT_BUFF", playStatBuff);
+        AnimationQueue.register("STAT_CHANGE", playStatChange);
         AnimationQueue.register("MECHANIC_GRANT", playMechanicGrant);
         AnimationQueue.register("SILENCE", playSilence);
 

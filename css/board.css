@@ -1348,6 +1348,14 @@
     background: radial-gradient(circle, #ece2ff 10%, #ba9de6 28%, #7255a6 48%, transparent 76%);
 }
 
+.game-container .buff-aura--stat-set {
+    background: radial-gradient(ellipse, #d7fff822 20%, #65dcc596 52%, #237f7466 63%, transparent 76%);
+}
+
+.game-container .buff-particle--stat-set {
+    background: radial-gradient(circle, #f2fffe 8%, #9bf5e1 29%, #37bea8 52%, transparent 76%);
+}
+
 .game-container .silence-burst {
     position: absolute;
     z-index: 1600;
@@ -1414,6 +1422,12 @@
     text-shadow:
         0 0 1cqh #ffb300,
         0 0.3cqh 0.5cqh #000a;
+}
+
+.game-container .buff-indicator--stat-set {
+    color: #b5fff1;
+    -webkit-text-stroke-color: #22534e;
+    text-shadow: 0 0 0.85cqh #54d6bd, 0 0.3cqh 0.5cqh #000a;
 }
 
 /* Life leech effects */
