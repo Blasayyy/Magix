@@ -1370,6 +1370,32 @@
     scale: 1.6;
 }
 
+.game-container :is(.arcane-missile, .arcane-missile-spark, .arcane-missile-flash) {
+    position: absolute;
+    pointer-events: none;
+    z-index: 1730;
+}
+
+.game-container .arcane-missile {
+    width: 9cqh;
+    height: 5cqh;
+    background: url("../images/arcane-missile.webp") center / contain no-repeat;
+    filter: drop-shadow(0 0 0.55cqh #ba68ffc9);
+}
+
+.game-container .arcane-missile-spark {
+    width: 1.35cqh;
+    height: 1.35cqh;
+    opacity: 0;
+    background: radial-gradient(circle, #fff2ff 8%, #ce8cff 29%, #7f39e17d 52%, transparent 73%);
+}
+
+.game-container .arcane-missile-flash {
+    width: 9cqh;
+    height: 9cqh;
+    background: radial-gradient(circle, #fef1ff 5%, #deabff 20%, #a45affbd 40%, #7128e265 53%, transparent 72%);
+}
+
 /* Pending summons */
 
 .game-container .card.minion.summon-pending {

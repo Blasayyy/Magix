@@ -1,7 +1,7 @@
 # Magix — roadmap and next session
 
 ## Current checkpoint
-Step 22.4 adds Hunter’s draw, Priest’s buff, and Warlock’s leech to the shared Hero Power animation sequence. Local fixtures pass and browser validation is pending. Step 22.3 and the complete Magix tooltip descriptions shipped as 9db1e4f.
+Step 22.5 adds Mage Arcane Missiles using snapshot-consistent impacts. Local fixtures pass and live match validation is pending. Step 22.4 shipped as e4a71d7.
 
 ## Completed
 - API compatibility, polling, action throttling, victory/defeat screen.
@@ -38,10 +38,9 @@ Step 22.4 adds Hunter’s draw, Priest’s buff, and Warlock’s leech to the sh
 - Step 21.27 reviewed animation queue cleanup and removed routine action, snapshot and animation traces from the game client. Warnings and errors remain available.
 
 ## Recommended next increments (proposed, not mandatory)
-1. Step 22.5: Mage Arcane Missiles with snapshot-consistent impacts and aggregate fallback.
-2. Step 22.6: Demon Hunter Fel Cleave with pre-action target positions and shared damage resolution.
-3. Step 22.7: Hero Power regression and visual polish, including the Shaman summon’s delayed end-of-turn damage.
-4. Step 22.8: review targeting and interaction feedback, including how the board communicates which cards can act.
+1. Step 22.6: Demon Hunter Fel Cleave with pre-action target positions and shared damage resolution.
+2. Step 22.7: Hero Power regression and visual polish, including the Shaman summon’s delayed end-of-turn damage.
+3. Step 22.8: review targeting and interaction feedback, including how the board communicates which cards can act.
 
 ## Card mechanic inventory from prior game screenshots/discussion
 This is a working inventory, not authoritative server data. Verify exact wording, IDs and trigger behavior in live snapshots/catalog before implementing. IDs not listed here may be vanilla or simple mechanics; no claim of complete catalogue. Generic effects should use descriptions/deltas, not hardcode these IDs except justified fallback.

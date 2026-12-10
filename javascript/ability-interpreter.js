@@ -474,6 +474,69 @@ const AbilityInterpreter = (() => {
         };
     }
 
+    function arcaneMissiles(event, previous, current, side) {
+        if (event.action.type !== "HERO_POWER" || !isOnlyFreshAction(event, previous, current) ||
+            previous.yourTurn !== current.yourTurn) return null;
+
+        const enemySide = side === "friendly" ? "enemy" : "friendly";
+        const caster = side === "friendly" ? previous : previous.opponent;
+        const victim = side === "friendly" ? previous.opponent : previous;
+        const powerTriggers = caster.board.flatMap(card => (card.mechanics ?? []).filter(text =>
+            /^(?:After|When|Whenever|Each time)\b.*hero power/i.test(text)
+        ));
+
+        const diff = StateDiff.compare(previous, current);
+        if (diff.ownershipChanged.length || diff.heroes[side].health ||
+            diff.heroes[enemySide].maxHealth || diff.heroes[side].deckSize) return null;
+
+        const minions = [];
+        for (const { side: owner, before, after, changes } of diff.modified) {
+            const damage = before.hp - after.hp;
+            const shields = StateDiff.countDivineShields(before) - StateDiff.countDivineShields(after);
+            if (owner !== enemySide || changes.attack || changes.baseHealth || changes.cardId || changes.confusion ||
+                !Number.isSafeInteger(damage) || damage < 0 || shields < 0 || after.hp <= 0 ||
+                (damage > 0 && StateDiff.countDivineShields(after) > 0)) return null;
+            const otherMechanics = changes.mechanics &&
+                [...changes.mechanics.gained, ...changes.mechanics.lost].some(text => !/^Divine Shield\b/i.test(text));
+            if (otherMechanics || damage + shields <= 0) return null;
+            minions.push({ before, after, damage, shields, shieldBroken: shields > 0 });
+        }
+
+        for (const { side: owner, card: before } of diff.leftBoard) {
+            if (owner !== enemySide || !Number.isSafeInteger(before.hp) || before.hp <= 0) return null;
+            const deathrattles = (before.mechanics ?? []).filter(text => /^Deathrattle\b/i.test(text));
+            if (deathrattles.some(text => !isSummonDeathrattle(text) &&
+                !readDraw(text.replace(/^Deathrattle\s*:\s*/i, "")))) return null;
+            const shields = StateDiff.countDivineShields(before);
+            minions.push({ before, after: null, damage: before.hp, shields, shieldBroken: shields > 0 });
+        }
+        const hasSummoningDeathrattle = diff.leftBoard.some(({ card }) => card.mechanics?.some(isSummonDeathrattle));
+        if (diff.enteredBoard.some(entry => entry.side !== enemySide || !hasSummoningDeathrattle)) return null;
+
+        let health = diff.heroes[enemySide].health;
+        if (health && (!Number.isSafeInteger(health.delta) || health.delta >= 0 || health.after < 0)) return null;
+        let areaBefore;
+        if (powerTriggers.length) {
+            const triggers = readEnemyAreaTriggers(caster.board, afterHeroPower);
+            if (triggers.length !== powerTriggers.length || victim.board.length || diff.enteredBoard.length || !health) return null;
+
+            // An empty opposing board forces all missiles onto the hero, so known secondary
+            // damage can be separated if both portions account for the final total.
+            const afterMissiles = Math.max(0, health.before - 3);
+            const secondaryDamage = triggers.reduce((sum, trigger) => sum + (trigger.hitsHero ? trigger.amount : 0), 0);
+            if (health.after !== Math.max(0, afterMissiles - secondaryDamage)) return null;
+            areaBefore = enemySide === "friendly"
+                ? { ...previous, hp: afterMissiles }
+                : { ...previous, opponent: { ...previous.opponent, hp: afterMissiles } };
+            health = { ...health, after: afterMissiles, delta: afterMissiles - health.before };
+        }
+        const heroes = health ? [{ ...health, side: enemySide }] : [];
+        const hits = minions.reduce((sum, hit) => sum + hit.damage + hit.shields, 0) - (health?.delta ?? 0);
+        if (hits !== 3 && !(hits > 0 && hits < 3 && health?.after === 0)) return null;
+
+        return { minions, heroes, visual: "arcane-missiles", areaBefore };
+    }
+
     function areaDamageAtTurnEnd(event, previous, current) {
         if (event.action.type !== "END_TURN" || !isOnlyFreshAction(event, previous, current)) return null;
 
@@ -998,7 +1061,7 @@ const AbilityInterpreter = (() => {
         isOnlyFreshAction, turnDraws, battlecryDraws, deathrattleDraws, generatedHandCards, returnedHandCard,
         battlecryDiscards, turnEndHandCosts, playedResourceChange, deathrattleDrawAfterRemoval, controlBattlecry,
         battlecryTransforms, combatTransforms,
-        heroBattlecry, areaDamageBattlecry, summoningHeroPower, utilityHeroPower, areaDamageAfterHeroPower,
+        heroBattlecry, areaDamageBattlecry, summoningHeroPower, utilityHeroPower, areaDamageAfterHeroPower, arcaneMissiles,
         areaDamageAtTurnEnd, areaDamageDeathrattle, destructionBattlecry, mechanicGrantBattlecry,
         silenceBattlecry, setStatsBattlecry, statBuffs
     };

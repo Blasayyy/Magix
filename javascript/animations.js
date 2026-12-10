@@ -29,6 +29,7 @@ const GameAnimations = (() => {
 
     const {
         playFireball,
+        playArcaneMissile,
         playHealingEffect,
         playBuffPulse,
         playBuffTransfer,
@@ -552,7 +553,7 @@ const GameAnimations = (() => {
     } = {}) {
         const targets = [];
 
-        for (const { before, after, damage, shieldBroken } of plan.minions) {
+        for (const { before, after, damage, shieldBroken, shields } of plan.minions) {
             const element = document.getElementById(before.uid);
             if (!element?.classList.contains("minion") ||
                 element.classList.contains("animation-pending-removal")) continue;
@@ -570,7 +571,8 @@ const GameAnimations = (() => {
                 shieldHold,
                 healthHold: damage > 0 ? holdHealth(before.uid, before.hp, after?.hp ?? 0) : null,
                 after: after ?? { ...before, hp: 0, mechanics: StateDiff.formatDivineShields(before.mechanics, 0) },
-                damage
+                damage,
+                shields
             });
         }
 
@@ -938,15 +940,15 @@ const GameAnimations = (() => {
         }
     }
 
-    function showHeroHealthChange(change) {
+    function showHeroHealthChange(change, delta = change.delta) {
         applyHeroHealth(change);
         const hero = document.getElementById(`${change.side}-hero`);
-        if (change.delta > 0) {
+        if (delta > 0) {
             playHealingEffect(hero);
         } else {
             playImpact(hero, 0, 0);
         }
-        showDamage(hero, Math.abs(change.delta), change.delta > 0);
+        showDamage(hero, Math.abs(delta), delta > 0);
     }
 
     function prepareHeroBattlecry(event, card, current, previous) {
@@ -1463,7 +1465,15 @@ const GameAnimations = (() => {
             });
         }
 
-        const areaBefore = utility?.areaBefore ?? previous;
+        let areaBefore = utility?.areaBefore ?? previous;
+        if (caster.heroClass === "Mage") {
+            const missiles = AbilityInterpreter.arcaneMissiles(event, previous, current, side);
+            if (missiles) queueAreaDamage(event, missiles, current, previous, buttonID);
+            // Animate secondary damage only when the snapshot supports a distinct total.
+            if (!missiles?.areaBefore) return;
+            areaBefore = missiles.areaBefore;
+        }
+
         const triggered = AbilityInterpreter.areaDamageAfterHeroPower(event, areaBefore, current);
         if (triggered) {
             if (caster.heroClass === "Warlock" && !utility?.leech) triggered.plan.heroes = [];
@@ -1615,12 +1625,100 @@ const GameAnimations = (() => {
             }
         }
 
+        function animateDeath({ element }) {
+            const animation = element.animate([
+                { opacity: 1, scale: "1", offset: 0 },
+                { opacity: 1, scale: "1.08", offset: 0.3 },
+                { opacity: 0, scale: "0.7", offset: 1 }
+            ], { duration: 450, easing: "ease-out", fill: "forwards" });
+            deathAnimations.push(animation.finished.catch(() => {}));
+        }
+
+        async function playMissiles() {
+            const tracks = targets.map(target => ({
+                target, element: target.element, shields: target.shields, damage: target.damage
+            }));
+            for (const hit of heroHits) {
+                tracks.push({ hit, element: document.getElementById(`${hit.side}-hero`), shields: 0, damage: -hit.delta });
+            }
+            const shots = [];
+            for (let round = 0; round < 3; round++) {
+                for (const track of tracks) {
+                    if (round < track.shields + track.damage) shots.push({ track, round });
+                }
+            }
+            // A lethal hero impact must be the last one in this presentation.
+            const terminal = shots.findIndex(({ track, round }) => track.hit?.after === 0 && round === track.damage - 1);
+            if (terminal >= 0) shots.push(shots.splice(terminal, 1)[0]);
+
+            let previousImpact = Promise.resolve();
+            const button = document.getElementById(sourceUID);
+            const impacts = shots.map(({ track, round }, index) => {
+                const flight = (async () => {
+                    if (index > 0) await new Promise(resolve => setTimeout(resolve, index * 145));
+                    await playArcaneMissile(button, track.element, index);
+                })().catch(error => ({ error }));
+                const impact = previousImpact.then(async () => {
+                    const failure = await flight;
+                    if (failure) throw failure.error;
+                    const { target, hit, element, shields, damage } = track;
+                    if (hit) {
+                        if (round === damage - 1) {
+                            showHeroHealthChange(hit, -1);
+                        } else {
+                            hit.hold.entry.before--;
+                            const counter = document.getElementById(hit.hold.key);
+                            if (counter) counter.textContent = getDisplayedHealth(hit.hold.key, hit.after);
+                            playImpact(element, 0, 0);
+                            showDamage(element, 1);
+                        }
+                        return;
+                    }
+                    if (round < shields) {
+                        playShieldBreak(element);
+                        if (round === shields - 1) {
+                            releaseShield(target.shieldHold);
+                            target.shieldHold = null;
+                        } else {
+                            target.shieldHold.entry.before--;
+                        }
+                        BoardRenderer.updateShield(element, target.after);
+                        return;
+                    }
+                    if (round === shields + damage - 1) {
+                        applyTarget(target);
+                        if (target.died && element.isConnected) animateDeath(target);
+                    } else {
+                        target.healthHold.entry.before--;
+                        const health = element.querySelector(".card-hp");
+                        if (health) {
+                            const hp = getDisplayedHealth(target.uid, target.after.hp);
+                            health.textContent = hp;
+                            health.classList.toggle("is-damaged", hp < target.after.baseHP);
+                        }
+                    }
+                    showDamage(element, 1);
+                    playImpact(element, 0, 0);
+                });
+                previousImpact = impact.catch(() => {});
+                return impact;
+            });
+            const results = await Promise.allSettled(impacts);
+            await Promise.all(deathAnimations);
+            const failed = results.find(result => result.status === "rejected");
+            if (failed) throw failed.reason;
+        }
+
         try {
             // Allow reconciliation and the source's summon to finish first.
             await Promise.resolve();
             const summonUIDs = [...precedingSummonUIDs, sourceUID];
             await Promise.all(summonUIDs.map(uid => activeSummons.get(String(uid))));
 
+            if (visual === "arcane-missiles") {
+                await playMissiles();
+                return;
+            }
             if (visual === "fel-wave") {
                 if (waveOrigins.length) {
                     for (const [index, { uid, rect }] of waveOrigins.entries()) {
@@ -1643,7 +1741,7 @@ const GameAnimations = (() => {
             const impactDelay = visual === "fel-wave" ? 350 : 250;
             await new Promise(resolve => setTimeout(resolve, impactDelay));
 
-            heroHits.forEach(showHeroHealthChange);
+            heroHits.forEach(hit => showHeroHealthChange(hit));
             for (const target of targets) {
                 const { element } = target;
 
@@ -1660,33 +1758,7 @@ const GameAnimations = (() => {
                     playImpact(element, 0, 0);
                 }
 
-                if (target.died) {
-                    const animation = element.animate([
-                        {
-                            opacity: 1,
-                            scale: "1",
-                            offset: 0
-                        },
-                        {
-                            opacity: 1,
-                            scale: "1.08",
-                            offset: 0.3
-                        },
-                        {
-                            opacity: 0,
-                            scale: "0.7",
-                            offset: 1
-                        }
-                    ], {
-                        duration: 450,
-                        easing: "ease-out",
-                        fill: "forwards"
-                    });
-
-                    deathAnimations.push(
-                        animation.finished.catch(() => {})
-                    );
-                }
+                if (target.died) animateDeath(target);
             }
 
             await Promise.all(deathAnimations);

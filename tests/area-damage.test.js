@@ -28,7 +28,7 @@ function snapshots(before, after, { enemy = false, batch = false, mixed = false 
     return { event, previous, current };
 }
 
-function loadClient({ failFire = false, realCombat = false, failPowerTransfer = false } = {}) {
+function loadClient({ failFire = false, realCombat = false, failPowerTransfer = false, failArcane = false } = {}) {
     const elements = new Map(["friendly-hero", "enemy-hero", "friendly-hp", "enemy-hp", "hero-power", "enemy-hero-power"]
         .map(id => [id, { id, isConnected: true }]));
     const visuals = [];
@@ -89,6 +89,10 @@ function loadClient({ failFire = false, realCombat = false, failPowerTransfer = 
         },
         AnimationEffects: {
             playSummonEffects() {},
+            async playArcaneMissile(button, target, index) {
+                powerEffects.push(["missile", button.id, target.id, index]);
+                if (failArcane) throw new Error("missile failed");
+            },
             playBuffPulse: (element, variant) => powerEffects.push(["charge", element.id, variant]),
             async playBuffTransfer(button, target, variant, destination) {
                 powerEffects.push(["transfer", button.id, target.id, variant, destination?.left]);
@@ -778,6 +782,123 @@ test("Priest holds the previous stats until holy energy reaches the selected min
         ["charge", "8", "power-paladin"]
     ]);
     assert.deepEqual(visuals, [["label", "8", "+2/+1"]]);
+    assert.deepEqual(errors, []);
+});
+
+function mageSnapshots({ enemy = false, before = [], after = [], heroHP = [20, 20] } = {}) {
+    const caster = { heroClass: "Mage", board: [], hp: 20 };
+    const victim = { heroClass: "Warrior", board: before, hp: heroHP[0] };
+    const victimAfter = { ...victim, board: after, hp: heroHP[1] };
+    const event = { id: 1, from: enemy ? "opponent" : "player", action: { type: "HERO_POWER" } };
+    const previous = {
+        ...(enemy ? victim : caster), hand: [], latestActions: [], stateCounter: 1,
+        opponent: { username: "opponent", ...(enemy ? caster : victim) }
+    };
+    const current = {
+        ...previous, ...(enemy ? victimAfter : caster), latestActions: [event], stateCounter: 2,
+        opponent: { username: "opponent", ...(enemy ? caster : victimAfter) }
+    };
+    return { event, previous, current };
+}
+
+test("Arcane Missiles reconstruct visible shields, lethal damage and a compatible summoning Deathrattle", () => {
+    const { AbilityInterpreter } = loadClient();
+    const old = minion(4, 1, [shield, summon]);
+    const { event, previous, current } = mageSnapshots({
+        before: [old], after: [minion(9, 1)], heroHP: [20, 19]
+    });
+    const interpret = () => AbilityInterpreter.arcaneMissiles(event, previous, current, "friendly");
+    assert.equal(interpret().minions[0].shields, 1);
+    assert.equal(interpret().minions[0].damage, 1);
+    assert.equal(interpret().minions[0].after, null);
+    old.mechanics = [shield, blast];
+    assert.equal(interpret(), null);
+    old.mechanics = [shield, summon];
+    current.opponent.hp = 18;
+    assert.equal(interpret(), null);
+    current.opponent.hp = 19;
+    previous.board.push(minion(2, 2, ["When you use your Hero Power, deal 1 damage to all enemies."]));
+    assert.equal(interpret(), null);
+});
+
+test("enemy missiles break a shield and apply repeated one-point impacts from the enemy button", async () => {
+    const { GameState, GameEvents, GameAnimations, addMinion, elements, visuals, errors, powerEffects } = loadClient();
+    const old = minion(4, 3, [shield]);
+    const { previous, current } = mageSnapshots({ enemy: true, before: [old], after: [{ ...old, hp: 1, mechanics: [] }] });
+    addMinion(old, "friendly");
+    GameEvents.subscribe(GameAnimations.process);
+    GameState.subscribe(GameEvents.process);
+    GameState.update(previous);
+    GameState.update(current);
+    assert.equal(GameAnimations.getDisplayedHealth(4, 1), 3);
+    assert.equal(GameAnimations.getDisplayedShield(4, false), true);
+    await GameAnimations.waitUntilIdle();
+    assert.deepEqual(powerEffects, [
+        ["charge", "enemy-hero-power", "power-mage"],
+        ["missile", "enemy-hero-power", "4", 0], ["missile", "enemy-hero-power", "4", 1],
+        ["missile", "enemy-hero-power", "4", 2]
+    ]);
+    assert.deepEqual(visuals, [["shield break", "4"], ["shield removed", "4"], ["damage", "4", 1], ["damage", "4", 1]]);
+    assert.equal(elements.get("4").health.textContent, 1);
+    assert.deepEqual(errors, []);
+});
+
+test("a proven lethal Mage hit uses only the available missiles and failed flight releases the hero HP hold", async () => {
+    for (const failArcane of [false, true]) {
+        const { GameState, GameEvents, GameAnimations, elements, visuals, errors, powerEffects } = loadClient({ failArcane });
+        const { previous, current } = mageSnapshots({ heroHP: [2, 0] });
+        GameEvents.subscribe(GameAnimations.process);
+        GameState.subscribe(GameEvents.process);
+        GameState.update(previous);
+        GameState.update(current);
+        assert.equal(GameAnimations.getDisplayedHealth("enemy-hp", 0), 2);
+        await GameAnimations.waitUntilIdle();
+        assert.equal(elements.get("enemy-hp").textContent, 0);
+        assert.deepEqual(powerEffects.filter(([kind]) => kind === "missile"), [
+            ["missile", "hero-power", "enemy-hero", 0], ["missile", "hero-power", "enemy-hero", 1]
+        ]);
+        assert.deepEqual(visuals, failArcane ? [] : [["damage", "enemy-hero", 1], ["damage", "enemy-hero", 1]]);
+        assert.equal(errors.length, failArcane ? 1 : 0);
+    }
+});
+
+test("a minion killed by a Mage missile leaves before its Deathrattle summon materializes", async () => {
+    const { GameState, GameEvents, GameAnimations, addMinion, visuals, errors } = loadClient();
+    const victim = minion(4, 1, [summon]);
+    const spawned = minion(9, 1);
+    const { previous, current } = mageSnapshots({ before: [victim], after: [spawned], heroHP: [20, 18] });
+    addMinion(victim, "enemy");
+    GameEvents.subscribe(GameAnimations.process);
+    GameState.subscribe(GameEvents.process);
+    GameState.subscribe(state => {
+        if (state !== current) return;
+        assert.equal(GameAnimations.isSummonPending(9), true);
+        addMinion(spawned, "enemy");
+    });
+    GameState.update(previous);
+    GameState.update(current);
+    await GameAnimations.waitUntilIdle();
+    assert.deepEqual(visuals, [
+        ["damage", "4", 1], ["damage", "enemy-hero", 1], ["damage", "enemy-hero", 1],
+        ["removed", "4"], ["summoned", "9"]
+    ]);
+    assert.deepEqual(errors, []);
+});
+
+test("Mage separates compatible secondary damage on an empty enemy board", async () => {
+    const { GameState, GameEvents, GameAnimations, addMinion, visuals, areaEffects, errors } = loadClient();
+    const trigger = minion(2, 2, ["When you use your Hero Power, deal 2 damage to all enemies."]);
+    const { previous, current } = mageSnapshots({ heroHP: [20, 15] });
+    previous.board.push(trigger);
+    current.board = previous.board;
+    addMinion(trigger, "friendly");
+    GameEvents.subscribe(GameAnimations.process);
+    GameState.subscribe(GameEvents.process);
+    GameState.update(previous);
+    GameState.update(current);
+    await GameAnimations.waitUntilIdle();
+    assert.deepEqual(visuals.map(hit => hit[2]), [1, 1, 1, 2]);
+    assert.deepEqual(areaEffects, [["fire", "enemy-hero"]]);
     assert.deepEqual(errors, []);
 });
 

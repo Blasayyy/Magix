@@ -276,6 +276,91 @@ const AnimationEffects = (() => {
         playExplosion(target);
     }
 
+    async function playArcaneMissile(source, target, index) {
+        const container = document.querySelector(".game-container");
+        if (!container || !source?.isConnected || !target?.isConnected) return;
+
+        const board = container.getBoundingClientRect();
+        const start = source.getBoundingClientRect();
+        const end = target.getBoundingClientRect();
+        const x = start.left + start.width / 2 - board.left;
+        const y = start.top + start.height / 2 - board.top;
+        const dx = end.left + end.width / 2 - board.left - x;
+        const dy = end.top + end.height / 2 - board.top - y;
+        const distance = Math.hypot(dx, dy) || 1;
+        const bend = board.height * [0.09, -0.075, 0.045][index % 3];
+        const curveX = -dy / distance * bend;
+        const curveY = dx / distance * bend;
+        const duration = 365;
+        const heading = Math.atan2(dy, dx);
+
+        function point(t) {
+            const tangent = Math.atan2(dy + curveY * 4 * (1 - 2 * t), dx + curveX * 4 * (1 - 2 * t));
+            const turn = Math.atan2(Math.sin(tangent - heading), Math.cos(tangent - heading));
+            return {
+                x: dx * t + curveX * 4 * t * (1 - t),
+                y: dy * t + curveY * 4 * t * (1 - t),
+                angle: (heading + turn) * 180 / Math.PI + 14
+            };
+        }
+
+        function addEffect(className, left, top) {
+            const effect = document.createElement("div");
+            effect.className = className;
+            effect.style.left = `${left}px`;
+            effect.style.top = `${top}px`;
+            container.appendChild(effect);
+            return effect;
+        }
+
+        const projectile = addEffect("arcane-missile", x, y);
+        const particles = [];
+        try {
+            const frames = Array.from({ length: 13 }, (_, step) => {
+                const offset = step / 12;
+                const frame = point(offset);
+                return {
+                    offset,
+                    transform: `translate(${frame.x}px, ${frame.y}px) translate(-50%, -50%) rotate(${frame.angle}deg)`,
+                    opacity: step === 0 ? 0.8 : 1
+                };
+            });
+            for (let step = 1; step <= 8; step++) {
+                const progress = step / 10;
+                const frame = point(progress);
+                const spark = addEffect("arcane-missile-spark", x + frame.x, y + frame.y);
+                particles.push(spark);
+                spark.animate([
+                    { transform: "translate(-50%, -50%) scale(1)", opacity: 0.85 },
+                    { transform: "translate(-50%, -50%) scale(0.15)", opacity: 0 }
+                ], { delay: duration * progress, duration: 150 })
+                    .finished.catch(() => {}).finally(() => spark.remove());
+            }
+            await projectile.animate(frames, { duration, easing: "linear" }).finished;
+
+            const flash = addEffect("arcane-missile-flash", x + dx, y + dy);
+            particles.push(flash);
+            flash.animate([
+                { transform: "translate(-50%, -50%) scale(0.25)", opacity: 1 },
+                { transform: "translate(-50%, -50%) scale(1.2)", opacity: 0 }
+            ], { duration: 255, easing: "ease-out" }).finished.catch(() => {}).finally(() => flash.remove());
+            for (let step = 0; step < 5; step++) {
+                const spark = addEffect("arcane-missile-spark", x + dx, y + dy);
+                particles.push(spark);
+                const angle = (step * 2 * Math.PI / 5) + index;
+                spark.animate([
+                    { transform: "translate(-50%, -50%) scale(1.2)", opacity: 1 },
+                    { transform: `translate(${Math.cos(angle) * 3}cqh, ${Math.sin(angle) * 3}cqh) scale(0.2)`, opacity: 0 }
+                ], { duration: 230, easing: "ease-out" }).finished.catch(() => {}).finally(() => spark.remove());
+            }
+        } catch (error) {
+            particles.forEach(particle => particle.remove());
+            throw error;
+        } finally {
+            projectile.remove();
+        }
+    }
+
     function playHealingEffect(target) {
         if (!target?.isConnected) return;
 
@@ -1398,6 +1483,7 @@ const AnimationEffects = (() => {
     }
 
     return {
+        playArcaneMissile,
         playFireball,
         playHealingEffect,
         playBuffPulse,
