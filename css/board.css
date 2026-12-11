@@ -961,7 +961,7 @@
     transform: translate(-50%, -50%);
 
     background-image: var(--card-portrait);
-    background-size: cover;
+    background-size: var(--card-portrait-size, cover);
     background-position: var(--card-portrait-position, center);
     background-repeat: no-repeat;
 
@@ -1825,7 +1825,7 @@
     height: 53%;
 
     background-image: var(--card-portrait);
-    background-size: cover;
+    background-size: var(--card-portrait-size, cover);
     background-position: var(--card-portrait-position, center);
     background-repeat: no-repeat;
 

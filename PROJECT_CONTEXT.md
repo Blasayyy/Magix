@@ -42,6 +42,11 @@ See [ROADMAP.md](ROADMAP.md) for the current checkpoint, shipped milestones, ver
 - The 2-mana batch uses the quadrants of `images/2mana-sheet-a.png` through `images/2mana-sheet-d.png` at the same WebP quality setting of 88. Only the top two portraits of Sheet D are assigned. Its bottom row is reserved for the 3-mana batch.
 - The 3-mana batch assigns 23 portraits from `images/3mana-sheet-a.png` through `images/3mana-sheet-f.png`. Sheet F’s lower-right illustration is unused. The two previously reserved illustrations from the 2-mana sheets remain unassigned.
 - The 4-mana batch assigns all 16 quadrants from `images/4mana-sheet-a.png` through `images/4mana-sheet-d.png` using the same 512 × 512, quality-88 WebP convention. Anthony the Devourer and Louis Cannabis retain their separate signature identities and effects.
+- The 5-mana batch assigns all 12 quadrants from `images/5mana-sheet-a.png` through `images/5mana-sheet-c.png`. Card 104 uses the shared length-based name sizing for its long title.
+- The 6-mana batch assigns all 12 quadrants from `images/6mana-sheet-a.png` through `images/6mana-sheet-c.png`. Cards 26, 68, 72, and 94 have individual horizontal positioning to keep their heads visible in the oval frame.
+- The 7-mana batch crops eight square portraits from the rectangular panels in `images/7mana-sheet.png` and excludes the central white separator. The high-mana batch completes 7 mana with card 112 and assigns 8-mana cards 29, 47, and 92 from `images/8mana-sheet.png`. Card 47 uses an enlarged, top-aligned crop to favor the sorcerer.
+- The `images/9mana-sheet.png` batch assigns 9-mana cards 30, 31, and 98 and 10-mana card 32. Galakrond’s portrait is shifted toward the dragon’s head for the minion frame.
+- The final batch assigns IDs 33, 64, and 103 from `images/10mana-sheet.png`. The unassigned `images/cards/eternal-soulguard.webp` is reserved for the actual 7/7 Taunt summoned by card 64 after its runtime ID is verified.
 
 - Full cards paint the clipped portrait behind the transparent frame art. The frame covers the portrait at the name ribbon, with card text and stats above both layers. Battlefield minions use their own frame and portrait layout.
 
@@ -68,3 +73,9 @@ See [ROADMAP.md](ROADMAP.md) for the current checkpoint, shipped milestones, ver
 
 - Readiness currently checks turn, attack and sleep state, and targeting checks Stealth and Taunt. General minion readiness still lacks an explicit `Cannot attack` mechanic guard. The separate inferred lethal fallback already checks it.
 - Batches, competing triggers and Deathrattles, unknown mechanic text, ambiguous replacement UIDs, and omitted terminal events can prevent precise attribution. Ordinary snapshot rendering is expected for unsupported combinations. Individual missile order is reconstructed for presentation.
+
+## Endgame result scenes
+
+- Both outcomes use `endgame.php` and the shared `css/result-screen.css`. The scenes fit the viewport at the native artwork ratios (1672 by 941 for victory and 1671 by 941 for defeat). Scene-relative positions keep the controls and effects aligned through letterboxing.
+- Victory uses the painted title with image alternative text. Defeat renders its silver heading inside the painted crest. Both use the existing `menu.php` link and CSS-only ambience. Reduced motion shows the scene and controls immediately.
+- The result pages skip gameplay scripts and styles. Hero destruction and result routing still run in the gameplay client before navigation.

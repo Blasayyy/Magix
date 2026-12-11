@@ -6,14 +6,18 @@
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <title>Magix</title>
         <link rel="stylesheet" href="css/global.css">
-        <?php if (!empty($isTavernMenu)): ?>
+        <?php if (!empty($isResultScreen)): ?>
+            <link rel="stylesheet" href="css/result-screen.css">
+        <?php elseif (!empty($isTavernMenu)): ?>
             <link rel="stylesheet" href="css/tavern-menu.css">
         <?php else: ?>
             <link rel="stylesheet" href="css/board.css">
         <?php endif; ?>
         <link rel="icon" type="image/x-icon" href="images/logo.ico">
+        <?php if (empty($isResultScreen)): ?>
         <script src="javascript/javascript.js"></script>
-        <?php if (empty($isTavernMenu)): ?>
+        <?php endif; ?>
+        <?php if (empty($isTavernMenu) && empty($isResultScreen)): ?>
         <script src="javascript/api.js"></script>
         <script src="javascript/state.js"></script>
         <script src="javascript/state-diff.js"></script>

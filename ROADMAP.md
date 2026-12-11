@@ -54,11 +54,31 @@ The user confirmed the first follow-up tweak in the browser. The full-card frame
 
 **Step 23.11, 4-mana catalogue:** 16 names and 512 × 512 WebP portraits from four sheets. IDs and mana costs verified against the public catalogue. The user confirmed browser validation.
 
+**Step 23.12, 5-mana catalogue:** 12 names and 512 × 512 WebP portraits from three sheets. IDs and mana costs verified against the public catalogue. Browser confirmation is pending.
+
+**Step 23.13, 6-mana catalogue:** 12 names and 512 × 512 WebP portraits from three sheets. IDs and mana costs verified against the public catalogue. Cards 26, 68, 72, and 94 have adjusted portrait positioning. Browser confirmation is pending.
+
+**Step 23.14, 7-mana catalogue:** eight names and 512 × 512 WebP portraits from `images/7mana-sheet.png`. Browser confirmation is pending.
+
+**Step 23.15, 8-mana and remaining 7-mana catalogue:** four names and 512 × 512 WebP portraits from `images/8mana-sheet.png`, including card 112 at 7 mana. Browser confirmation is pending.
+
+**Step 23.16, 9-mana and first 10-mana portrait:** four names and 512 × 512 WebP portraits from `images/9mana-sheet.png`, including card 32 at 10 mana. Browser confirmation is pending.
+
+**Step 23.17, final catalogue and audit:** card IDs 33, 64, and 103 have individual names and portraits. Eternal Soulguard is encoded and unassigned because no verified snapshot identifies the card definition produced by Ner’zhul’s Deathrattle. Browser confirmation is pending.
+
+The public catalogue contains 112 definitions. All 111 positive-cost definitions have individual artwork and names. The only remaining fallback is ID 1, a zero-cost 1/1 whose deck eligibility is unverified. Of the 13 described fixed summon profiles, eight come from card abilities and five from Hero Powers. Only the summon of ID 71 by card 105 has an explicitly documented result ID. ID 71 already has a portrait and name. The other profiles cannot be counted as distinct token definitions from the available evidence.
+
+The audit resolved all mapped paths and fallbacks and decoded 121 assets, including the frames and reserved Soulguard portrait. It found no duplicate names, paths, or byte-identical mapped portraits. All seven personalized cards are mapped. Local renderers share the catalogue and the hosted deck editor owns its own display. Two previously assigned names exceed the 80% ribbon in font measurements, Warsong Drummer (about 80.4%) and Swarm Commander (about 85.8%). The Sheriff Bilie and Adrian PNGs are the largest mapped card assets at about 2.67 MB and 2.65 MB. Earlier layout and asset mappings were preserved.
+
 **Follow-up, tavern username:** the local fix saves the authenticated username for the profile plaque. Existing sessions pick it up after signing in again. It remains uncommitted pending browser confirmation.
 
 **Follow-up, combined Hero Power triggers:** the validated catalogue through 4 mana was pushed as `b12d215`. The local animation fix separates the primary power, Stormbound Elemental’s area damage, and Sanguine Warlock’s leech when the snapshot supports attribution. Fixtures cover both sides and failed projectile playback. The user confirmed browser validation.
 
 **Follow-up, Fel Cleave and lethal Daddy Ranch:** confirmed Fel Cleave activations have an untargeted fallback. Lethal Daddy Ranch plays use the catalogue’s actual sacrifice wording, and the endgame gives pending action effects time to queue before hero destruction. Fixtures cover omitted history, terminal-only results, and the endgame ordering. The user confirmed browser validation.
+
+**Step 24.1, victory screen:** the original-ratio tavern artwork replaces the victory popup. Scene-relative controls and ambient effects support widescreen layout, keyboard focus, and reduced motion. Local Edge checks covered 1920x1080, 3440x1440, 1440x900, 1280x800, and 390x844, including navigation and the defeat route. Live match verification is pending.
+
+**Step 24.2, defeat screen and shared result layout:** the defeat scene adds the silver crest title, a crimson Return to Tavern button, and restrained ruby light, ash, and smoke. Both outcomes share the responsive result template and CSS. Local Edge checks covered 1920x1080, 3440x1440, 1440x900, 1280x800, and 390x844, including reduced motion, keyboard focus, and guest navigation. Live match verification is pending.
 
 ## Regression pointers
 

@@ -10,12 +10,9 @@
         protected function executeAction() {
             $data = [];
             $data["key"] = $_SESSION["key"];
-            $result = parent::callAPI("signout", $data);
-            if($result == "SIGNED_OUT"){
-                $_SESSION["visibility"] = CommonAction::$VISIBILITY_PUBLIC;
-                header("Location: menu.php");
-            }
-            else if($result == "INVALID_KEY"){
+            $result = $this->callAPI("signout", $data);
+            if ($result === "SIGNED_OUT" || $result === "INVALID_KEY") {
+                unset($_SESSION["username"]);
                 $_SESSION["visibility"] = CommonAction::$VISIBILITY_PUBLIC;
                 header("Location: menu.php");
             }
