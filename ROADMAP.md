@@ -11,7 +11,7 @@
 - **Step 22.15, lantern and candle lighting:** the user confirmed the localized flicker on the lanterns and candles, including both window lanterns. Pushed as `fadd2d8`.
 - **Step 22.16, additional atmosphere:** the user confirmed the staggered twinkles on five painted window stars. Pushed as `e3b2094`.
 - **Step 22.17, final polish:** the user confirmed the final tavern pass in the browser. The menu skips gameplay-only assets, the Play idle glow pauses with the scene, and keyboard focus is clearer. The tavern polish phase is complete.
-- **Local checks:** `node --test tests` passes all 164 tests. Changed JavaScript passed `node --check` and `game.php` and `partials/header.php` passed PHP lint during implementation. The local checks did not send live actions.
+- **Local checks:** `node --test tests` passes all 165 tests. Changed JavaScript passed `node --check` and `game.php` and `partials/header.php` passed PHP lint during implementation. The local checks did not send live actions.
 - **Assets to preserve:** the legacy End Turn WebPs remain in `images/ui`. The tavern scene uses the tracked `images/magix_tavern.png`. The other source PNGs remain local under `images/`.
 
 ## Shipped milestones
@@ -54,7 +54,9 @@ The user confirmed the first follow-up tweak in the browser. The full-card frame
 
 **Step 23.11, 4-mana catalogue:** 16 names and 512 × 512 WebP portraits from four sheets. IDs and mana costs verified against the public catalogue. The user confirmed browser validation.
 
-**Follow-up, tavern username:** sign-in now saves the authenticated username for the profile plaque. Existing sessions pick it up after signing in again.
+**Follow-up, tavern username:** the local fix saves the authenticated username for the profile plaque. Existing sessions pick it up after signing in again. It remains uncommitted pending browser confirmation.
+
+**Follow-up, combined Hero Power triggers:** the validated catalogue through 4 mana was pushed as `b12d215`. The local animation fix separates the primary power, Stormbound Elemental’s area damage, and Sanguine Warlock’s leech when the snapshot supports attribution. Fixtures cover both sides and failed projectile playback. The user confirmed browser validation.
 
 **Follow-up, Fel Cleave and lethal Daddy Ranch:** confirmed Fel Cleave activations have an untargeted fallback. Lethal Daddy Ranch plays use the catalogue’s actual sacrifice wording, and the endgame gives pending action effects time to queue before hero destruction. Fixtures cover omitted history, terminal-only results, and the endgame ordering. The user confirmed browser validation.
 

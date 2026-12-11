@@ -546,6 +546,64 @@ const AbilityInterpreter = (() => {
         };
     }
 
+    function heroPowerTriggerCues(previous, side) {
+        const caster = side === "friendly" ? previous : previous.opponent;
+        const areas = readEnemyAreaTriggers(caster.board, afterHeroPower);
+        const leeches = caster.board.flatMap(card => (card.mechanics ?? []).flatMap(text => {
+            if (!afterHeroPower.test(text)) return [];
+            const amount = Number(text.replace(afterHeroPower, "").match(
+                /^leech\s+(\d+)(?:\s*HP)?\s+from\s+(?:(?:the|your)\s+)?(?:opponent(?:['’]s)?|enemy|opposing)\s+hero[.!]?$/i
+            )?.[1]);
+            return Number.isSafeInteger(amount) && amount > 0 ? [{ uid: card.uid, amount, text }] : [];
+        }));
+        return { areas, leeches };
+    }
+
+    function splitHeroPowerLeeches(event, previous, current, side, leeches, areas) {
+        if (!leeches.length || !isOnlyFreshAction(event, previous, current) || previous.yourTurn !== current.yourTurn) return null;
+        const friendly = side === "friendly";
+        const caster = friendly ? previous : previous.opponent;
+        const casterAfter = friendly ? current : current.opponent;
+        const victim = friendly ? previous.opponent : previous;
+        const victimAfter = friendly ? current.opponent : current;
+        const triggerCount = caster.board.flatMap(card => (card.mechanics ?? []).filter(text => afterHeroPower.test(text))).length;
+        const total = leeches.reduce((sum, { amount }) => sum + amount, 0);
+        const heal = casterAfter.hp - caster.hp;
+        const victimBeforeLeech = victimAfter.hp + total;
+        if (triggerCount !== areas.length + leeches.length || !Number.isSafeInteger(heal) || heal < 0 ||
+            heal > total || victimAfter.hp <= 0 || victimBeforeLeech > victim.hp) return null;
+
+        function withoutLeech(snapshot, casterHP, victimHP) {
+            const owner = friendly ? snapshot : snapshot.opponent;
+            const other = friendly ? snapshot.opponent : snapshot;
+            const board = owner.board.map(card => {
+                const texts = leeches.filter(leech => String(leech.uid) === String(card.uid)).map(leech => leech.text);
+                return texts.length ? { ...card, mechanics: card.mechanics.filter(text => !texts.includes(text)) } : card;
+            });
+            const casterState = { ...owner, hp: casterHP, board };
+            const victimState = { ...other, hp: victimHP };
+            return friendly ? { ...casterState, opponent: victimState } : { ...victimState, opponent: casterState };
+        }
+        let remainingHeal = heal;
+        let casterHP = caster.hp;
+        let victimHP = victimBeforeLeech;
+        const effects = leeches.map(({ uid, amount }) => {
+            const healed = Math.min(remainingHeal, amount);
+            const effect = {
+                sourceUID: uid,
+                damage: { side: friendly ? "enemy" : "friendly", before: victimHP, after: victimHP - amount, delta: -amount },
+                healing: healed ? { side, before: casterHP, after: casterHP + healed, delta: healed } : null,
+                transferTo: side
+            };
+            victimHP -= amount;
+            casterHP += healed;
+            remainingHeal -= healed;
+            return effect;
+        });
+        return { before: withoutLeech(previous, caster.hp, victim.hp),
+            after: withoutLeech(current, caster.hp, victimBeforeLeech), effects };
+    }
+
     function arcaneMissiles(event, previous, current, side) {
         if (event.action.type !== "HERO_POWER" || !isOnlyFreshAction(event, previous, current) ||
             previous.yourTurn !== current.yourTurn) return null;
@@ -1473,7 +1531,8 @@ const AbilityInterpreter = (() => {
         isOnlyFreshAction, turnStartSummon, turnDraws, battlecryDraws, deathrattleDraws, generatedHandCards, returnedHandCard,
         battlecryDiscards, turnEndHandCosts, playedResourceChange, deathrattleDrawAfterRemoval, controlBattlecry,
         battlecryTransforms, combatTransforms,
-        heroBattlecry, areaDamageBattlecry, summoningHeroPower, utilityHeroPower, areaDamageAfterHeroPower, arcaneMissiles, felCleave,
+        heroBattlecry, areaDamageBattlecry, summoningHeroPower, utilityHeroPower, areaDamageAfterHeroPower,
+        heroPowerTriggerCues, splitHeroPowerLeeches, arcaneMissiles, felCleave,
         areaDamageAtTurnEnd, areaDamageDeathrattle, destructionBattlecry, mechanicGrantBattlecry,
         silenceBattlecry, setStatsBattlecry, divineShieldStatBuffs, statBuffs, killStatBuff, confusionBeforeAttack, combatDestructionDeathrattle, randomDestructionAfterDamage
     };

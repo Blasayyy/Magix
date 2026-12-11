@@ -1093,6 +1093,42 @@ test("Mage separates stacked one- and two-damage triggers from missiles on a pop
     assert.deepEqual(errors, []);
 });
 
+test("Mage queues missiles, Stormbound Elemental and Sanguine Warlock from one snapshot", async () => {
+    for (const [enemy, failArcane] of [[false, false], [true, false], [false, true]]) {
+        const { GameState, GameEvents, GameAnimations, addMinion, visuals, powerEffects, areaEffects, errors } = loadClient({ failArcane });
+        const target = minion(3, 5);
+        const { previous, current } = mageSnapshots({
+            enemy, before: [target], after: [{ ...target, hp: 3 }], heroHP: [20, 15]
+        });
+        const ownBefore = enemy ? previous.opponent : previous;
+        const ownAfter = enemy ? current.opponent : current;
+        const ownSide = enemy ? "enemy" : "friendly";
+        const opposing = enemy ? "friendly" : "enemy";
+        ownBefore.board = ownAfter.board = [
+            { ...minion(60, 3, ["After using your hero power, deal 1 damage to all enemies"]), id: 60 },
+            { ...minion(61, 2, ["After using your hero power, leech 2 HP from the opponent's hero"]), id: 61 }
+        ];
+        ownAfter.hp = 22;
+        ownBefore.board.forEach(card => addMinion(card, ownSide));
+        addMinion(target, opposing);
+        GameEvents.subscribe(GameAnimations.process);
+        GameState.subscribe(GameEvents.process);
+        GameState.update(previous);
+        GameState.update(current);
+        assert.equal(GameAnimations.getDisplayedHealth(3, 3), 5);
+        assert.equal(GameAnimations.getDisplayedHealth(`${opposing}-hp`, 15), 20);
+        assert.equal(GameAnimations.getDisplayedHealth(`${ownSide}-hp`, 22), 20);
+        await GameAnimations.waitUntilIdle();
+        assert.equal(powerEffects.filter(([type]) => type === "missile").length, 3);
+        assert.deepEqual(areaEffects, [["fire", "3"], ["fire", `${opposing}-hero`]]);
+        assert.ok(powerEffects.some(([type, uid]) => type === "charge" && uid === "60"));
+        assert.ok(powerEffects.some(([type, uid]) => type === "charge" && uid === "61"));
+        assert.ok(visuals.some(entry => entry.join(":") === `damage:${opposing}-hero:2`));
+        assert.equal(GameAnimations.getDisplayedHealth(`${ownSide}-hp`, 22), 22);
+        assert.equal(errors.length, failArcane ? 1 : 0);
+    }
+});
+
 test("Mage can separate a fire trigger that must break the shield before a missile can deal damage", () => {
     const { AbilityInterpreter } = loadClient();
     const victim = minion(3, 5, [shield]);

@@ -1655,7 +1655,17 @@ const GameAnimations = (() => {
             if (lateEvent) return;
         }
         const theme = heroPowerThemes.get(caster.heroClass) ?? "paladin";
-        const summon = AbilityInterpreter.summoningHeroPower(event, previous, current, side, caster.heroClass);
+        const cues = AbilityInterpreter.heroPowerTriggerCues(previous, side);
+        const projectile = caster.heroClass === "Mage" || caster.heroClass === "DemonHunter";
+        const split = AbilityInterpreter.splitHeroPowerLeeches(event, previous, current, side, cues.leeches, cues.areas);
+        const victim = snapshot => side === "friendly" ? snapshot.opponent : snapshot;
+        const areaHeroDamage = cues.areas.reduce((sum, area) => sum + (area.hitsHero ? area.amount : 0), 0);
+        const splitUtility = split && !projectile && heroPowerThemes.has(caster.heroClass) &&
+            !["Druid", "Warlock"].includes(caster.heroClass) &&
+            victim(previous).hp - victim(split.after).hp === areaHeroDamage;
+        const primaryBefore = splitUtility ? split.before : previous;
+        const primaryAfter = splitUtility ? split.after : current;
+        const summon = AbilityInterpreter.summoningHeroPower(event, primaryBefore, primaryAfter, side, caster.heroClass);
         const spawnedUIDs = summon?.spawnedUID && !pendingSummons.has(summon.spawnedUID)
             ? [summon.spawnedUID] : [];
         spawnedUIDs.forEach(uid => pendingSummons.add(uid));
@@ -1666,7 +1676,7 @@ const GameAnimations = (() => {
             healing: holdHeroChange(summon?.healing)
         });
 
-        const utility = AbilityInterpreter.utilityHeroPower(event, previous, current, side, caster.heroClass, buttonID);
+        const utility = AbilityInterpreter.utilityHeroPower(event, primaryBefore, primaryAfter, side, caster.heroClass, buttonID);
         if (utility?.draw) queueCardDraws({ ...utility.draw, accent: "hunter" });
         if (utility?.buff) queueStatChange(utility.buff, false, "power-paladin");
         if (utility?.leech) {
@@ -1676,43 +1686,60 @@ const GameAnimations = (() => {
             });
         }
 
-        const areaBefore = utility?.areaBefore ?? previous;
-        if (caster.heroClass === "Mage" || caster.heroClass === "DemonHunter") {
-            const power = caster.heroClass === "Mage"
-                ? AbilityInterpreter.arcaneMissiles(event, previous, current, side)
-                : AbilityInterpreter.felCleave(event, previous, current, side);
+        const areaBefore = utility?.areaBefore ?? primaryBefore;
+        const queueLeech = leech => enqueue("HERO_BATTLECRY", {
+            ...leech, damage: holdHeroChange(leech.damage), healing: holdHeroChange(leech.healing)
+        });
+        if (projectile) {
+            const interpret = caster.heroClass === "Mage" ? AbilityInterpreter.arcaneMissiles : AbilityInterpreter.felCleave;
+            const combined = split && (cues.areas.length || cues.leeches.length > 1 || caster.heroClass !== "Mage") &&
+                interpret(event, split.before, split.after, side);
+            const power = combined || interpret(event, previous, current, side);
+            const beforePower = combined ? split.before : previous;
+            const afterPower = combined ? split.after : current;
+            const discharge = () => enqueue(caster.heroClass === "Mage" ? "ARCANE_DISCHARGE" : "FEL_DISCHARGE", {
+                buttonID, boardID: side === "friendly" ? "enemy-board" : "friendly-board",
+                count: cues.areas.length + cues.leeches.length > 1 ? 3 : 1
+            });
             if (power?.areaPlan) {
                 const { areaPlan, areaBefore: between, areaSourceUID, areaFirst } = power;
+                const showArea = (after, before) => {
+                    if (combined) enqueue("HERO_POWER_TRIGGER_CUES", cues.areas);
+                    queueAreaDamage(event, areaPlan, after, before, areaSourceUID);
+                };
                 if (areaFirst) {
-                    queueAreaDamage(event, areaPlan, between, previous, areaSourceUID);
-                    queueAreaDamage(event, power, current, between, buttonID);
+                    showArea(between, beforePower);
+                    if (!queueAreaDamage(event, power, afterPower, between, buttonID)) discharge();
                 } else {
-                    queueAreaDamage(event, power, between, previous, buttonID);
-                    queueAreaDamage(event, areaPlan, current, between, areaSourceUID);
+                    if (!queueAreaDamage(event, power, between, beforePower, buttonID)) discharge();
+                    showArea(afterPower, between);
                 }
-                return;
+            } else if (!power || !queueAreaDamage(event, power, afterPower, beforePower, buttonID)) {
+                discharge();
             }
-            if (!power || !queueAreaDamage(event, power, current, previous, buttonID)) {
-                enqueue(caster.heroClass === "Mage" ? "ARCANE_DISCHARGE" : "FEL_DISCHARGE", {
-                    buttonID, boardID: side === "friendly" ? "enemy-board" : "friendly-board"
-                });
+            for (const leech of combined ? split.effects : power?.leech ? [power.leech] : []) {
+                queueLeech(leech);
             }
-            if (power?.leech) {
-                const { leech } = power;
-                enqueue("HERO_BATTLECRY", {
-                    ...leech, damage: holdHeroChange(leech.damage), healing: holdHeroChange(leech.healing)
-                });
+            if (!power && (cues.areas.length || cues.leeches.length) &&
+                AbilityInterpreter.isOnlyFreshAction(event, previous, current)) {
+                enqueue("HERO_POWER_TRIGGER_CUES", [...cues.areas, ...cues.leeches.map(({ uid }) => ({ uid, variant: "power-warlock" }))]);
             }
             return;
         }
 
-        const triggered = AbilityInterpreter.areaDamageAfterHeroPower(event, areaBefore, current);
+        const triggered = AbilityInterpreter.areaDamageAfterHeroPower(event, areaBefore, primaryAfter);
         if (triggered) {
             if (caster.heroClass === "Warlock" && !utility?.leech) triggered.plan.heroes = [];
             const [sourceUID, ...otherSourceUIDs] = triggered.sourceUIDs;
-            queueAreaDamage(event, triggered.plan, current, areaBefore, sourceUID, {
+            if (splitUtility) enqueue("HERO_POWER_TRIGGER_CUES", cues.areas);
+            queueAreaDamage(event, triggered.plan, primaryAfter, areaBefore, sourceUID, {
                 precedingSummonUIDs: [...triggered.summonUIDs, ...otherSourceUIDs]
             });
+        }
+        if (splitUtility) {
+            for (const leech of split.effects) queueLeech(leech);
+        } else if (cues.leeches.length && AbilityInterpreter.isOnlyFreshAction(event, previous, current)) {
+            enqueue("HERO_POWER_TRIGGER_CUES", cues.leeches.map(({ uid }) => ({ uid, variant: "power-warlock" })));
         }
     }
 
@@ -2301,9 +2328,25 @@ const GameAnimations = (() => {
                 hits.forEach(applyHeroHealth);
             }
         });
-        AnimationQueue.register("ARCANE_DISCHARGE", ({ buttonID, boardID }) =>
-            playArcaneMissile(document.getElementById(buttonID), document.getElementById(boardID), 0, false)
-        );
+        AnimationQueue.register("ARCANE_DISCHARGE", async ({ buttonID, boardID, count = 1 }) => {
+            const button = document.getElementById(buttonID);
+            const board = document.getElementById(boardID);
+            await Promise.allSettled(Array.from({ length: count }, async (_, index) => {
+                if (index) await new Promise(resolve => setTimeout(resolve, index * 105));
+                await playArcaneMissile(button, board, index, false);
+            }));
+        });
+        AnimationQueue.register("HERO_POWER_TRIGGER_CUES", async cues => {
+            for (const { uid, variant } of cues) {
+                try {
+                    const element = document.getElementById(uid);
+                    if (element?.isConnected) playBuffPulse(element, variant);
+                } catch (error) {
+                    console.warn("Hero Power trigger cue failed", error);
+                }
+                await new Promise(resolve => setTimeout(resolve, 140));
+            }
+        });
         AnimationQueue.register("FEL_DISCHARGE", ({ buttonID, boardID }) => {
             const source = document.getElementById(buttonID);
             const row = document.getElementById(boardID);

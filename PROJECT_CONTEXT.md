@@ -63,6 +63,7 @@ See [ROADMAP.md](ROADMAP.md) for the current checkpoint, shipped milestones, ver
 
 ## Known limitations
 
+- Mixed after-Hero-Power area and leech effects are split when one snapshot supports the primary power and the observed deltas. The queue applies primary impacts, area damage, and leech in separate stages, releasing each hold at its impact. Unresolved combinations can show source cues and untargeted projectiles without assigning speculative damage.
 - Fel Cleave retains target-specific playback when attribution succeeds. A confirmed activation with uncertain targets gets an untargeted blade sweep. A local response that marks Fel Cleave spent can also supply the visual when its action history is missing.
 
 - Readiness currently checks turn, attack and sleep state, and targeting checks Stealth and Taunt. General minion readiness still lacks an explicit `Cannot attack` mechanic guard. The separate inferred lethal fallback already checks it.
