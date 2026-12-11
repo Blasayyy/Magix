@@ -37,6 +37,12 @@ See [ROADMAP.md](ROADMAP.md) for the current checkpoint, shipped milestones, ver
 
 ## Board UI
 
+- Card ID 50 appears as 67 time with `images/67rabbit.jpg`. Its portrait crop favors the clock on the right while keeping the rabbit’s face in view. The existing start-of-turn board destruction uses the same presentation.
+- Ordinary custom portraits use `images/cards/card-{id}.webp` at 512 × 512. Register names and art by definition ID in `CardCatalog` and `CardArt`. The 1-mana batch uses sheets `1-mana-sheet-b.png` for IDs 2, 3, 4, and 71, and `1-mana-sheet-a.png` for IDs 75, 77, 79, and 85. That assignment follows the artwork shown in the files. The remote deck editor renders its own assets.
+- The 2-mana batch uses the quadrants of `images/2mana-sheet-a.png` through `images/2mana-sheet-d.png` at the same WebP quality setting of 88. Only the top two portraits of Sheet D are assigned. Its bottom row is reserved for the 3-mana batch.
+- The 3-mana batch assigns 23 portraits from `images/3mana-sheet-a.png` through `images/3mana-sheet-f.png`. Sheet F’s lower-right illustration is unused. The two previously reserved illustrations from the 2-mana sheets remain unassigned.
+- The 4-mana batch assigns all 16 quadrants from `images/4mana-sheet-a.png` through `images/4mana-sheet-d.png` using the same 512 × 512, quality-88 WebP convention. Anthony the Devourer and Louis Cannabis retain their separate signature identities and effects.
+
 - Full cards paint the clipped portrait behind the transparent frame art. The frame covers the portrait at the name ribbon, with card text and stats above both layers. Battlefield minions use their own frame and portrait layout.
 
 - The centered board uses the 1920 × 1147 artwork and container-relative dimensions. Keep the artwork unchanged. Enemy card backs overlap progressively inside a bounded hand area, leaving the mana counter clear.
@@ -45,6 +51,8 @@ See [ROADMAP.md](ROADMAP.md) for the current checkpoint, shipped milestones, ver
 - The local `turn-display.js` drives the button, hero-frame glow, countdown and independent turn banner. The shared SVG is traced from a 160 × 92 native-pixel socket region starting at (1424, 472), with a 0.95 inset and CSS palettes. Previous WebPs are retained in `images/ui`. The timer uses authoritative seconds, including same-counter polls for the same turn. The API provides no maximum duration, so the progress bar uses the highest observed sample since a visible transition. It starts with seconds only after connection or reconnect. Banners run outside the gameplay queue and clear on reconnect or game end. Reduced motion suppresses persistent effects.
 
 ## Tavern menu
+
+- Successful sign-in stores the submitted username in the PHP session for the tavern profile. Sign-out clears it. Sessions opened before this change need a fresh sign-in to populate the plaque.
 
 - `menu.php` loads page-specific `css/tavern-menu.css` through the shared header. The 16:9 scene fits the viewport and uses the 3840 × 2160 `images/magix_tavern.png` artwork as its coordinate space. The text wordmark can accept an image inside the same heading. The main actions sit over the central window, with Play spanning both columns in narrow scenes. The upper-left profile displays the escaped username already supplied by `CommonAction`. Logout sits at the lower-right. Reduced motion disables the Play glow animation and button movement.
 - The hosted chat iframe is anchored inside the painted blackboard at 81.5–95.5% across and 14–51% down before the perspective transform. The heading and iframe share a scene-scaled perspective transform that makes the right edge taller. The menu-only `tavern-chat.js` sends a theme to the professor’s origin after the iframe loads. The [Magix API guide](https://notes-de-cours.com/content/3/travaux/45/Magix%20API.docx) documents the existing iframe route, a 700 × 240 example, and its supported `postMessage` styling options. The guide names `/chat`, `/chat/new`, `/stats`, and `/news` without specifying their request or response formats.

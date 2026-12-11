@@ -44,6 +44,18 @@ The user confirmed the first follow-up tweak in the browser. The full-card frame
 
 **Step 23.6, Sheriff Bilie:** card 41 has a High Noon entrance and a dynamically illustrated wanted poster for a confirmed random destruction. Fixtures cover enemy reveal order, a shielded victim, removal before Deathrattle summons, missing or ambiguous victims, and standard-effect fallback. The user confirmed browser validation.
 
+**Step 23.7, 67 time:** card 50 has a local name, rabbit portrait, and crop favoring the clock. Its start-of-turn destruction animation is unchanged. The user confirmed browser validation.
+
+**Step 23.8, 1-mana catalogue:** eight cards have individual names and 512 × 512 WebP portraits with the sheet separators removed. The user confirmed browser validation.
+
+**Step 23.9, 2-mana catalogue:** fourteen additional cards have individual names and 512 × 512 WebP portraits. The lower two illustrations on Sheet D are reserved for 3-mana cards. The user confirmed browser validation.
+
+**Step 23.10, 3-mana catalogue:** 23 names and 512 × 512 WebP portraits from six sheets. IDs and mana costs verified against the public catalogue. The lower-right illustration on Sheet F remains unassigned. The user confirmed browser validation.
+
+**Step 23.11, 4-mana catalogue:** 16 names and 512 × 512 WebP portraits from four sheets. IDs and mana costs verified against the public catalogue. The user confirmed browser validation.
+
+**Follow-up, tavern username:** sign-in now saves the authenticated username for the profile plaque. Existing sessions pick it up after signing in again.
+
 **Follow-up, Fel Cleave and lethal Daddy Ranch:** confirmed Fel Cleave activations have an untargeted fallback. Lethal Daddy Ranch plays use the catalogue’s actual sacrifice wording, and the endgame gives pending action effects time to queue before hero destruction. Fixtures cover omitted history, terminal-only results, and the endgame ordering. The user confirmed browser validation.
 
 ## Regression pointers
