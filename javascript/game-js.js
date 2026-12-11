@@ -1,5 +1,4 @@
 let initialParamsSet = false;
-let currentHandSizeEnemy = -1;
 let currentBoardSizeFriendly = -1;
 let currentHand = [];
 let currentBoard = [];
@@ -7,164 +6,225 @@ let currentBoardEnemy = [];
 let currentBoardEnemyLink = [];
 let currentEnergy = 0;
 let currentBoardSize = -1;
-let listFriendlyCardsOnBoard = [];
 let isYourTurn = false;
 let enemyHasTaunt = false;
 let chatOn = false;
-let playerHero = "";
-let enemyHero = "";
+let heroPowerTooltip;
+let turnDisplay;
 
 window.addEventListener("load", () => {
-    if(document.URL.indexOf("game.php") >= 0){
-        if(document.URL.indexOf("game.php")){
-            setTimeout(state, 1000); // Appel initial (attendre 1 seconde)
-        }
-        
+    const page = window.location.pathname.split("/").pop();
 
-        let elem = document.getElementById("chat-div");
-        elem.classList.add("hidden");
-
-        let friendlyBoard = document.getElementById("friendly-board");
-        friendlyBoard.addEventListener("dragenter", dragEnter);
-        friendlyBoard.addEventListener("dragover", dragOver);
-        friendlyBoard.addEventListener("dragleave", dragLeave);
-        friendlyBoard.addEventListener("drop", dragDrop);
+    if (page !== "game.php") {
+        return;
     }
 
+    const chat = document.getElementById("chat-div");
+    chat.classList.add("hidden");
+
+    const friendlyBoard = document.getElementById("friendly-board");
+    friendlyBoard.addEventListener("dragenter", dragEnter);
+    friendlyBoard.addEventListener("dragover", dragOver);
+    friendlyBoard.addEventListener("dragleave", dragLeave);
+    friendlyBoard.addEventListener("drop", dragDrop);
+
+    Targeting.init();
+    const board = document.querySelector(".game-container");
+    heroPowerTooltip = HeroPowerTooltip.create(board);
+    turnDisplay = TurnDisplay.create(board);
+
+    GameEvents.subscribe(GameAnimations.process);
+
+    GameState.subscribe(GameEvents.process);
+    GameState.subscribe(GameAnimations.prepareTurnDraws);
+    GameState.subscribe(renderGameState);
+
+    setTimeout(state, 1000);   
 });
 
-const state = () => {
-    fetch("ajax-state.php", {   // Il faut créer cette page et son contrôleur appelle 
-    method : "POST"        // l’API (games/state)
-    })
-.then(response => response.json())
-.then(data => {
-    // console.log(data); // contient les cartes/état du jeu.
-    if(data != "WAITING" && data!= "INVALID_KEY" && data!= "LAST_GAME_LOST"){
-        currentHand = data["hand"];
-        currentEnergy = data["mp"];
-        currentBoardSize = data["board"].length;
-        currentBoard = data["board"];
-        currentBoardEnemy = data["opponent"]["board"];
-        displayEnemyCards(data["opponent"]["handSize"]);
-        displayFriendlyHand(data["hand"]);
-        displayBoard(data["board"], data["opponent"]["board"]);
-        setCardFaces(data);
-        setMana(data);
-        setCardsLeft(data);
-        setTurn(data);
-        setTimeLeft(data);
-        setHP(data);
-        
-        if(!initialParamsSet){
-            setHeroPortraits(data);
-            setHeroes(data);
-            initialParamsSet = true;
+const state = async () => {
+    let shouldContinue = true;
+    let nextPollDelay = 1000;
+
+    try {
+        const response = await fetch("ajax-state.php", {
+            method: "POST"
+        });
+
+        if (!response.ok) {
+            throw new Error(`HTTP error: ${response.status}`);
         }
-        
-        
-        gameIsConnect = true;
+
+        const data = await response.json();
+
+
+        // Handle completed matches
+        if (data === "LAST_GAME_WON" || data === "LAST_GAME_LOST") {
+            shouldContinue = false;
+            await endGame(data);
+            return;
+        }
+
+        // Handle expired sessions
+        if (data === "INVALID_KEY") {
+            shouldContinue = false;
+            window.location.href = "index.php";
+            return;
+        }
+
+        // Wait for the match to begin
+        if (data === "WAITING") {
+            turnDisplay?.reset();
+            return;
+        }
+
+        // Validate the game state
+        if (!GameState.isValid(data)) {
+        throw new Error("Unexpected game state response");
     }
-    else if(data == "LAST_GAME_LOST" || data == "LAST_GAME_WON"){
-        endGame();
+
+        if (!GameState.update(data)) {
+            const current = GameState.getCurrent();
+            if (current?.stateCounter === data.stateCounter && current.yourTurn === data.yourTurn) {
+                turnDisplay?.render(data);
+            }
+        }
+
+    } catch (error) {
+        turnDisplay?.reset();
+        console.error("Game state update failed:", error);
+        nextPollDelay = 3000;
+
+    } finally {
+        if (shouldContinue) {
+            setTimeout(state, nextPollDelay);
+        }
     }
-    setTimeout(state, 1000); // Attendre 1 seconde avant de relancer l’appel
-    })
-}
+};
+
+const renderGameState = (data) => {
+    CardDefinitions.capture(data);
+
+    // Update legacy variables
+    currentHand = data.hand;
+    currentEnergy = data.mp;
+    currentBoardSize = data.board.length;
+    currentBoard = data.board;
+    currentBoardEnemy = data.opponent.board;
+
+    // Render the game
+    isYourTurn = data.yourTurn === true;
+    turnDisplay?.render(data);
+    displayEnemyCards(data.opponent.handSize);
+    displayFriendlyHand(data.hand);
+    displayBoard(data.board, data.opponent.board);
+    CardPreview.update();
+    setCardFaces(data);
+    setMana(data);
+    setCardsLeft(data);
+    setHP(data);
+    setOpponentName(data.opponent.username);
+
+    heroPowerTooltip?.update(data);
+
+    // Initialize hero portraits once
+    if (!initialParamsSet) {
+        setHeroPortraits(data);
+        initialParamsSet = true;
+    }
+
+    gameIsConnect = true;
+};
+
+const setOpponentName = username => {
+    const plate = document.getElementById("enemy-nameplate");
+    const name = typeof username === "string" ? username.trim() : "";
+    if (plate.textContent !== name) plate.textContent = name;
+    plate.hidden = !name;
+};
 
 
 const displayEnemyCards = numCards => {
-    let container = document.getElementById("enemy-cards");
-    if(currentHandSizeEnemy != numCards){
-        while(container.firstChild){
-            container.removeChild(container.lastChild);
-        }
-
-        for(let i = 0; i < numCards; i++){
-            let cardDiv = document.createElement("div");
-            cardDiv.className = "cardback";
-            container.appendChild(cardDiv);
-        }
-        currentHandSizeEnemy = numCards;
+    const container = document.getElementById("enemy-cards");
+    const count = Number(numCards);
+    const handSize = Number.isSafeInteger(count) && count > 0 ? count : 0;
+    if (container.children.length !== handSize) {
+        container.style.setProperty("--enemy-hand-size", handSize);
     }
+    while (container.children.length > handSize) container.lastElementChild.remove();
+    while (container.children.length < handSize) {
+        const card = document.createElement("div");
+        card.className = "cardback";
+        container.appendChild(card);
+    }
+    Array.from(container.children).forEach((card, index) => {
+        card.classList.toggle("card-draw-pending", GameAnimations.isCardDrawPending("enemy", index));
+    });
 }
 
 const displayFriendlyHand = hand => {
-    let container = document.getElementById("friendly-cards");
-    let numCards = hand.length;
+    const container = document.getElementById("friendly-cards");
 
-    while(container.firstChild){
-        container.removeChild(container.lastChild);
-    }
-    for(let i = 0; i < numCards; i++){
-        let cardDiv = createCardDivHand(currentHand[i]["uid"], "hand");
-        if(numCards >= 7){
-            cardDiv.style.margin = "0vh -2vh 0 -2vh";
+    BoardRenderer.reconcile(
+        container,
+        hand,
+
+        // Create new cards
+        card => createCardDivHand(card.uid, "hand"),
+
+        // Update existing cards
+        (element, card) => {
+            BoardRenderer.updateStats(element, card);
+            element.classList.toggle("card-draw-pending", GameAnimations.isCardDrawPending("friendly", String(card.uid)));
+
+            element.style.margin = hand.length >= 7
+                ? "0 -2cqh"
+                : "";
         }
-        cardDiv.style.opacity = "1";
-        container.appendChild(cardDiv);
-
-    }
-
-}
+    );
+};
 
 const displayBoard = (board, enemyBoard) => {
-    let tauntCount = 0;
-    if(board != undefined){
-        let container = document.getElementById("friendly-board");
-        let container2 = document.getElementById("enemy-board");
+    const friendlyContainer =
+        document.getElementById("friendly-board");
 
-        //console.log(numCardsEnemy);
-        //friendly board
-        while(container.firstChild){
-            container.removeChild(container.lastChild);
-        }
-        //enemy board
-        while(container2.firstChild){
-            container2.removeChild(container2.lastChild);
-        }
-        for(let i = 0; i < currentBoard.length; i++){
-            let cardDiv = createCardDivBoard(currentBoard[i]["uid"], "fboard", board);
-            container.appendChild(cardDiv);
-        }
+    const enemyContainer =
+        document.getElementById("enemy-board");
 
-        for(let i = 0; i < currentBoardEnemy.length; i++){
-            let enemyMechsLength = currentBoardEnemy[i]["mechanics"].length;
-                for(let j = 0; j < enemyMechsLength; j++){
-                    if(currentBoardEnemy[i]["mechanics"][j] == "Taunt"){
-                        tauntCount++;
-                    }
-                }
-        }
+    enemyHasTaunt = enemyBoard.some(card =>
+        card.mechanics?.includes("Taunt")
+    );
 
-        if(tauntCount == 0){
-            // console.log("taunt count is 0");
-            for(let i = 0; i < currentBoardEnemy.length; i++){
-                let hasTaunt = true;
-                let cardDiv = createCardDivBoard(currentBoardEnemy[i]["uid"], "eboard", enemyBoard, hasTaunt);
-                container2.appendChild(cardDiv);
-                enemyHasTaunt = false;
-            }
+    // Friendly minions
+    BoardRenderer.reconcile(
+        friendlyContainer,
+        board,
+
+        card => createCardDivBoard(
+            card.uid, "fboard", board
+        ),
+
+        (element, card) => {
+            BoardRenderer.updateStats(element, card);
+            BoardRenderer.updateBoardCard(element, card, true);
         }
-        else{
-            // console.log("taunt count is " + tauntCount);
-            enemyHasTaunt = true;
-            for(let i = 0; i < currentBoardEnemy.length; i++){
-                let hasTaunt = false;
-                let enemyMechsLength = currentBoardEnemy[i]["mechanics"].length;
-                    for(let j = 0; j < enemyMechsLength; j++){
-                        if(currentBoardEnemy[i]["mechanics"][j] == "Taunt"){
-                            hasTaunt = true;
-                            tauntCount++;
-                        }
-                    }
-                let cardDiv = createCardDivBoard(currentBoardEnemy[i]["uid"], "eboard", enemyBoard, hasTaunt);
-                container2.appendChild(cardDiv);
-            }
-            tauntCount = 0;
+    );
+
+    // Enemy minions
+    BoardRenderer.reconcile(
+        enemyContainer,
+        enemyBoard,
+
+        card => createCardDivBoard(
+            card.uid, "eboard", enemyBoard
+        ),
+
+        (element, card) => {
+            BoardRenderer.updateStats(element, card);
+            BoardRenderer.updateBoardCard(element, card, false);
         }
-    }
-}
+    );
+};
 
 const createCardDivHand = (id, location) =>{
     //creation de la carte
@@ -182,6 +242,7 @@ const createCardDivHand = (id, location) =>{
     
     cardDiv.setAttribute('draggable', true);
     cardDiv.addEventListener('dragstart', dragStart);
+    cardDiv.addEventListener('dragend', dragEnd);
 
     //creation du mana cost
     let manaCost = document.createElement("div"); 
@@ -192,24 +253,7 @@ const createCardDivHand = (id, location) =>{
     //creation du nom
     let cardName = document.createElement("div");
     cardName.className = "card-name";
-    if(getCardFromUID(id)["mechanics"][0].includes("Taunt")){
-        cardName.innerHTML = "Alain";
-    }
-    else if(getCardFromUID(id)["mechanics"][0].includes("Charge")){
-        cardName.innerHTML = "Blasayy";
-    }
-    else if(getCardFromUID(id)["mechanics"][0].includes("Deathrattle")){
-        cardName.innerHTML = "Gab";
-    }
-    else if(getCardFromUID(id)["mechanics"][0].includes("Stealth")){
-        cardName.innerHTML = "Emile";
-    }
-    else if(getCardFromUID(id)["mechanics"][0].includes("Battlecry")){
-        cardName.innerHTML = "Rob";
-    }
-    else{
-        cardName.innerHTML = "Zalez";
-    }
+    CardCatalog.applyName(cardName, getCardFromUID(id));
     cardDiv.appendChild(cardName);
 
     //creation de la description
@@ -246,23 +290,15 @@ const createCardDivHand = (id, location) =>{
 const createCardDivBoard = (id, location, board, hasTaunt) =>{
     //creation de la carte
     let cardDiv = document.createElement("div");
-    currentBoard = board;
-    cardDiv.className = "card";
-    if(location == "fboard"){
+    cardDiv.className = "card minion";
+    if (location === "fboard") {
         cardDiv.id = id;
-        if(getCardFromUID(id)["state"] != "SLEEP"){
-            cardDiv.setAttribute('draggable', true);
-            cardDiv.addEventListener('dragstart', dragStart);
-            if(isYourTurn){
-                cardDiv.style.boxShadow = ("0px 0px 10px green");
-            }
-        }
-        
+        cardDiv.draggable = false;
+
+        Targeting.attach(cardDiv);
     }
-    else if(location == "eboard"){
+    else if (location === "eboard") {
         cardDiv.id = id;
-        cardDiv.addEventListener('dragover', dragOver);
-        cardDiv.addEventListener('drop', dragDrop);
     }
     
     //creation du mana cost
@@ -274,24 +310,7 @@ const createCardDivBoard = (id, location, board, hasTaunt) =>{
     //creation du nom
     let cardName = document.createElement("div");
     cardName.className = "card-name";
-    if(getCardFromUID(id)["mechanics"][0].includes("Taunt")){
-        cardName.innerHTML = "Alain";
-    }
-    else if(getCardFromUID(id)["mechanics"][0].includes("Charge")){
-        cardName.innerHTML = "Blasayy";
-    }
-    else if(getCardFromUID(id)["mechanics"][0].includes("Deathrattle")){
-        cardName.innerHTML = "Gab";
-    }
-    else if(getCardFromUID(id)["mechanics"][0].includes("Stealth")){
-        cardName.innerHTML = "Emile";
-    }
-    else if(getCardFromUID(id)["mechanics"][0].includes("Battlecry")){
-        cardName.innerHTML = "Rob";
-    }
-    else{
-        cardName.innerHTML = "Zalez";
-    }
+    CardCatalog.applyName(cardName, getCardFromUID(id));
     cardDiv.appendChild(cardName);
 
     //creation de la description
@@ -319,17 +338,10 @@ const createCardDivBoard = (id, location, board, hasTaunt) =>{
     cardHp.innerHTML = getCardFromUID(id)["hp"];
     statsDiv.appendChild(cardHp);
 
-    if(hasTaunt && isYourTurn){
-        cardDiv.style.boxShadow = ("0px 0px 10px yellow");
-    }
-
-    if(getCardFromUID(id)["mechanics"][0] == "Stealth"){
-        cardDiv.style.boxShadow = ("0px 0px 20px black");
-        cardDiv.style.borderRadius = "20px";
-    }
 
     cardDiv.appendChild(statsDiv);
     
+    CardPreview.attach(cardDiv, () => getCardFromUID(id));
 
     return cardDiv;
 }
@@ -356,38 +368,10 @@ const setHeroPortraits = data =>{
     let enemyPortrait = document.getElementById("enemy-hero");
     let friendlyPortrait = document.getElementById("friendly-hero");
 
-    let enemyPortraitImage = "";
-    let friendlyPortraitImage = "";
-
-    switch(data["opponent"]["heroClass"]){
-        case 'Rogue': enemyPortraitImage = "images/rogue.png"; break;
-        case 'DemonHunter': enemyPortraitImage = "images/demonhunter.png"; break;
-        case 'Druid': enemyPortraitImage = "images/druid.png"; break;
-        case 'Hunter': enemyPortraitImage = "images/hunter.png"; break;
-        case 'Mage': enemyPortraitImage = "images/mage.png"; break;
-        case 'Paladin': enemyPortraitImage = "images/paladin.png"; break;
-        case 'Priest': enemyPortraitImage = "images/priest.png"; break;
-        case 'Shaman': enemyPortraitImage = "images/shaman.png"; break;
-        case 'Warlock': enemyPortraitImage = "images/warlock.png"; break;
-        case 'Warrior': enemyPortraitImage = "images/warrior.png"; break;
-    }
-    switch(data["heroClass"]){
-        case 'Rogue': friendlyPortraitImage = "images/rogue.png"; break;
-        case 'DemonHunter': friendlyPortraitImage = "images/demonhunter.png"; break;
-        case 'Druid': friendlyPortraitImage = "images/druid.png"; break;
-        case 'Hunter': friendlyPortraitImage = "images/hunter.png"; break;
-        case 'Mage': friendlyPortraitImage = "images/mage.png"; break;
-        case 'Paladin': friendlyPortraitImage = "images/paladin.png"; break;
-        case 'Priest': friendlyPortraitImage = "images/priest.png"; break;
-        case 'Shaman': friendlyPortraitImage = "images/shaman.png"; break;
-        case 'Warlock': friendlyPortraitImage = "images/warlock.png"; break;
-        case 'Warrior': friendlyPortraitImage = "images/warrior.png"; break;
-    }
-
-    enemyPortrait.style.backgroundImage = "url("+ enemyPortraitImage + ")";
-    friendlyPortrait.style.backgroundImage = "url(" + friendlyPortraitImage + ")";
-    enemyPortrait.addEventListener('dragover', dragOver);
-    enemyPortrait.addEventListener("drop", dragDrop);
+    const enemyClass = HeroClasses.get(data.opponent.heroClass);
+    const friendlyClass = HeroClasses.get(data.heroClass);
+    enemyPortrait.style.backgroundImage = enemyClass?.portrait ? `url(${enemyClass.portrait})` : "";
+    friendlyPortrait.style.backgroundImage = friendlyClass?.portrait ? `url(${friendlyClass.portrait})` : "";
 
     if(!enemyHasTaunt){
         enemyPortrait.style.boxShadow = ("0x 0px 10px yellow");
@@ -395,87 +379,30 @@ const setHeroPortraits = data =>{
     
 }
 
-const setCardFaces = data =>{
-    let img = "";
-    currentBoard = data["board"];
-    for(let i = 0; i < currentHand.length; i++){
-        let card = document.getElementById(currentHand[i]["uid"]);
-        
-        if(card != undefined){
-            const mechanic = getCardFromUID(card.id)["mechanics"][0];
+const renderedCardIDs = new WeakMap();
 
-            if (mechanic.includes("Taunt")) {
-                img = "images/alaincard.png";
-            } else if (mechanic.includes("Charge")) {
-                img = "images/mateicard.png";
-            } else if (mechanic.includes("Battlecry")) {
-                img = "images/robcard.png";
-            } else if (mechanic.includes("Deathrattle")) {
-                img = "images/gabcard.png";
-            } else if (mechanic.includes("Stealth")) {
-                img = "images/emilcard.png";
-            } else {
-                img = "images/zalezcard.png";
+const setCardFaces = data => {
+    const visibleCards = [
+        ...data.hand,
+        ...data.board,
+        ...data.opponent.board
+    ];
+
+    for (const card of visibleCards) {
+        const element = document.getElementById(card.uid);
+
+        if (element) {
+            if (renderedCardIDs.has(element) && renderedCardIDs.get(element) !== card.id) {
+                const name = element.querySelector(".card-name");
+                if (name) CardCatalog.applyName(name, card);
             }
-            card.style.backgroundImage = "url(" + img + ")";
+            renderedCardIDs.set(element, card.id);
+            CardArt.applyArtwork(element, card);
         }
     }
+};
 
-    for(let i = 0; i < currentBoard.length; i++){
-        let card = document.getElementById(currentBoard[i]["uid"]);
-        // console.log(currentBoard);
-        // console.log(card);
-        if(card != undefined){
-            const mechanic = getCardFromUID(card.id)["mechanics"][0];
-
-            if (mechanic.includes("Taunt")) {
-                img = "images/alaincard.png";
-            } else if (mechanic.includes("Charge")) {
-                img = "images/mateicard.png";
-            } else if (mechanic.includes("Battlecry")) {
-                img = "images/robcard.png";
-            } else if (mechanic.includes("Deathrattle")) {
-                img = "images/gabcard.png";
-            } else if (mechanic.includes("Stealth")) {
-                img = "images/emilcard.png";
-            } else {
-                img = "images/zalezcard.png";
-            }
-            card.style.backgroundImage = "url(" + img + ")";
-        }
-    }
-
-    for(let i = 0; i < currentBoardEnemy.length; i++){
-        let card = document.getElementById(currentBoardEnemy[i]["uid"]);
-
-        if(card != undefined){
-            const mechanic = getCardFromUID(card.id)["mechanics"][0];
-
-            if (mechanic.includes("Taunt")) {
-                img = "images/alaincard.png";
-            } else if (mechanic.includes("Charge")) {
-                img = "images/mateicard.png";
-            } else if (mechanic.includes("Battlecry")) {
-                img = "images/robcard.png";
-            } else if (mechanic.includes("Deathrattle")) {
-                img = "images/gabcard.png";
-            } else if (mechanic.includes("Stealth")) {
-                img = "images/emilcard.png";
-            } else {
-                img = "images/zalezcard.png";
-            }
-            card.style.backgroundImage = "url(" + img + ")";
-        }
-    }
-}
-
-const setMana = data =>{
-    let container = document.getElementById("friendly-mana");
-    container.innerHTML = data["mp"];
-
-    let container2 = document.getElementById("enemy-mana");
-    container2.innerHTML = data["opponent"]["mp"]; 
-}
+const setMana = data => GameAnimations.renderMana(data);
 
 const setCardsLeft = data =>{
     let container = document.getElementById("card-left-friendly");
@@ -485,39 +412,20 @@ const setCardsLeft = data =>{
     container2.innerHTML = data["opponent"]["remainingCardsCount"];
 }
 
-const setTurn = data =>{
-    let container = document.getElementById("friendly-board");
-    let container2 = document.getElementById("enemy-board");
-    let endTurnButton = document.getElementById("end-turn-button");
+const setHP = data => {
+    const hpfriendly = document.getElementById("friendly-hp");
+    const hpenemy = document.getElementById("enemy-hp");
 
-    if(data["yourTurn"] == true){
-        container.style.boxShadow = ("0px 0px 5px yellow");
-        container2.style.boxShadow = ("0px 0px 0px yellow");
-        endTurnButton.style.opacity = "100";
-        isYourTurn = true;
-    }
-    else{
-        container.style.boxShadow = ("0px 0px 0px yellow");
-        container2.style.boxShadow = ("0px 0px 5px yellow");
-        endTurnButton.style.opacity = "0";
-        isYourTurn = false;
-    }
-    
-}
+    hpfriendly.textContent = GameAnimations.getDisplayedHealth(
+        "friendly-hp",
+        data.hp
+    );
 
-const setTimeLeft = data =>{
-    let div = document.getElementById("time-remaining");
-    let timeLeft = "Time left: " + data["remainingTurnTime"];
-    div.innerHTML = timeLeft;
-}
-
-const setHP = data =>{
-    let hpfriendly = document.getElementById("friendly-hp");
-    let hpenemy = document.getElementById("enemy-hp");
-
-    hpfriendly.innerHTML = data["hp"];
-    hpenemy.innerHTML = data["opponent"]["hp"];
-}
+    hpenemy.textContent = GameAnimations.getDisplayedHealth(
+        "enemy-hp",
+        data.opponent.hp
+    );
+};
 
 const toggleChat = () =>{
     let elem = document.getElementById("chat-div");
@@ -532,109 +440,115 @@ const toggleChat = () =>{
     }
 }
 
-const surrender = () => {
-    let formData = new FormData();
-	formData.append("type", "SURRENDER");
-	fetch("ajax-game.php", {
-		method : "post",
-		body : formData
-	})
-	.then(response => response.json())
-	.then(response => {
-		window.location.href = "menu.php";
-	})
-}
+const surrender = async () => {
+    const result = await GameAPI.sendAction("SURRENDER");
+
+    if (
+        result === "NETWORK_ERROR" ||
+        result === "TOO_MANY_ACTIONS" ||
+        result === "INVALID_KEY" ||
+        result == null
+    ) {
+        return;
+    }
+
+    window.location.href = "menu.php";
+};
 
 const endTurn = () => {
-    let formData = new FormData();
-	formData.append("type", "END_TURN");
-	fetch("ajax-game.php", {
-		method : "post",
-		body : formData
-	})
-	.then(response => response.json())
-	.then(response => {
-        // console.log(response);
-		return response;
-	})
-
-    let elem = document.getElementById("error-message");
+    if (!isYourTurn || endingGame) return;
+    const elem = document.getElementById("error-message");
     elem.style.opacity = "0";
-}
 
-const endGame = () =>{
-    window.location.href = "endgame.php";
-}
+    return GameAPI.sendAction("END_TURN");
+};
+
+let endingGame = false;
+
+const endGame = async (result) => {
+    if (endingGame) return;
+
+    endingGame = true;
+    heroPowerTooltip?.stop();
+    turnDisplay?.stop();
+
+    const won = result === "LAST_GAME_WON";
+
+    if (typeof GameAPI !== "undefined") await GameAPI.waitForAction?.();
+
+    if (!won) {
+        try {
+            GameAnimations.queueOpponentFinisher(GameState.getCurrent());
+        } catch (error) {
+            console.error("[Endgame] Finishing attack animation failed:", error);
+        }
+    }
+
+    try {
+        await GameAnimations.waitUntilIdle();
+
+        await GameAnimations.playHeroDestruction(!won);
+
+    } catch (error) {
+        console.error("[Endgame] Animation failed:", error);
+    }
+
+    const outcome = won ? "won" : "lost";
+
+    window.location.href = `endgame.php?result=${outcome}`;
+};
 
 const playCard = (cardID) => {
-    let formData = new FormData();
-	formData.append("type", "PLAY");
-    formData.append("uid", cardID);
-	fetch("ajax-game.php", {
-		method : "post",
-		body : formData
-	})
-	.then(response => response.json())
-	.then(response => {
-        return response;
-	})
-}
+    return GameAPI.sendAction("PLAY", {
+        uid: cardID
+    });
+};
 
-const heroPower = () =>{
-    let formData = new FormData();
-    formData.append("type", "HERO_POWER");
-    fetch("ajax-game.php", {
-		method : "post",
-		body : formData
-	})
-	.then(response => response.json())
-	.then(response => {
-        return response;
-	})
-}
+const heroPower = () => {
+    return GameAPI.sendAction("HERO_POWER");
+};
 
-const attack = (cardID, targetUID) =>{
-    let formData = new FormData();
-	formData.append("type", "ATTACK");
-    formData.append("uid", cardID);
-    formData.append("targetuid", targetUID);
-	fetch("ajax-game.php", {
-		method : "post",
-		body : formData
-	})
-	.then(response => response.json())
-	.then(response => {
-        // console.log(response);
-        return response;
-	})
-}
+const attack = (cardID, targetUID) => {
+    return GameAPI.sendAction("ATTACK", {
+        uid: cardID,
+        targetuid: targetUID
+    });
+};
 
 const dragStart = event => {
-    event.dataTransfer.setData('text/plain', event.target.id);
-    setTimeout(() => {
-        event.target.style.opacity="0";
-        let errorMessage = "none";
-        let node = document.getElementById("error-message");
-        node.innerHTML = errorMessage;
-        node.style.opacity = "0";
-        
-    }, 0);
-    
-}
+    const card = event.currentTarget;
 
-const dragEnter = event =>{
+    event.dataTransfer.setData("text/plain", card.id);
+    event.dataTransfer.effectAllowed = "move";
+
+    const node = document.getElementById("error-message");
+    node.textContent = "";
+    node.style.opacity = "0";
+
+    card.style.opacity = "0.5";
+};
+
+const dragEnd = event => {
+    event.currentTarget.style.opacity = "";
+
+    document.querySelectorAll(".drag-over").forEach(element => {
+        element.classList.remove("drag-over");
+    });
+};
+
+const dragEnter = event => {
     event.preventDefault();
-    event.target.style.boxShadow = "0px 0px 10px yellow";
-}
+    event.currentTarget.classList.add("drag-over");
+};
 
-const dragOver = event =>{
+const dragOver = event => {
     event.preventDefault();
-    event.target.style.boxShadow = "0px 0px 10px yellow";
-}
+    event.currentTarget.classList.add("drag-over");
+};
 
-const dragLeave = event =>{
-    event.target.style.boxShadow = "0px 0px 0px yellow";
-}
+const dragLeave = event => {
+    event.currentTarget.classList.remove("drag-over");
+};
 
 const dragDrop = event =>{
     let errorMessage="none";
@@ -647,9 +561,6 @@ const dragDrop = event =>{
             if(getCardFromUID(id)["cost"] <= currentEnergy){
                 if(currentBoardSize < 7){
                     playCard(id);
-                    listFriendlyCardsOnBoard.push(id);
-                    event.target.appendChild(draggable);
-                    draggable.style.margin = "0vh";
                 }
                 else{
                     errorMessage = "Not enough space on the board!";
@@ -687,44 +598,5 @@ const dragDrop = event =>{
         node.style.opacity = "1.0";
     }
     draggable.style.opacity = "1.0";
-    event.target.style.boxShadow = "0px 0px 0px yellow";
-}
-
-const displayTooltip = () =>{
-    const tooltip = document.getElementById("tooltip");
-    const heroPower = document.getElementById("hero-power");
-    const tooltipIcon = document.getElementById("tooltipIcon");
-    const tooltipText = document.getElementById("tooltipText");
-        
-    // Position the tooltip near the hero-power div
-    const rect = heroPower.getBoundingClientRect();
-    tooltip.style.left = `${rect.right + window.scrollX + 30}px`;
-    tooltip.style.top = `${rect.top + window.scrollY - 30}px`;
-    
-    // Show the tooltip
-    tooltip.style.display = "flex";
-
-    switch(playerHero){
-        case 'Rogue': tooltipIcon.style.backgroundImage = "url('images/rogueicon.png')"; tooltipText.innerHTML = "Randomly deal 3 HP to enemies"; break;
-        case 'DemonHunter': tooltipIcon.style.backgroundImage = "url('images/demonhuntericon.png')"; break;
-        case 'Druid': tooltipIcon.style.backgroundImage = "url('images/druidicon.png')"; break;
-        case 'Hunter': tooltipIcon.style.backgroundImage = "url('images/huntericon.png')"; break;
-        case 'Mage': tooltipIcon.style.backgroundImage = "url('images/mageicon.png')"; tooltipText.innerHTML = "Randomly deal 3 HP to enemies"; break;
-        case 'Paladin': tooltipIcon.style.backgroundImage = "url('images/paladinicon.png')"; break;
-        case 'Priest': tooltipIcon.style.backgroundImage = "url('images/priesticon.png')"; break;
-        case 'Shaman': tooltipIcon.style.backgroundImage = "url('images/shamanicon.png')"; break;
-        case 'Warlock': tooltipIcon.style.backgroundImage = "url('images/warlockicon.png')"; break;
-        case 'Warrior': tooltipIcon.style.backgroundImage = "url('images/warrioricon.png')"; break;
-    }
-    
-}
-
-const hideTooltip = () =>{
-    const tooltip = document.getElementById("tooltip");
-    tooltip.style.display = "none";
-}
-
-const setHeroes = data =>{
-    playerHero = data["heroClass"];
-    enemyHero = data["opponent"]["heroClass"];
+    event.currentTarget.classList.remove("drag-over");
 }

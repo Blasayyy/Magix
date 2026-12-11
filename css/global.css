@@ -209,35 +209,6 @@ a:active { text-decoration: none; }
     margin-right: 1vh;
 }
 
-#playButton{
-    position:fixed;
-    top:32vh;
-    bottom:auto;
-    left:auto;
-    right:auto;
-}
-#trainingButton{
-    position:fixed;
-    top:40vh;
-    bottom:auto;
-    left:auto;
-    right:auto;
-}
-#editButton{
-    position:fixed;
-    top:48.5vh;
-    bottom:auto;
-    left:auto;
-    right:auto;
-}
-#logoutButton{
-    position:fixed;
-    top:57vh;
-    bottom:auto;
-    left:auto;
-    right:auto;
-}
-
 #loginbody{
     background-image: url('../images/loginwallpaper.jpg');
     background-repeat: no-repeat;
@@ -380,27 +351,6 @@ a:active { text-decoration: none; }
     box-shadow: 0px 0px 10px yellow;
 }
 
-#end-turn-button{
-    position: fixed;
-    top: 42.8vh;
-    right: 35.9vh;
-    width: 16vh;
-    height: 4.5vh;
-    padding: 0.5vh;
-    border: 2px solid black;
-    border-radius: 4px;
-    background-color: rgb(251, 185, 3);
-    color: black;
-    text-shadow: 0px 0px 1px yellow;
-    font-weight: bold;
-    font-size:2vh;
-}
-
-#end-turn-button:hover{
-    text-shadow: 0px 0px 5px rgb(255, 255, 255);
-    box-shadow: 0px 0px 15px yellow;
-}
-
 #friendly-mana{
     position: fixed;
     top: 87.5vh;
@@ -419,15 +369,6 @@ a:active { text-decoration: none; }
     text-shadow: 0px 0px 1px yellow;
     font-weight: bold;
     font-size:2vh;
-}
-
-#time-remaining{
-    position: fixed;
-    top: 44vh;
-    right: 23vh;
-    color: white;
-    font-weight: bold;
-    font-size: 2vh;
 }
 
 #card-left-friendly{
@@ -484,21 +425,6 @@ a:active { text-decoration: none; }
     opacity: 0%;
 }
 
-#hero-power{
-    position:fixed;
-    background-image: url('../images/hpower.png');
-    height: 8vh;
-    width: 8vh;
-    background-size: 100% 100%;
-    top: 75vh;
-    right: 87vh;
-}
-
-#hero-power:hover{
-    border-radius: 40px;
-    box-shadow: 0px 0px 10px yellow;
-}
-
 #chat-div{
     position: fixed;
     top: 60vh;
@@ -509,25 +435,6 @@ a:active { text-decoration: none; }
     position: fixed;
     top: 85vh;
     left: 10vh;
-    padding: 0.5vh;
-    border: 2px solid black;
-    border-radius: 4px;
-    background-color: rgb(128, 0, 49);
-    color: white;
-    text-shadow: 0px 0px 1px yellow;
-    font-size: 1.5vh;
-}
-
-#endgamebody{
-    display:flex;
-    background-image: url("/images/victory.jpg");
-    background-size: 100% 100%;
-}
-
-#return-to-menu{
-    position: fixed;
-    top:50vh;
-    left:50vh;
     padding: 0.5vh;
     border: 2px solid black;
     border-radius: 4px;
@@ -628,33 +535,4 @@ a:active { text-decoration: none; }
     -webkit-animation: glow 1s ease-in-out infinite alternate;
     -moz-animation: glow 1s ease-in-out infinite alternate;
     animation: glow 1s ease-in-out infinite alternate;
-}
-
-#tooltip{
-    position: absolute;
-    display: none;
-    flex-direction: column;
-    justify-content: center;
-    background-image: url('../images/parchment.jpg');
-    width: 200px;
-    height:120px;
-    align-items: center;
-}
-
-#tooltipIcon{
-    background-repeat: no-repeat;
-    background-size: contain;
-    margin-top: 1vh;
-    flex: 0 0 40%;
-    height:40%;
-    width:50%;
-    align-items: center;
-    justify-content: center;
-}
-
-#tooltipText{
-    font-size: large;
-    color: black;
-    flex: 1;
-    align-items: center;
 }

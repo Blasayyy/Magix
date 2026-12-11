@@ -1,0 +1,2983 @@
+#gamebody {
+    margin: 0;
+    width: 100vw;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+
+    display: flex;
+    justify-content: center;
+    align-items: center;
+
+    background: #080f1c;
+}
+
+#gamebody .game-container {
+    --board-ratio: 1.673932;
+
+    /* Board-specific anchor points */
+    --hero-x: 48%;
+    --enemy-hero-y: 19%;
+    --friendly-hero-y: 73%;
+
+    --minion-x: 48%;
+    --enemy-minion-y: 36%;
+    --friendly-minion-y: 55%;
+
+    --enemy-hand-left: 20%;
+    --enemy-hand-right: 58.5%;
+    --enemy-hand-y: 3%;
+    --friendly-hand-y: 91%;
+    --friendly-hand-x: 39%;
+    /* Gameplay control anchors */
+    /* Center of the 160 × 92 native-pixel socket trace at (1424, 472). */
+    --end-turn-x: 78.3333%;
+    --end-turn-y: 45.1613%;
+
+    --deck-x: 81.3%;
+    --enemy-deck-y: 32.5%;
+    --friendly-deck-y: 57.5%;
+
+    --enemy-mana-x: 61.7%;
+    --enemy-mana-y: 8.4%;
+    --friendly-mana-x: 63.3%;
+    --friendly-mana-y: 89%;
+
+    --hp-x: 52%;
+    --enemy-hp-y: 25%;
+    --friendly-hp-y: 80%;
+
+    --hero-power-x: 57%;
+
+    position: relative;
+
+    width: min(100vw, calc(100dvh * var(--board-ratio)));
+    aspect-ratio: var(--board-ratio);
+    flex-shrink: 0;
+
+    container-type: size;
+
+    background-image: url('../images/gameboard.jpg');
+    background-size: 100% 100%;
+    background-repeat: no-repeat;
+    background-position: center;
+}
+
+/* Shared gameplay area positioning */
+
+#enemy-cards,
+#friendly-cards,
+#enemy-hero,
+#friendly-hero,
+#enemy-board,
+#friendly-board {
+    position: absolute;
+    margin: 0;
+    transform: translate(-50%, -50%);
+}
+
+/* Heroes */
+
+#enemy-hero,
+#friendly-hero {
+    left: var(--hero-x);
+    width: 15cqh;
+    height: 16cqh;
+}
+
+#enemy-hero {
+    top: var(--enemy-hero-y);
+}
+
+#enemy-nameplate {
+    position: absolute;
+    left: clamp(8px, 1.1cqw, 16px);
+    top: clamp(8px, 1.1cqh, 16px);
+    z-index: 4;
+    box-sizing: border-box;
+    max-width: min(42cqw, 220px);
+    padding: 4px 10px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    pointer-events: none;
+    border: 1px solid #ac8951;
+    border-radius: 5px;
+    background: linear-gradient(170deg, #413029, #1a202b 65%);
+    box-shadow: inset 0 0 0 1px #181315, 0 2px 6px #08080aaa;
+    color: #f7dfaa;
+    font-size: clamp(11px, 1.8cqh, 15px);
+    line-height: 1.2;
+    text-shadow: 0 1px 2px #0d0a0a;
+}
+
+#friendly-hero {
+    top: var(--friendly-hero-y);
+}
+
+/* Minion rows */
+
+#enemy-board,
+#friendly-board {
+    left: var(--minion-x);
+    width: 55cqw;
+    height: 18cqh;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+#enemy-board {
+    top: var(--enemy-minion-y);
+}
+
+#friendly-board {
+    top: var(--friendly-minion-y);
+}
+
+/* Hands */
+
+#enemy-cards,
+#friendly-cards {
+    width: 50cqw;
+    height: 17cqh;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+#enemy-cards {
+    left: var(--enemy-hand-left);
+    top: var(--enemy-hand-y);
+    width: calc(var(--enemy-hand-right) - var(--enemy-hand-left));
+    transform: translateY(-50%);
+    --enemy-card-width: 9cqh;
+}
+
+#enemy-cards > .cardback {
+    width: var(--enemy-card-width);
+    margin: 0;
+}
+
+#enemy-cards > .cardback + .cardback {
+    margin-inline-start: min(
+        0.2cqh,
+        calc((100% - var(--enemy-card-width)) / max(1, var(--enemy-hand-size, 1) - 1) - var(--enemy-card-width))
+    );
+}
+
+#friendly-cards {
+    left: var(--friendly-hand-x);
+    top: var(--friendly-hand-y);
+    z-index: 10;
+}
+
+/* Card dimensions */
+
+.game-container .card {
+    position: relative;
+    display: block;
+
+    width: 12cqh;
+    height: auto;
+    aspect-ratio: 256 / 363;
+
+    flex-shrink: 0;
+    container-type: inline-size;
+
+    background-size: 100% 100%;
+    background-repeat: no-repeat;
+
+    transform-origin: center;
+    transition: transform 0.15s ease;
+}
+
+.game-container .card:hover {
+    width: 12cqh;
+    height: auto;
+    transform: scale(1.4);
+    z-index: 100;
+}
+
+.game-container .cardback {
+    width: 9cqh;
+    height: 90%;
+    margin: 0.1cqh;
+    flex-shrink: 0;
+}
+
+.game-container .card-draw-pending {
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.game-container .card-effect-proxy {
+    position: absolute;
+    margin: 0;
+    z-index: 1500;
+    pointer-events: none;
+    will-change: transform, opacity;
+}
+
+.game-container .draw-flight {
+    position: absolute;
+    z-index: 1680;
+    perspective: 65cqh;
+    pointer-events: none;
+    will-change: transform, opacity;
+}
+
+.game-container .draw-flight-card {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    transform-style: preserve-3d;
+}
+
+.game-container .draw-flight .draw-flight-face {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    backface-visibility: hidden;
+}
+
+.game-container .draw-flight-front {
+    transform: rotateY(180deg);
+}
+
+/* Shared control positioning */
+
+#end-turn-button,
+#friendly-mana,
+#enemy-mana,
+#time-remaining,
+#card-left-friendly,
+#card-left-enemy,
+#friendly-hp,
+#enemy-hp,
+.hero-power-button {
+    position: absolute;
+    right: auto;
+    bottom: auto;
+    transform: translate(-50%, -50%);
+    z-index: 5;
+}
+
+/* End Turn */
+
+#end-turn-button {
+    left: var(--end-turn-x);
+    top: var(--end-turn-y);
+    width: 8.3333cqw;
+    aspect-ratio: 160 / 92;
+    padding: 0 0.35cqw;
+    border: 0;
+    box-sizing: border-box;
+    background: transparent;
+    color: #e9e2d2;
+    font-size: clamp(5px, 1.9cqh, 22px);
+    font-weight: bold;
+    line-height: 1;
+    white-space: nowrap;
+    text-shadow: 0 1px 2px #0d141e, 0 0 3px #111724;
+    --turn-rim-light: #7f94a0;
+    --turn-rim-mid: #465762;
+    --turn-rim-dark: #253542;
+    --turn-rim-stroke: #24323d;
+    --turn-inlay: #83939d;
+    --turn-metal-top: #738794;
+    --turn-metal-light: #506575;
+    --turn-metal-mid: #40505e;
+    --turn-metal-dark: #283642;
+}
+
+.end-turn-art {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+.end-turn-label {
+    position: relative;
+}
+
+.end-turn-illumination {
+    opacity: 0;
+}
+
+#end-turn-button:enabled {
+    cursor: pointer;
+    color: #fff3d9;
+    text-shadow: 0 1px 2px #311708, 0 0 3px #5e2500, 0 0 5px #492000;
+    transition: scale 120ms ease, filter 120ms ease;
+    --turn-rim-light: #ffd485;
+    --turn-rim-mid: #af7236;
+    --turn-rim-dark: #5e371d;
+    --turn-rim-stroke: #533017;
+    --turn-inlay: #f2c975;
+    --turn-metal-top: #f2bf6b;
+    --turn-metal-light: #bd8237;
+    --turn-metal-mid: #92521e;
+    --turn-metal-dark: #62361a;
+}
+
+#end-turn-button:enabled .end-turn-illumination {
+    opacity: 0.35;
+    animation: turn-idle 2.8s ease-in-out infinite alternate;
+}
+
+#end-turn-button:enabled:hover {
+    filter: drop-shadow(0 0 0.55cqh #ffb55bad);
+}
+
+#end-turn-button:enabled:active {
+    scale: 0.97;
+}
+
+#end-turn-button:focus-visible {
+    outline: 1px solid #ffe4a4;
+    outline-offset: 0.2cqh;
+}
+
+#end-turn-button:disabled {
+    opacity: 1;
+    cursor: default;
+}
+
+/* Turn illumination stays on the hero frame. */
+
+.game-container[data-active-turn="friendly"] #friendly-hero::after,
+.game-container[data-active-turn="enemy"] #enemy-hero::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 0.25cqh solid #ffdd83b5;
+    border-radius: 50% 50% 5% 5% / 48% 48% 5% 5%;
+    box-shadow: 0 0 0.7cqh #ffc55b9c, inset 0 0 0.55cqh #fff2bb68;
+    opacity: 0.65;
+    animation: turn-idle 3s ease-in-out infinite alternate;
+    pointer-events: none;
+}
+
+@keyframes turn-idle {
+    from { opacity: 0.45; }
+    to { opacity: 0.85; }
+}
+
+/* Remaining turn time */
+
+#time-remaining {
+    left: var(--end-turn-x);
+    top: calc(var(--end-turn-y) + 5.3cqh);
+    width: 7.9cqw;
+    box-sizing: border-box;
+    padding: 0.32cqh 0.44cqh;
+    border: 1px solid #73757a;
+    border-radius: 0.65cqh;
+    background: linear-gradient(#151923, #202733);
+    box-shadow: inset 0 1px 3px #05070b;
+    font-size: clamp(6px, 1.25cqh, 16px);
+    color: #f4eddd;
+    line-height: 1.1;
+    text-align: center;
+    pointer-events: none;
+    --turn-timer-color: #829bb1;
+}
+
+.game-container[data-active-turn="friendly"] #time-remaining {
+    --turn-timer-color: #e8bc66;
+    border-color: #9e814b;
+}
+
+.game-container[data-active-turn="friendly"] #time-remaining[data-urgency="warning"] {
+    --turn-timer-color: #f1a05a;
+}
+
+.game-container[data-active-turn="friendly"] #time-remaining[data-urgency="critical"] {
+    --turn-timer-color: #fa786a;
+}
+
+#time-remaining.has-progress:not([hidden]) {
+    display: flex;
+    align-items: center;
+    gap: 0.45cqh;
+}
+
+.turn-track {
+    display: none;
+    flex: 1;
+    min-width: 0;
+    height: 0.4cqh;
+    overflow: hidden;
+    border-radius: 1cqh;
+    background: #080d15;
+}
+
+.has-progress .turn-track { display: block; }
+
+.turn-fill {
+    display: block;
+    width: 100%;
+    height: 100%;
+    transform-origin: left center;
+    transform: scaleX(var(--turn-progress, 0));
+    background: var(--turn-timer-color);
+    transition: transform 220ms ease-out, background-color 220ms ease-out;
+}
+
+.turn-count {
+    min-width: 3ch;
+    color: var(--turn-timer-color);
+    font-variant-numeric: tabular-nums;
+}
+
+#time-remaining[data-urgency="critical"] .turn-count {
+    animation: turn-urgency 850ms ease-in-out infinite alternate;
+}
+
+@keyframes turn-urgency {
+    from { opacity: 0.73; }
+    to { opacity: 1; }
+}
+
+/* The banner is decorative and never enters the gameplay animation queue. */
+
+#turn-banner {
+    position: absolute;
+    left: var(--minion-x);
+    top: 45.4%;
+    translate: -50% -50%;
+    z-index: 1150;
+    width: 45cqw;
+    padding: 0.9cqh 0;
+    overflow: hidden;
+    pointer-events: none;
+    text-align: center;
+    font-size: 4.3cqh;
+    line-height: 1.1;
+    color: #e0ecf4;
+    text-shadow: 0 0.2cqh 0.45cqh #070b12, 0 0 0.9cqh #93bfd37a;
+    background: linear-gradient(90deg, transparent, #142839c9 27%, #172430ec 50%, #142839c9 73%, transparent);
+    --banner-border: #a8c1d2bb;
+}
+
+.game-container[data-active-turn="friendly"] #turn-banner {
+    color: #ffebbf;
+    text-shadow: 0 0.2cqh 0.45cqh #08070b, 0 0 1cqh #fbbc647a;
+    background: linear-gradient(90deg, transparent, #362820c9 27%, #201c22ec 50%, #362820c9 73%, transparent);
+    --banner-border: #edbe74cc;
+}
+
+#turn-banner::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, var(--banner-border), transparent) top / 100% 1px no-repeat,
+        linear-gradient(90deg, transparent, var(--banner-border), transparent) bottom / 100% 1px no-repeat;
+}
+
+.game-container[data-active-turn="friendly"] #turn-banner:not([hidden])::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(105deg, transparent 35%, #ffdea650 50%, transparent 65%);
+    animation: turn-sweep 640ms ease-out 90ms both;
+}
+
+@keyframes turn-sweep {
+    from { transform: translateX(-70%); opacity: 0; }
+    30% { opacity: 0.64; }
+    to { transform: translateX(70%); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #end-turn-button:enabled,
+    .turn-fill { transition: none; }
+    #end-turn-button:enabled .end-turn-illumination,
+    .game-container[data-active-turn="friendly"] #friendly-hero::after,
+    .game-container[data-active-turn="enemy"] #enemy-hero::after,
+    #time-remaining[data-urgency="critical"] .turn-count,
+    .game-container[data-active-turn="friendly"] #turn-banner:not([hidden])::after {
+        animation: none;
+    }
+    #end-turn-button:enabled:active { scale: 1; }
+    .game-container[data-active-turn="friendly"] #turn-banner::after { display: none; }
+}
+
+/* Remaining cards */
+
+#card-left-friendly,
+#card-left-enemy {
+    left: var(--deck-x);
+    font-size: 2.2cqh;
+}
+
+#card-left-friendly {
+    top: var(--friendly-deck-y);
+}
+
+#card-left-enemy {
+    top: var(--enemy-deck-y);
+}
+
+/* Mana */
+
+#friendly-mana,
+#enemy-mana {
+    min-inline-size: 4cqw;
+    font-size: 1.75cqh;
+    font-weight: bold;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    white-space: nowrap;
+    color: #f5faff;
+    text-shadow: 0 0.12cqh 0.28cqh #001529;
+}
+
+#friendly-mana {
+    left: var(--friendly-mana-x);
+    top: var(--friendly-mana-y);
+}
+
+#enemy-mana {
+    left: var(--enemy-mana-x);
+    top: var(--enemy-mana-y);
+}
+
+#friendly-mana-crystals {
+    position: absolute;
+    left: 66.1%;
+    top: var(--friendly-mana-y);
+    width: 16.8cqw;
+    height: 2.8cqh;
+    transform: translateY(-50%);
+    display: grid;
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    place-items: center;
+    pointer-events: none;
+}
+
+.mana-crystal {
+    width: min(80%, 1.15cqw);
+    height: 100%;
+    background: url("../images/mana-crystal.webp") center / contain no-repeat;
+    filter: grayscale(1) brightness(0.52) drop-shadow(0 0 0.22cqh transparent);
+    opacity: 0.8;
+}
+
+.mana-crystal.is-available {
+    filter: grayscale(0) brightness(1) drop-shadow(0 0 0.22cqh #50b7ff);
+    opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .mana-crystal {
+        transition: filter 160ms ease-out, opacity 160ms ease-out;
+    }
+
+    .mana-crystal.is-new {
+        animation: mana-crystal-gain 320ms ease-out;
+    }
+}
+
+@keyframes mana-crystal-gain {
+    0% { transform: scale(0.86); opacity: 0.5; }
+    45% {
+        transform: scale(1.14);
+        filter: grayscale(0.2) brightness(1.12) drop-shadow(0 0 0.32cqh #50b7ff);
+    }
+    100% { transform: scale(1); }
+}
+
+/* Hero health */
+
+#friendly-hp,
+#enemy-hp {
+    left: var(--hp-x);
+
+    width: 5cqh;
+    height: 5cqh;
+    line-height: 6cqh;
+    font-size: 2cqh;
+
+    pointer-events: none;
+}
+
+#friendly-hp {
+    top: var(--friendly-hp-y);
+}
+
+#enemy-hp {
+    top: var(--enemy-hp-y);
+}
+
+/* Hero power */
+
+.hero-power-button {
+    left: var(--hero-power-x);
+    width: 8cqh;
+    height: 8cqh;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent url("../images/hpower.png") center / contain no-repeat;
+}
+
+#hero-power {
+    top: var(--friendly-hero-y);
+    cursor: pointer;
+}
+
+#hero-power:hover {
+    box-shadow: 0 0 1.2cqh #f5d77d80;
+}
+
+#enemy-hero-power {
+    top: var(--enemy-hero-y);
+    cursor: help;
+}
+
+.hero-power-button:focus-visible {
+    outline: 1px solid #dfbe72;
+    outline-offset: 2px;
+}
+
+.hero-power-tooltip {
+    --tooltip-shift: 4px;
+    position: absolute;
+    z-index: 1300;
+    box-sizing: border-box;
+    width: clamp(142px, 17cqw, 242px);
+    max-width: calc(100cqw - 14px);
+    padding: clamp(8px, 1.3cqh, 15px);
+    border: 1px solid #9c8050;
+    border-radius: 6px;
+    background: linear-gradient(155deg, #2b3444, #131d2c 75%);
+    box-shadow: 0 4px 12px #060a11af;
+    color: #f3eddb;
+    font-size: clamp(12px, 1.75cqh, 18px);
+    line-height: 1.3;
+    pointer-events: none;
+    visibility: hidden;
+    opacity: 0;
+    transform: translateY(var(--tooltip-shift));
+    transition: opacity 125ms ease-out, transform 125ms ease-out;
+}
+
+.hero-power-tooltip.is-visible {
+    visibility: visible;
+    opacity: 1;
+    transform: none;
+}
+
+.hero-power-tooltip[data-placement="below"] {
+    --tooltip-shift: -4px;
+}
+
+.hero-power-tooltip::after {
+    content: "";
+    position: absolute;
+    left: var(--tooltip-pointer-x, 50%);
+    width: 8px;
+    height: 8px;
+    border: solid #9c8050;
+    border-width: 0 1px 1px 0;
+    transform: translateX(-50%) rotate(45deg);
+    bottom: -5px;
+    background: #141f2e;
+}
+
+.hero-power-tooltip[data-placement="below"]::after {
+    top: -5px;
+    bottom: auto;
+    transform: translateX(-50%) rotate(225deg);
+    background: #283242;
+}
+
+.hero-power-tooltip__header {
+    display: flex;
+    align-items: center;
+    gap: clamp(6px, 1cqh, 12px);
+    padding-bottom: 0.5em;
+    border-bottom: 1px solid #bd9d604d;
+}
+
+.hero-power-tooltip__icon {
+    width: clamp(25px, 4.2cqh, 48px);
+    aspect-ratio: 1;
+    object-fit: contain;
+    flex-shrink: 0;
+}
+
+.hero-power-tooltip__class {
+    color: #ebca83;
+    font-size: 1.15em;
+}
+
+.hero-power-tooltip__subtitle {
+    color: #bdc0c8;
+    font-size: 0.83em;
+}
+
+.hero-power-tooltip__description {
+    margin: 0.55em 0 0;
+    overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .hero-power-tooltip {
+        transition: none;
+    }
+}
+
+/* Secondary controls */
+
+#chat-button,
+#surrender-button {
+    position: absolute;
+    left: 2%;
+    top: auto;
+
+    padding: 0.6cqh 1.2cqh;
+    font-size: 1.5cqh;
+    cursor: pointer;
+    z-index: 20;
+}
+
+#chat-button {
+    bottom: 7%;
+}
+
+#surrender-button {
+    bottom: 2%;
+}
+
+#chat-div {
+    position: absolute;
+    left: 2%;
+    top: auto;
+    bottom: 12%;
+    max-width: 45cqw;
+    max-height: 30cqh;
+    z-index: 100;
+}
+
+/* Gameplay errors */
+
+#error-message {
+    position: absolute;
+    top: 47%;
+    left: 48%;
+    transform: translate(-50%, -50%);
+
+    font-size: 3cqh;
+    text-align: center;
+    text-shadow: 0 2px 5px black;
+    pointer-events: none;
+    z-index: 50;
+}
+
+/* Friendly hand hover */
+
+#friendly-cards .card {
+    transform-origin: bottom center;
+}
+
+#friendly-cards .card:hover {
+    transform: translateY(-3cqh) scale(1.5);
+    z-index: 100;
+}
+
+/* Internal card layout */
+
+.game-container .card .mana-cost,
+.game-container .card .card-name,
+.game-container .card .card-desc,
+.game-container .card .card-attack,
+.game-container .card .card-hp {
+    position: absolute;
+    margin: 0;
+    transform: translate(-50%, -50%);
+    line-height: 1;
+}
+
+/* Mana cost */
+
+.game-container .card .mana-cost {
+    left: 13%;
+    top: 11%;
+
+    font-size: 21cqw;
+    color: white;
+    -webkit-text-stroke: 1cqw black;
+}
+
+/* Card name */
+
+.game-container .card .card-name {
+    left: 52%;
+    top: 54%;
+
+    width: 80%;
+    font-size: 12cqw;
+    text-align: center;
+    white-space: nowrap;
+}
+
+/* Card description */
+
+.game-container .card .card-desc {
+    left: 51%;
+    top: 77%;
+
+    width: 70%;
+    height: 29%;
+    min-height: 0;
+
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+
+    overflow: hidden;
+}
+
+.game-container .card .card-ability {
+    font-size: 8cqw;
+    line-height: 1.15;
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+
+/* Attack and health */
+
+.game-container .card .stats-div {
+    position: absolute;
+    inset: 0;
+    display: block;
+    pointer-events: none;
+}
+
+.game-container .card .card-attack,
+.game-container .card .card-hp {
+    top: 91%;
+
+    font-size: 20cqw;
+    color: white;
+    -webkit-text-stroke: 1cqw black;
+}
+
+.game-container .card .card-attack {
+    left: 15%;
+}
+
+.game-container .card .card-hp {
+    left: 90%;
+}
+
+/* Layered card artwork */
+
+.game-container .card {
+    background-size: 100% 100%, 68% 54%;
+    background-position: center, 55% 2%;
+    background-repeat: no-repeat, no-repeat;
+}
+
+.game-container .card .card-name {
+    position: absolute;
+    left: 52%;
+    top: 54%;
+    width: 80%;
+    margin: 0;
+
+    transform: translate(-50%, -50%) rotate(-2deg);
+
+    font-size: 9cqw;
+    line-height: 1;
+    text-align: center;
+    white-space: nowrap;
+    color: #302013;
+
+    overflow: visible;
+}
+
+/* =========================
+   Battlefield minions
+   ========================= */
+
+.game-container .card.minion,
+.game-container .control-transfer-slot {
+    width: 13cqh;
+    height: 15cqh;
+    margin: 0 0.3cqh;
+    flex-shrink: 0;
+}
+
+.game-container .control-transfer-slot {
+    visibility: hidden;
+}
+
+.game-container .card.minion {
+    position: relative;
+    box-sizing: border-box;
+    isolation: isolate;
+
+    aspect-ratio: auto;
+
+    border: none;
+    border-radius: 0;
+
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+
+    box-shadow: none;
+
+    filter: drop-shadow(0 0.4cqh 0.4cqh #0009);
+
+    transition: transform 0.15s ease;
+}
+
+/* Minion portrait */
+
+.game-container .card.minion::before {
+    content: "";
+
+    position: absolute;
+
+    left: 50%;
+    top: 49%;
+
+    width: 72%;
+    height: 79%;
+
+    transform: translate(-50%, -50%);
+
+    background-image: var(--card-portrait);
+    background-size: var(--card-portrait-size, cover);
+    background-position: var(--card-portrait-position, center);
+    background-repeat: no-repeat;
+
+    clip-path: ellipse(47% 48% at 50% 50%);
+
+    pointer-events: none;
+    z-index: -1;
+}
+
+/* Taunt portrait adjustment */
+
+.game-container .card.minion.has-taunt::before {
+    width: 69%;
+    height: 77%;
+}
+
+.signature-portrait--phoenix {
+    position: absolute;
+    inset: 16% 23% 17%;
+    border-radius: 50%;
+    box-shadow: inset 0 0 1cqh #ff8c3066;
+    opacity: .58;
+    pointer-events: none;
+    animation: phoenix-portrait-glow 4.6s ease-in-out infinite alternate;
+}
+
+.signature-portrait--phoenix::before,
+.signature-portrait--phoenix::after {
+    content: "";
+    position: absolute;
+    left: 30%;
+    bottom: 13%;
+    width: .34cqh;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: #ffb660;
+    box-shadow: 0 0 .5cqh #ff7428;
+    opacity: 0;
+    animation: phoenix-portrait-ember 4.2s linear infinite;
+}
+
+.signature-portrait--phoenix::after {
+    left: 71%;
+    animation-delay: -2.3s;
+    animation-duration: 5.1s;
+}
+
+@keyframes phoenix-portrait-glow {
+    to { opacity: .26; }
+}
+
+@keyframes phoenix-portrait-ember {
+    0%, 68%, 100% { opacity: 0; }
+    70% { opacity: .65; transform: translate(0, 0); }
+    98%, 100% { transform: translate(.5cqh, -3cqh); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .signature-portrait--phoenix,
+    .signature-portrait--phoenix::before,
+    .signature-portrait--phoenix::after {
+        animation: none;
+    }
+}
+
+.signature-effects {
+    position: absolute;
+    inset: 0;
+    z-index: 1400;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.signature-effects > div {
+    position: absolute;
+}
+
+.phoenix-aura {
+    border-radius: 50%;
+    background: radial-gradient(ellipse, #ffdb80b0, #ff7a23b0 28%, #d4371677 46%, transparent 72%);
+}
+
+.phoenix-spark {
+    border-radius: 50%;
+    background: #ffe69d;
+    box-shadow: 0 0 .7cqh #ff923d;
+}
+
+.phoenix-wing {
+    position: absolute;
+    right: 50%;
+    width: 50%;
+    height: 100%;
+    background: radial-gradient(ellipse at 85% 62%, #fff1b4 3%, #ffc04d 26%, #ff7624 51%, #b92616 83%);
+    clip-path: polygon(100% 74%, 87% 47%, 70% 33%, 46% 22%, 23% 12%, 1% 0,
+        11% 23%, 25% 38%, 13% 33%, 25% 51%, 42% 62%, 29% 58%, 44% 74%,
+        61% 82%, 49% 80%, 65% 92%, 83% 96%, 94% 88%);
+}
+
+.phoenix-wing--right {
+    right: auto;
+    left: 50%;
+    transform: scaleX(-1);
+}
+
+.phoenix-wave {
+    border-radius: 50%;
+    background: radial-gradient(ellipse, #fff3b5 0%, #ffbe55e8 21%, #ff601fd9 44%, #a9211470 60%, transparent 73%);
+}
+
+.signature-arrival-pending {
+    visibility: hidden;
+}
+
+.signature-portrait--lightbringer {
+    position: absolute;
+    inset: 16% 25% 19%;
+    border-radius: 50%;
+    background: radial-gradient(ellipse at 50% 84%, #ffd6863d, transparent 75%);
+    pointer-events: none;
+}
+
+.signature-portrait--lightbringer::before,
+.signature-portrait--lightbringer::after {
+    content: "";
+    position: absolute;
+    left: 27%;
+    bottom: 27%;
+    width: .36cqh;
+    aspect-ratio: 1;
+    transform: rotate(45deg);
+    background: #b8edff;
+    box-shadow: 0 0 .64cqh #63b9ff;
+    opacity: 0;
+    animation: lightbringer-portrait-mote 4.7s ease-out infinite;
+}
+
+.signature-portrait--lightbringer::after {
+    left: 70%;
+    animation-duration: 5.3s;
+    animation-delay: -2.6s;
+}
+
+@keyframes lightbringer-portrait-mote {
+    0%, 69%, 100% { opacity: 0; }
+    73% { opacity: .85; translate: 0 0; }
+    98%, 100% { translate: .5cqh -1.7cqh; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .signature-portrait--lightbringer::before,
+    .signature-portrait--lightbringer::after {
+        animation: none;
+    }
+}
+
+.lightbringer-pillar {
+    transform: translate(-50%, -100%);
+    background:
+        linear-gradient(90deg, transparent, #87bbff63 20%, #ffcf76bc 40%, #fffbe6 50%, #ffd974b3 60%, #87bbff63 80%, transparent),
+        linear-gradient(180deg, transparent, #fff4c47a);
+    mask-image: linear-gradient(transparent, #000 28%, #000 83%, transparent);
+}
+
+.lightbringer-circle {
+    box-sizing: border-box;
+    border: .3cqh solid #ffe6a3;
+    border-radius: 50%;
+    box-shadow: 0 0 1.6cqh #ffb658af, inset 0 0 1.3cqh #ffc2828c;
+    color: #fff2b5;
+}
+
+.lightbringer-circle::before {
+    content: "";
+    position: absolute;
+    inset: 15%;
+    border: .22cqh double #ffdc8ccf;
+    border-radius: 50%;
+}
+
+.lightbringer-circle span {
+    position: absolute;
+    inset: 1%;
+    text-align: center;
+    font: 2.2cqh / 1 Georgia, serif;
+    text-shadow: 0 0 .6cqh #ffa745;
+    transform: rotate(var(--rune-angle));
+}
+
+.lightbringer-wave {
+    border-radius: 50%;
+    background: radial-gradient(ellipse, #fff1c9bf, #f9ca6590 22%, #6fb9fc72 36%, transparent 70%);
+}
+
+.lightbringer-rays {
+    transform: translate(-50%, -50%);
+    background: linear-gradient(0deg, transparent, #74baff66 28%, #fff3b7bf 54%, transparent);
+    clip-path: polygon(37% 100%, 12% 10%, 43% 36%, 49% 0, 57% 36%, 89% 13%, 63% 100%);
+}
+
+.lightbringer-mote {
+    border-radius: 50%;
+    background: #fff4ba;
+    box-shadow: 0 0 .7cqh #ffca63;
+}
+
+.lightbringer-mote--blue {
+    background: #c6edff;
+    box-shadow: 0 0 .7cqh #6abdff;
+}
+
+.signature-portrait--devourer {
+    position: absolute;
+    inset: 22% 26% 19%;
+    border-radius: 50%;
+    background: radial-gradient(ellipse at 54% 82%, #a4ff5d22, #0c0c1644 52%, transparent 74%);
+    pointer-events: none;
+}
+
+.signature-portrait--devourer::before,
+.signature-portrait--devourer::after {
+    content: "";
+    position: absolute;
+    bottom: 9%;
+    left: 25%;
+    width: .38cqh;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: #c1ff62;
+    box-shadow: 0 0 .6cqh #61f637;
+    opacity: 0;
+    animation: devourer-mote 4.8s ease-out infinite;
+}
+
+.signature-portrait--devourer::after {
+    left: 64%;
+    width: 1.45cqh;
+    background: radial-gradient(circle, #26182cba, #14101fab 43%, transparent 72%);
+    box-shadow: none;
+    animation-delay: -1.8s;
+    animation-duration: 5.9s;
+}
+
+@keyframes devourer-mote {
+    0%, 64%, 100% { opacity: 0; }
+    72% { opacity: .75; translate: 0 0; }
+    100% { translate: -.7cqh -2.6cqh; scale: 1.5; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .signature-portrait--devourer::before,
+    .signature-portrait--devourer::after { animation: none; }
+}
+
+.devourer-portal {
+    border-radius: 50%;
+    background: radial-gradient(ellipse, #140d28 22%, #19142d 38%, #597522 61%, #d7ff62 69%, transparent 74%);
+    box-shadow: 0 0 1.7cqh #69ff52b0;
+}
+
+.devourer-portal::before,
+.devourer-portal::after {
+    content: "";
+    position: absolute;
+    inset: 4%;
+    border-radius: 50%;
+    background: repeating-conic-gradient(from 14deg, #e6ff8b 0deg 2deg, transparent 2deg 19deg);
+    mask-image: radial-gradient(transparent 61%, black 63% 69%, transparent 71%);
+}
+
+.devourer-portal::after {
+    inset: 16%;
+    rotate: 19deg;
+    opacity: .7;
+}
+
+.devourer-flame {
+    background: linear-gradient(0deg, #efffa8, #88ff3bd9 28%, #19bb5377 63%, transparent);
+    clip-path: polygon(7% 100%, 13% 63%, 26% 73%, 20% 31%, 37% 50%, 43% 10%, 52% 43%,
+        67% 0, 63% 48%, 81% 29%, 76% 68%, 92% 53%, 97% 100%);
+}
+
+.devourer-smoke {
+    border-radius: 50%;
+    background: radial-gradient(ellipse at 55% 60%, #100d18, #241632d6 41%, #1a142866 58%, transparent 71%);
+}
+
+.devourer-spark {
+    border-radius: 50%;
+    background: #e4ff8c;
+    box-shadow: 0 0 .75cqh #6cff42;
+}
+
+.devourer-blade {
+    background: url("../images/fel-blade.webp") center / contain no-repeat;
+}
+
+.devourer-trail {
+    border-radius: 70% 25% 55% 40%;
+    background: linear-gradient(90deg, transparent, #2b1b47a8 23%, #52e069c9 68%, #d7ff95);
+    mask-image: radial-gradient(ellipse, black 20%, transparent 73%);
+}
+
+.devourer-soul,
+.devourer-wisp {
+    border-radius: 50%;
+    background: radial-gradient(ellipse, #ecffd3 7%, #b9ff54 20%, #24e466b0 42%, #4b248a92 58%, transparent 72%);
+}
+
+.devourer-soul::before {
+    content: "";
+    position: absolute;
+    inset: 8%;
+    border-radius: 45% 70%;
+    border-left: .3cqh solid #d2ff83;
+    border-bottom: .2cqh solid #53f36599;
+    transform: rotate(35deg);
+}
+
+.devourer-absorb {
+    border-radius: 50%;
+    background: radial-gradient(ellipse, #f1ffbf80 8%, #82ff4877 26%, transparent 48%, #70ff45d9 52%, transparent 61%);
+}
+
+.game-container .buff-indicator--soul-devour {
+    color: #cdff9b;
+    -webkit-text-stroke-color: #23482b;
+    text-shadow: 0 0 .9cqh #60f461, 0 .3cqh .5cqh #170c24;
+}
+
+.herbal-leaf,
+.signature-portrait--herbalist::after {
+    background: linear-gradient(145deg, #efff9c, #98e35c 42%, #51894d 75%, #7b5697);
+    clip-path: polygon(49% 0, 57% 23%, 54% 42%, 73% 14%, 81% 10%, 77% 31%, 63% 53%,
+        89% 37%, 98% 36%, 88% 53%, 64% 67%, 91% 63%, 97% 67%, 76% 77%, 55% 78%,
+        51% 100%, 45% 100%, 47% 78%, 24% 77%, 3% 67%, 9% 63%, 36% 67%, 12% 53%,
+        2% 36%, 11% 37%, 37% 53%, 23% 31%, 19% 10%, 27% 14%, 46% 42%, 42% 23%);
+}
+
+.signature-portrait--herbalist {
+    position: absolute;
+    inset: 18% 23% 15%;
+    pointer-events: none;
+}
+
+.signature-portrait--herbalist::before,
+.signature-portrait--herbalist::after {
+    content: "";
+    position: absolute;
+    left: 32%;
+    bottom: 6%;
+    width: 30%;
+    aspect-ratio: 1;
+    opacity: 0;
+    animation: herbal-portrait-drift 6.7s ease-out infinite;
+}
+
+.signature-portrait--herbalist::before {
+    background:
+        radial-gradient(circle at 31% 42%, #e7ff9eb0 2%, transparent 8%),
+        radial-gradient(circle at 67% 30%, #cfff81a0 2%, transparent 7%),
+        radial-gradient(ellipse, #f6ffe498 7%, #b0cd9c60 39%, transparent 72%);
+}
+
+.signature-portrait--herbalist::after {
+    left: 69%;
+    width: 11%;
+    animation-delay: -2.1s;
+    animation-duration: 8.1s;
+}
+
+@keyframes herbal-portrait-drift {
+    0%, 70%, 100% { opacity: 0; }
+    76% { opacity: .67; transform: translate(0, 0) rotate(-12deg) scale(.8); }
+    100% { transform: translate(.8cqh, -3.3cqh) rotate(26deg) scale(1.26); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .signature-portrait--herbalist::before,
+    .signature-portrait--herbalist::after { animation: none; }
+}
+
+.herbal-runes {
+    box-sizing: border-box;
+    border: .25cqh double #ddf0ac;
+    border-radius: 50%;
+    outline: .13cqh solid #9274a7;
+    outline-offset: .48cqh;
+    box-shadow: 0 0 1.1cqh #c1f587a3;
+    color: #efffc4;
+}
+
+.herbal-runes span {
+    position: absolute;
+    inset: 3%;
+    text-align: center;
+    font: bold 2.7cqh / 1 Georgia, serif;
+    transform: rotate(var(--rune-angle));
+}
+
+.herbal-smoke {
+    border-radius: 50%;
+    background:
+        radial-gradient(ellipse at 31% 51%, #efffe4da, #d6edb694 29%, transparent 54%),
+        radial-gradient(ellipse at 65% 39%, #f7ffe7ed, #cbe9a8a3 26%, transparent 58%),
+        radial-gradient(ellipse at 52% 67%, #dfe8d7c2, #b29acb72 36%, transparent 63%);
+}
+
+.herbal-rolling-cloud::before,
+.herbal-rolling-cloud::after {
+    content: "";
+    position: absolute;
+    inset: 2% 13%;
+    border-radius: 50%;
+    background: radial-gradient(ellipse at 62% 36%, #ffffecaa, #c4efaa82 32%, transparent 65%);
+    animation: herbal-roll .85s ease-in-out infinite alternate;
+}
+
+.herbal-rolling-cloud::after {
+    inset: 10% 0;
+    animation-delay: -.4s;
+    animation-direction: alternate-reverse;
+}
+
+.herbal-rolling-cloud > .herbal-leaf {
+    position: absolute;
+    left: calc(27% + var(--leaf-index) * 21%);
+    top: calc(30% + var(--leaf-index) * 8%);
+    width: 10%;
+    aspect-ratio: 1;
+    animation: herbal-roll .68s ease-in-out calc(var(--leaf-index) * -.14s) infinite alternate;
+}
+
+@keyframes herbal-roll {
+    from { transform: translate(-18%, 10%) rotate(-24deg) scale(.85); }
+    to { transform: translate(16%, -14%) rotate(47deg) scale(1.13); }
+}
+
+.herbal-confusion-haze {
+    transform: translate(-50%, -50%);
+    border-radius: 53% 47% 61% 39%;
+    background:
+        radial-gradient(ellipse at 20% 60%, #c8ff8db5, transparent 64%),
+        radial-gradient(ellipse at 70% 42%, #bc7de0c4, transparent 65%);
+}
+
+.herbal-dizzy {
+    color: #fff1a5;
+    font: bold 3.4cqh / 1 Georgia, serif;
+    text-align: center;
+    text-shadow: 0 .12cqh #653d7b, 0 0 .7cqh #f9d05f;
+}
+
+.signature-portrait--grove {
+    position: absolute;
+    inset: 19% 25% 15%;
+    border-radius: 45%;
+    background:
+        radial-gradient(ellipse at 24% 94%, transparent 25%, #6a832c87 28% 32%, transparent 36%) left bottom / 52% 29% no-repeat,
+        radial-gradient(ellipse at 65% 94%, transparent 25%, #41654299 28% 33%, transparent 37%) right bottom / 55% 33% no-repeat;
+    pointer-events: none;
+}
+
+.signature-portrait--grove::before,
+.signature-portrait--grove::after {
+    content: "";
+    position: absolute;
+    bottom: 8%;
+    left: 29%;
+    width: .58cqh;
+    aspect-ratio: 1;
+    border-radius: 85% 5% 85% 5%;
+    background: #bfed7e;
+    opacity: 0;
+    animation: grove-portrait-drift 6.1s ease-out infinite;
+}
+
+.signature-portrait--grove::after {
+    left: 70%;
+    width: .48cqh;
+    border-radius: 50%;
+    background: #ffec9f;
+    box-shadow: .65cqh -.5cqh .24cqh -.05cqh #a9d9ff, 0 0 .5cqh #ffdd73;
+    animation-duration: 5.3s;
+    animation-delay: -3s;
+}
+
+@keyframes grove-portrait-drift {
+    0%, 64%, 100% { opacity: 0; }
+    71% { opacity: .8; transform: translate(0, 0) rotate(-20deg); }
+    100% { transform: translate(.8cqh, -2.8cqh) rotate(65deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .signature-portrait--grove::before,
+    .signature-portrait--grove::after { animation: none; }
+}
+
+.grove-ring {
+    box-sizing: border-box;
+    border: .22cqh dashed #b9df84;
+    border-radius: 50%;
+    box-shadow: inset 0 0 1.25cqh #74be7fa3, 0 0 1.1cqh #8eceff66;
+    background: radial-gradient(circle, #72aeba30, #5f8c4080 60%, transparent 73%);
+}
+
+.grove-roots,
+.grove-spirit {
+    transform: translate(-50%, -50%);
+}
+
+.grove-roots svg,
+.grove-spirit svg {
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+.grove-roots path {
+    fill: none;
+    stroke: #acb465;
+    stroke-width: 2.7;
+    stroke-linecap: round;
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+}
+
+.grove-roots path:nth-child(2) { stroke: #81974c; }
+.grove-roots path:nth-child(3) { stroke: #8bd6a2; }
+
+.grove-spirit path {
+    fill: #a4dcff5c;
+    stroke: #c9ebff;
+    stroke-width: 1.4;
+}
+
+.grove-moon {
+    border-radius: 50%;
+    box-shadow: inset -.8cqh -.47cqh #bcf2ff, .27cqh .37cqh .9cqh #65b6fc94;
+}
+
+.grove-leaf {
+    border-radius: 80% 8% 80% 8%;
+    background: linear-gradient(135deg, #edffa7 5%, #86ce69 48%, #316a38);
+}
+
+.grove-firefly {
+    border-radius: 50%;
+    background: #fff0a3;
+    box-shadow: 0 0 .72cqh #f5c955;
+}
+
+.grove-stream,
+.grove-bloom {
+    border-radius: 50%;
+    background: radial-gradient(ellipse, #f3ffb8d6, #7cdc82ab 27%, #75bbef90 44%, transparent 72%);
+}
+
+.grove-bloom {
+    background: radial-gradient(ellipse, #caef9cc9, #82da8e80 37%, transparent 58%, #9ddbf3a1 65%, transparent 72%);
+}
+
+.signature-portrait--sheriff {
+    position: absolute;
+    inset: 21% 22% 17%;
+    pointer-events: none;
+}
+
+.sheriff-star,
+.signature-portrait--sheriff::before,
+.sheriff-muzzle {
+    background: linear-gradient(130deg, #82521b 5%, #e8a844 28%, #fff5c4 48%, #e0a74d 60%, #8b551e 83%);
+    clip-path: polygon(50% 0, 63% 28%, 95% 24%, 77% 50%, 95% 76%, 63% 72%,
+        50% 100%, 37% 72%, 5% 76%, 23% 50%, 5% 24%, 37% 28%);
+}
+
+.signature-portrait--sheriff::before,
+.signature-portrait--sheriff::after {
+    content: "";
+    position: absolute;
+    aspect-ratio: 1;
+}
+
+.signature-portrait--sheriff::before {
+    right: 4%;
+    bottom: 28%;
+    width: 1.35cqh;
+    background-size: 200% 100%;
+    animation: sheriff-badge-glint 6s ease-in-out infinite;
+}
+
+.signature-portrait--sheriff::after {
+    left: 26%;
+    bottom: 1%;
+    width: 18%;
+    background: radial-gradient(ellipse, #eed1a675, transparent 70%);
+    opacity: 0;
+    animation: sheriff-portrait-dust 5.7s ease-out infinite;
+}
+
+@keyframes sheriff-badge-glint {
+    0%, 68%, 100% { background-position: 100% 50%; }
+    81% { background-position: 0 50%; }
+}
+
+@keyframes sheriff-portrait-dust {
+    0%, 71%, 100% { opacity: 0; }
+    77% { opacity: .64; transform: translate(0, 0) scale(.6); }
+    100% { transform: translate(1.2cqh, -.68cqh) scale(1.4); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .signature-portrait--sheriff::before,
+    .signature-portrait--sheriff::after { animation: none; }
+}
+
+.sheriff-dust,
+.sheriff-wind {
+    border-radius: 47% 53% 41% 59%;
+    background:
+        radial-gradient(ellipse at 34% 55%, #eacb9da3, transparent 58%),
+        radial-gradient(ellipse at 62% 54%, #d4ab7d9e, transparent 67%),
+        radial-gradient(ellipse at 55% 37%, #f9e3b597, transparent 62%);
+}
+
+.sheriff-wind {
+    background: repeating-linear-gradient(174deg, transparent 0 10%, #ffdea97d 15%, transparent 17% 28%);
+    mask-image: radial-gradient(ellipse, black 10%, transparent 72%);
+}
+
+.sheriff-spark {
+    border-radius: 50%;
+    background: #ffedae;
+    box-shadow: 0 0 .65cqh #eebb55;
+}
+
+.sheriff-tumbleweed {
+    box-sizing: border-box;
+    border: .21cqh dashed #e8bc7d;
+    border-radius: 44% 52% 47% 51%;
+    background: repeating-conic-gradient(transparent 0 12deg, #ab784a 16deg 20deg, transparent 22deg 37deg);
+    box-shadow: inset 0 0 1cqh #6a412ea8;
+}
+
+.sheriff-tumbleweed::before,
+.sheriff-tumbleweed::after {
+    content: "";
+    position: absolute;
+    inset: 15% 27%;
+    border: .14cqh solid #f0cd8b;
+    border-radius: 55% 41%;
+    transform: rotate(36deg);
+}
+
+.sheriff-tumbleweed::after {
+    inset: 27% 11%;
+    transform: rotate(-34deg);
+}
+
+.sheriff-spotlights {
+    background: #24160ed1;
+    mask-image:
+        radial-gradient(circle at var(--sheriff-x) var(--sheriff-y), transparent var(--spot-radius), black calc(var(--spot-radius) * 1.9)),
+        radial-gradient(circle at var(--outlaw-x) var(--outlaw-y), transparent var(--spot-radius), black calc(var(--spot-radius) * 1.9));
+    mask-composite: intersect;
+}
+
+.sheriff-poster {
+    box-sizing: border-box;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    gap: .38cqh;
+    padding: 1.05cqh .9cqh;
+    border: .27cqh double #78552f;
+    color: #432b1d;
+    text-align: center;
+    background:
+        radial-gradient(ellipse at center, #f6e7be, transparent 77%),
+        repeating-linear-gradient(109deg, #ba986e1f 0 .15cqh, transparent .18cqh .6cqh),
+        #dcbc8c;
+    box-shadow: inset 0 0 1.5cqh #97654172, .53cqh .75cqh 1.5cqh #21100b9c;
+}
+
+.sheriff-poster-title {
+    font: 900 3.4cqh / 1 Georgia, serif;
+    letter-spacing: .05em;
+}
+
+.sheriff-poster img {
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    border: .16cqh solid #6d4a29;
+    object-fit: cover;
+    filter: sepia(.22);
+}
+
+.sheriff-outlaw-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font: bold 1.55cqh / 1.1 Georgia, serif;
+}
+
+.sheriff-stamp {
+    justify-self: center;
+    padding: .17cqh .38cqh;
+    border: .2cqh double #9b321e;
+    color: #9b321e;
+    font: bold 1.45cqh / 1 Georgia, serif;
+    white-space: nowrap;
+}
+
+.sheriff-stamp--claimed { background: #ecd2a5; }
+
+.sheriff-crosshair {
+    box-sizing: border-box;
+    border: .24cqh dashed #ffd985;
+    border-radius: 50%;
+    background:
+        linear-gradient(to right, #ffe1a1 17%, transparent 17% 83%, #ffe1a1 83%) center / 100% .2cqh no-repeat,
+        linear-gradient(to bottom, #ffe1a1 17%, transparent 17% 83%, #ffe1a1 83%) center / .2cqh 100% no-repeat;
+}
+
+.sheriff-shot {
+    transform-origin: left center;
+    border-radius: 80%;
+    background: linear-gradient(90deg, #e9ad551e, #ffee9f 76%, #fff6d5);
+    box-shadow: 0 0 .75cqh #efbb63;
+}
+
+.sheriff-muzzle {
+    margin: -3cqh 0 0 -3cqh;
+    background: radial-gradient(#fffae5 13%, #ffdf86 31%, #e38a32 66%);
+}
+
+/* Minion hover */
+
+.game-container .card.minion:hover {
+    width: 13cqh;
+    height: 15cqh;
+
+    transform: scale(1.05);
+}
+
+/* Hide full-card information */
+
+.game-container .minion .mana-cost,
+.game-container .minion .card-name,
+.game-container .minion .card-desc {
+    display: none;
+}
+
+/* Shared stat gem styling */
+
+.game-container .minion .card-attack,
+.game-container .minion .card-hp {
+    position: absolute;
+
+    top: 85%;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+
+    font-size: 2.8cqh;
+    font-weight: bold;
+    color: white;
+
+    -webkit-text-stroke: 0.1cqh black;
+    text-shadow: 0 0.15cqh 0.2cqh black;
+
+    pointer-events: none;
+}
+
+/* Attack gem */
+
+.game-container .minion .card-attack {
+    left: 17%;
+
+    width: 5cqh;
+    height: 5cqh;
+
+    padding-top: 0.7cqh;
+    padding-left: 0.3cqh;
+
+    background-image: url("../images/minions/stats/attack.webp");
+}
+
+/* Health gem */
+
+.game-container .minion .card-hp {
+    left: 83%;
+
+    width: 4cqh;
+    height: 5.5cqh;
+
+    padding-top: 1cqh;
+
+    background-image: url("../images/minions/stats/health.webp");
+}
+
+/* =========================
+   Full-card hover previews
+   ========================= */
+
+.game-container .card.card-preview {
+    position: absolute;
+
+    width: 25cqh;
+    height: auto;
+    aspect-ratio: 256 / 363;
+
+    margin: 0;
+
+    z-index: 1000;
+    pointer-events: none;
+
+    transform: none;
+    transition: none;
+
+    filter: drop-shadow(0 0.8cqh 1.2cqh #000b);
+
+    animation: card-preview-appear 0.12s ease-out;
+}
+
+@keyframes card-preview-appear {
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+/* Clipped full-card portraits */
+
+.game-container .card:not(.minion) {
+    isolation: isolate;
+}
+
+.game-container .card:not(.minion)::before {
+    content: "";
+
+    position: absolute;
+
+    left: 20%;
+    top: 1%;
+
+    width: 65%;
+    height: 53%;
+
+    background-image: var(--card-portrait);
+    background-size: var(--card-portrait-size, cover);
+    background-position: var(--card-portrait-position, center);
+    background-repeat: no-repeat;
+
+    clip-path: ellipse(47% 49% at 50% 50%);
+
+    pointer-events: none;
+    z-index: -1;
+}
+
+/* The transparent frame window reveals the portrait and the ribbon covers its edge. */
+.game-container .card:not(.minion)::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--card-frame) center / 100% 100% no-repeat;
+    pointer-events: none;
+    z-index: -1;
+}
+
+/* =========================
+   Dynamic minion states
+   ========================= */
+
+/* Ready to attack */
+
+.game-container .minion.is-ready {
+    animation: none;
+
+    filter:
+        drop-shadow(0 0.4cqh 0.4cqh #0009)
+        drop-shadow(0 0 0.6cqh #55ff55);
+}
+
+@keyframes minion-ready {
+    0%, 100% {
+        filter:
+            drop-shadow(0 0.4cqh 0.4cqh #0009)
+            drop-shadow(0 0 0.35cqh #55ff55);
+    }
+
+    50% {
+        filter:
+            drop-shadow(0 0.4cqh 0.4cqh #0009)
+            drop-shadow(0 0 0.8cqh #55ff55);
+    }
+}
+
+/* =========================
+   Stealth
+   ========================= */
+
+.game-container .minion.has-stealth::before {
+    opacity: 0.65;
+    filter: saturate(0.65) brightness(0.85);
+}
+
+.game-container .minion .stealth-effect {
+    position: absolute;
+
+    inset: -2% -6%;
+
+    background-image:
+        url("../images/minions/effects/stealth.webp");
+
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+
+    pointer-events: none;
+    z-index: 2;
+
+    animation: stealth-drift 4s ease-in-out infinite;
+}
+
+@keyframes stealth-drift {
+    0%, 100% {
+        opacity: 0.5;
+        transform: translateY(0) scale(1);
+    }
+
+    50% {
+        opacity: 0.8;
+        transform: translateY(-0.2cqh) scale(1.025);
+    }
+}
+
+/* Deathrattle indicator */
+
+.game-container .minion.has-deathrattle::after {
+    content: "";
+
+    position: absolute;
+
+    left: 50%;
+    bottom: -2%;
+
+    width: 3.5cqh;
+    height: 3.5cqh;
+
+    transform: translateX(-50%);
+
+    background-image:
+        url("../images/minions/icons/deathrattle.webp");
+
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+
+    pointer-events: none;
+    z-index: 3;
+}
+
+/* Damaged health */
+
+.game-container .minion .card-hp.is-damaged {
+    color: #ff7777;
+}
+
+/* Valid hovered attack target */
+
+.game-container .minion.is-targetable.drag-over {
+    filter:
+        drop-shadow(0 0 0.4cqh gold)
+        drop-shadow(0 0 0.7cqh gold);
+
+    transform: scale(1.08);
+}
+
+/* Card placement area */
+
+#friendly-board.drag-over {
+    box-shadow: inset 0 0 1.5cqh #ffd70066;
+    border-radius: 1cqh;
+}
+
+/* Enemy hero target */
+
+#enemy-hero.drag-over {
+    filter: drop-shadow(0 0 0.6cqh gold);
+}
+
+/* =========================
+   Divine Shield
+   ========================= */
+
+.game-container .minion .divine-shield {
+    position: absolute;
+
+    inset: -3% -5%;
+
+    background-image:
+        url("../images/minions/effects/divine-shield.webp");
+
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+
+    pointer-events: none;
+    z-index: 2;
+
+    animation: divine-shield-pulse 2.5s ease-in-out infinite;
+}
+
+@keyframes divine-shield-pulse {
+    0%, 100% {
+        opacity: 0.8;
+        transform: scale(1);
+    }
+
+    50% {
+        opacity: 1;
+        transform: scale(1.025);
+    }
+}
+
+.game-container .divine-shield.is-stacked {
+    --shield-color-filter: hue-rotate(175deg) saturate(1.3);
+    filter: var(--shield-color-filter);
+}
+
+.game-container .minion .stats-div {
+    z-index: 4;
+}
+
+.game-container .minion .divine-shield,
+.game-container .minion .stealth-effect {
+    will-change: transform, opacity;
+    backface-visibility: hidden;
+}
+
+/* =========================
+   Attack targeting
+   ========================= */
+
+.game-container .targeting-overlay {
+    position: absolute;
+    inset: 0;
+
+    width: 100%;
+    height: 100%;
+
+    overflow: visible;
+    pointer-events: none;
+
+    z-index: 2000;
+}
+
+.targeting-outline {
+    fill: none;
+
+    stroke: #471a0d;
+    stroke-width: 1.2cqh;
+    stroke-linecap: round;
+}
+
+.targeting-arrow {
+    fill: none;
+
+    stroke: #ff5533;
+    stroke-width: 0.8cqh;
+    stroke-linecap: round;
+}
+
+.game-container .minion.is-ready {
+    cursor: grab;
+}
+
+.game-container .minion.is-targeting {
+    cursor: grabbing;
+    transform: scale(1.08);
+}
+
+.game-container .minion {
+    user-select: none;
+}
+
+/* Valid attack target highlighting */
+
+.game-container .minion.is-targetable.targeting-hover {
+    filter:
+        drop-shadow(0 0 0.4cqh gold)
+        drop-shadow(0 0 0.7cqh gold);
+
+    transform: scale(1.08);
+}
+
+#enemy-hero.targeting-hover {
+    filter:
+        drop-shadow(0 0 0.4cqh gold)
+        drop-shadow(0 0 0.7cqh gold);
+}
+
+.game-container:has(.is-targeting) {
+    cursor: crosshair;
+}
+
+/* Suppress card previews while targeting */
+
+.game-container:has(.is-targeting) .card-preview {
+    visibility: hidden;
+}
+
+/* =========================
+   Combat animations
+   ========================= */
+
+.game-container .card.minion.animation-minion {
+    position: absolute;
+
+    margin: 0;
+
+    pointer-events: none;
+
+    z-index: 1500;
+
+    transform: none;
+    transition: none;
+    animation: none;
+
+    will-change: transform;
+
+    filter: drop-shadow(0 0.6cqh 0.6cqh #000a);
+}
+
+.game-container .minion.animation-hidden {
+    visibility: hidden;
+}
+
+.game-container .minion.control-transfer-pending {
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.game-container .card.minion.control-transfer-proxy {
+    filter: drop-shadow(0 0.5cqh 0.65cqh #000a) drop-shadow(0 0 0.8cqh #efbb5ab3);
+}
+
+.game-container .card.minion.animation-dead-target {
+    z-index: 1400;
+}
+
+.game-container .minion.animation-pending-removal {
+    pointer-events: none;
+}
+
+.game-container .damage-indicator {
+    position: absolute;
+    z-index: 1800;
+    pointer-events: none;
+    user-select: none;
+
+    font-family: Arial, sans-serif;
+    font-size: 5.5cqh;
+    font-weight: 900;
+    line-height: 1;
+    white-space: nowrap;
+
+    color: #ffdf65;
+    -webkit-text-stroke: 0.35cqh #351a08;
+    paint-order: stroke fill;
+
+    text-shadow:
+        0 0.3cqh 0.3cqh #000c,
+        0 0 1.2cqh #ff950066;
+
+    will-change: transform, opacity;
+}
+
+.game-container .divine-shield.shield-break-effect {
+    position: absolute;
+    inset: auto;
+    margin: 0;
+
+    background-image: url("../images/minions/effects/divine-shield.webp");
+    background-size: 100% 100%;
+    background-repeat: no-repeat;
+
+    z-index: 1700;
+    pointer-events: none;
+
+    animation: none;
+    transition: none;
+    transform-origin: center;
+
+    will-change: transform, opacity, filter;
+}
+
+.game-container .card.enemy-card-reveal {
+    position: absolute;
+
+    left: 13%;
+    top: 42%;
+
+    width: 25cqh;
+    height: auto;
+    aspect-ratio: 256 / 363;
+
+    margin: 0;
+
+    transform: translate(-50%, -50%);
+
+    z-index: 1600;
+    pointer-events: none;
+    user-select: none;
+
+    filter: drop-shadow(0 0.8cqh 1.2cqh #000b);
+
+    transition: none;
+    will-change: transform, opacity;
+}
+
+.game-container .hero-destruction-particle {
+    position: absolute;
+    z-index: 1900;
+
+    pointer-events: none;
+
+    background: linear-gradient(
+        135deg,
+        #fff3c4,
+        #d4a34c 40%,
+        #785020 75%,
+        #39200e
+    );
+
+    clip-path: polygon(
+        15% 0%,
+        100% 25%,
+        75% 100%,
+        0% 65%
+    );
+
+    will-change: transform, opacity;
+}
+
+.game-container .hero-destruction-particle:nth-child(3n) {
+    background: linear-gradient(
+        135deg,
+        #ffffff,
+        #ffb347,
+        #c45212
+    );
+}
+
+.game-container .hero-destruction-particle:nth-child(4n) {
+    background: linear-gradient(
+        135deg,
+        #b7a18a,
+        #594534,
+        #241b14
+    );
+}
+
+/* =========================
+   Summoning effects
+   ========================= */
+
+.game-container .summon-glow {
+    position: absolute;
+    z-index: 1;
+
+    pointer-events: none;
+    border-radius: 50%;
+
+    background: radial-gradient(
+        ellipse,
+        #fff5c4cc 0%,
+        #ffd36b99 25%,
+        #ffad3333 50%,
+        transparent 70%
+    );
+
+    will-change: transform, opacity;
+}
+
+.game-container .summon-particle {
+    position: absolute;
+    z-index: 1450;
+
+    pointer-events: none;
+    border-radius: 50%;
+
+    background: #fff3bd;
+
+    box-shadow:
+        0 0 0.4cqh #ffda75,
+        0 0 0.8cqh #ffaa33;
+
+    will-change: transform, opacity;
+}
+
+/* Hero Power charge, transfer and summon */
+
+.game-container :is(.power-warrior, .buff-aura--power-warrior) { --power-energy: #fb9146; }
+.game-container :is(.power-paladin, .buff-aura--power-paladin) { --power-energy: #ffdb79; }
+.game-container :is(.power-hunter, .buff-aura--power-hunter) { --power-energy: #eaa945; }
+.game-container .draw-flight--hunter { filter: drop-shadow(0 0 0.55cqh #ffd47baa); }
+.game-container :is(.power-warlock, .buff-aura--power-warlock) { --power-energy: #d43a5a; }
+.game-container :is(.power-fel, .buff-aura--power-fel) { --power-energy: #96ed48; }
+.game-container :is(.power-rogue, .buff-aura--power-rogue) { --power-energy: #a274d7; }
+.game-container :is(.power-shaman, .buff-aura--power-shaman) { --power-energy: #54dcee; }
+.game-container :is(.power-druid, .buff-aura--power-druid) { --power-energy: #8adc62; }
+.game-container :is(.power-mage, .buff-aura--power-mage) { --power-energy: #ba72ff; }
+
+.game-container .buff-aura[class*="buff-aura--power-"] {
+    background: radial-gradient(circle, transparent 26%, var(--power-energy) 47%, transparent 70%);
+}
+
+.game-container .buff-particle[class*=" power-"] {
+    background: radial-gradient(circle, #fff8e9 5%, var(--power-energy) 30%, transparent 73%);
+}
+
+.game-container .summon-glow[class*=" power-"] {
+    background: radial-gradient(ellipse, var(--power-energy), transparent 66%);
+}
+
+.game-container .summon-particle[class*=" power-"] {
+    background: var(--power-energy);
+    box-shadow: 0 0 0.6cqh var(--power-energy);
+}
+
+.game-container .summon-particle.power-warrior {
+    border-radius: 0;
+    rotate: 45deg;
+    scale: 0.6 1.8;
+    background: linear-gradient(#fff4d4, #ff8136 60%, #6c341f);
+}
+
+.game-container .summon-particle.power-rogue {
+    background: radial-gradient(#a177cf, #352444b3 45%, transparent 72%);
+    box-shadow: none;
+    scale: 3;
+}
+
+.game-container .summon-particle.power-paladin {
+    scale: 0.55 2;
+    background: linear-gradient(transparent, #fff9d8, transparent);
+}
+
+.game-container .summon-particle.power-shaman {
+    scale: 2;
+    clip-path: polygon(58% 0, 12% 56%, 47% 56%, 35% 100%, 90% 39%, 53% 42%);
+    background: linear-gradient(#f1ffff, #30a9e6);
+}
+
+.game-container .buff-particle.power-shaman {
+    clip-path: polygon(54% 0, 15% 55%, 45% 54%, 29% 100%, 90% 39%, 60% 42%);
+    background: linear-gradient(135deg, #f2ffff, #42e2e5 48%, #2785dd);
+}
+
+.game-container .shaman-lightning {
+    position: absolute;
+    z-index: 1730;
+    pointer-events: none;
+    transform-origin: left center;
+    filter: drop-shadow(0 0 0.75cqh #42bdffbb);
+}
+
+.game-container .shaman-lightning::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: url("../images/lightning.webp") center / 100% 100% no-repeat;
+    transform: skewY(var(--lightning-skew));
+}
+
+.game-container .summon-particle.power-druid {
+    border-radius: 85% 5% 85% 5%;
+    background: linear-gradient(135deg, #d2f690, #2f9e52);
+    rotate: -30deg;
+    scale: 1.6;
+}
+
+.game-container .summon-glow.signature-grove {
+    background: radial-gradient(ellipse, #eaf9b8, #8cca859c 34%, #79b8d687 48%, transparent 69%);
+}
+
+.game-container .summon-particle.signature-grove {
+    background: #f3e3a1;
+    box-shadow: 0 0 .7cqh #c8bd61;
+}
+
+.game-container :is(.arcane-missile, .arcane-missile-spark, .arcane-missile-flash, .fel-blade, .fel-blade-spark, .fel-blade-flash) {
+    position: absolute;
+    pointer-events: none;
+    z-index: 1730;
+}
+
+.game-container .fel-blade {
+    width: 11cqh;
+    height: 7cqh;
+    background: url("../images/fel-blade.webp") center / contain no-repeat;
+    filter: drop-shadow(0 0 0.65cqh #70ef39);
+}
+
+.game-container .fel-blade-spark {
+    width: 1.35cqh;
+    height: 1.35cqh;
+    opacity: 0;
+    background: radial-gradient(circle, #f7ffb1, #90ff41 28%, transparent 73%);
+}
+
+.game-container .fel-blade-flash {
+    width: 10cqh;
+    height: 10cqh;
+    background: radial-gradient(circle, #ecffbd 5%, #a8ff5999 28%, transparent 66%);
+}
+
+.game-container .fel-blade-flash::after {
+    content: "";
+    position: absolute;
+    inset: 43% 0;
+    transform: rotate(var(--fel-slash-angle, -42deg));
+    background: linear-gradient(90deg, transparent, #85fa2e 16%, #f1ffb9, #6be237 85%, transparent);
+    clip-path: polygon(0 65%, 100% 20%, 88% 59%, 14% 91%);
+}
+
+.game-container .fel-blade-flash--reverse {
+    --fel-slash-angle: 42deg;
+}
+
+.game-container .arcane-missile {
+    width: 9cqh;
+    height: 5cqh;
+    background: url("../images/arcane-missile.webp") center / contain no-repeat;
+    filter: drop-shadow(0 0 0.55cqh #ba68ffc9);
+}
+
+.game-container .arcane-missile-spark {
+    width: 1.35cqh;
+    height: 1.35cqh;
+    opacity: 0;
+    background: radial-gradient(circle, #fff2ff 8%, #ce8cff 29%, #7f39e17d 52%, transparent 73%);
+}
+
+.game-container .arcane-missile-flash {
+    width: 9cqh;
+    height: 9cqh;
+    background: radial-gradient(circle, #fef1ff 5%, #deabff 20%, #a45affbd 40%, #7128e265 53%, transparent 72%);
+}
+
+/* Pending summons */
+
+.game-container .card.minion.summon-pending {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+/* Fire damage effects */
+
+.game-container .fire-flame {
+    position: absolute;
+    z-index: 1550;
+    pointer-events: none;
+
+    border-radius: 45% 55% 35% 35%;
+    background: radial-gradient(
+        ellipse at 50% 80%,
+        #fff9c4 0%,
+        #ffdc50 15%,
+        #ff9800 35%,
+        #ff4500 55%,
+        #b91c1c88 70%,
+        transparent 85%
+    );
+
+    transform-origin: center bottom;
+    mix-blend-mode: screen;
+    will-change: transform, opacity;
+}
+
+.game-container .fire-glow {
+    position: absolute;
+    z-index: 1450;
+    pointer-events: none;
+    border-radius: 50%;
+
+    background: radial-gradient(
+        ellipse,
+        #ffb300bb 0%,
+        #ff450088 35%,
+        #ff220033 60%,
+        transparent 75%
+    );
+
+    will-change: transform, opacity;
+}
+
+.game-container .fire-ember {
+    position: absolute;
+    z-index: 1650;
+    pointer-events: none;
+    border-radius: 50%;
+
+    background: #ffdf70;
+    box-shadow:
+        0 0 0.5cqh #ff9800,
+        0 0 1cqh #ff4500;
+
+    will-change: transform, opacity;
+}
+
+/* Shared fireball */
+
+.game-container .deathrattle-fireball {
+    position: absolute;
+    width: 10cqh;
+    height: 5cqh;
+    z-index: 1750;
+    pointer-events: none;
+    will-change: transform, opacity;
+}
+
+.game-container .deathrattle-fireball::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: url("../images/fireball.webp") center / contain no-repeat;
+    transform: rotate(var(--fireball-heading, 0deg));
+    filter: drop-shadow(0 0 0.65cqh #ff651cbb);
+}
+
+.game-container .fireball-trail {
+    position: absolute;
+    z-index: 1740;
+    pointer-events: none;
+    border-radius: 50%;
+
+    background: radial-gradient(
+        circle,
+        #fff5a0,
+        #ff9800 35%,
+        #ff450088 60%,
+        transparent 80%
+    );
+
+    will-change: transform, opacity;
+}
+
+/* Fireball impact explosion */
+
+.game-container .explosion-flash {
+    position: absolute;
+    z-index: 1750;
+    pointer-events: none;
+    border-radius: 50%;
+
+    background: radial-gradient(
+        circle,
+        #ffffff 0%,
+        #fff5b0 20%,
+        #ffcc33 35%,
+        #ff6600 50%,
+        #ff220088 65%,
+        transparent 75%
+    );
+
+    will-change: transform, opacity;
+}
+
+.game-container .explosion-spark {
+    position: absolute;
+    z-index: 1760;
+    pointer-events: none;
+    border-radius: 50%;
+
+    background: #ffdd66;
+
+    box-shadow:
+        0 0 0.5cqh #ff9800,
+        0 0 1cqh #ff4500;
+
+    will-change: transform, opacity;
+}
+
+.game-container .explosion-smoke {
+    position: absolute;
+    z-index: 1740;
+    pointer-events: none;
+    border-radius: 50%;
+
+    background: radial-gradient(
+        circle,
+        #65534acc 0%,
+        #40363099 35%,
+        #29232155 60%,
+        transparent 75%
+    );
+
+    will-change: transform, opacity;
+}
+
+/* Healing effects */
+
+.game-container .healing-aura {
+    position: absolute;
+    z-index: 1550;
+    pointer-events: none;
+    border-radius: 50%;
+
+    background: radial-gradient(
+        ellipse,
+        #d8ffb344 0%,
+        #70ff7044 35%,
+        #22c55e55 55%,
+        transparent 75%
+    );
+
+    will-change: transform, opacity;
+}
+
+.game-container .healing-ring {
+    position: absolute;
+    z-index: 1560;
+    pointer-events: none;
+    border-radius: 50%;
+    border: 0.3cqh solid #b8ff9c;
+
+    box-shadow:
+        0 0 1cqh #70ff70,
+        inset 0 0 1cqh #70ff70;
+
+    will-change: transform, opacity;
+}
+
+.game-container .healing-particle {
+    position: absolute;
+    z-index: 1650;
+    pointer-events: none;
+    border-radius: 50%;
+
+    background: radial-gradient(
+        circle,
+        #ffffff 0%,
+        #dcffb0 25%,
+        #70ff70 50%,
+        transparent 75%
+    );
+
+    will-change: transform, opacity;
+}
+
+.game-container .healing-indicator {
+    color: #9dff75;
+    -webkit-text-stroke-color: #163d20;
+
+    text-shadow:
+        0 0 1cqh #22c55e,
+        0 0.3cqh 0.5cqh #000a;
+}
+
+/* Stat buff effects */
+
+.game-container .buff-aura {
+    position: absolute;
+    z-index: 1550;
+    pointer-events: none;
+    border-radius: 50%;
+
+    background: radial-gradient(
+        ellipse,
+        #fff8c044 0%,
+        #ffdf7055 35%,
+        #ffb30066 55%,
+        transparent 75%
+    );
+
+    will-change: transform, opacity;
+}
+
+.game-container .buff-particle {
+    position: absolute;
+    z-index: 1650;
+    pointer-events: none;
+    border-radius: 50%;
+
+    background: radial-gradient(
+        circle,
+        #ffffff 0%,
+        #fff5b0 25%,
+        #ffcc33 50%,
+        transparent 75%
+    );
+
+    will-change: transform, opacity;
+}
+
+.game-container .buff-aura--taunt {
+    background: radial-gradient(ellipse, #f2f8ff15 25%, #a8d8ff99 54%, transparent 75%);
+}
+
+.game-container .buff-particle--taunt {
+    background: radial-gradient(circle, #fff 10%, #acd8ff 33%, #5b97c7 56%, transparent 76%);
+}
+
+.game-container .buff-aura--stealth {
+    background: radial-gradient(ellipse, #64617c22 18%, #8c70c49c 48%, #31284090 62%, transparent 78%);
+}
+
+.game-container .buff-aura--silence {
+    background: radial-gradient(ellipse, #edf4fc55 20%, #c1d3e688 48%, #6c82903d 62%, transparent 77%);
+}
+
+.game-container .buff-particle--stealth {
+    background: radial-gradient(circle, #ece2ff 10%, #ba9de6 28%, #7255a6 48%, transparent 76%);
+}
+
+.game-container .buff-aura--stat-set {
+    background: radial-gradient(ellipse, #d7fff822 20%, #65dcc596 52%, #237f7466 63%, transparent 76%);
+}
+
+.game-container .buff-particle--stat-set {
+    background: radial-gradient(circle, #f2fffe 8%, #9bf5e1 29%, #37bea8 52%, transparent 76%);
+}
+
+.game-container .buff-aura--mana {
+    background: radial-gradient(ellipse, #e5faff44 20%, #61cfffad 49%, #3279ff75 65%, transparent 78%);
+}
+
+.game-container .buff-particle--mana {
+    background: radial-gradient(circle, #f0fcff 10%, #96e6ff 32%, #408dff 56%, transparent 77%);
+}
+
+.game-container .buff-aura--shadow-destruction {
+    background: radial-gradient(ellipse, #080511c9 26%, #281040df 42%, #873abeb5 53%, transparent 72%);
+}
+
+.game-container .buff-particle--shadow-destruction,
+.game-container .destruction-particle.destruction-particle--shadow {
+    background: radial-gradient(circle, #ce86ff 6%, #4a1b66 27%, #11081cea 56%, transparent 75%);
+}
+
+.game-container .destruction-particle.destruction-particle--shadow {
+    box-shadow: 0 0 0.6cqh #461069;
+}
+
+.game-container .buff-aura--power-refresh {
+    background: radial-gradient(ellipse, #fff7ce44 20%, #ffdf89ad 49%, #de9b3c75 63%, transparent 78%);
+}
+
+.game-container .buff-aura--confusion {
+    background: radial-gradient(ellipse, #fff3a415 23%, #edc2688c 49%, #b8843d70 61%, transparent 76%);
+}
+
+.game-container .buff-particle--confusion {
+    border-radius: 15%;
+    clip-path: polygon(50% 0, 62% 37%, 100% 50%, 62% 63%, 50% 100%, 38% 63%, 0 50%, 38% 37%);
+    background: radial-gradient(circle, #fff8cf 14%, #ffdf7b 43%, #c08338 82%);
+}
+
+.game-container .minion .confusion-mark {
+    position: absolute;
+    top: -4%;
+    left: 50%;
+    z-index: 5;
+    width: 57%;
+    height: 24%;
+    border-top: 0.18cqh dashed #f3c675c9;
+    border-radius: 50%;
+    transform: translateX(-50%) rotate(-8deg);
+    pointer-events: none;
+}
+
+.game-container .minion .confusion-mark::before,
+.game-container .minion .confusion-mark::after {
+    content: "";
+    position: absolute;
+    top: -0.22cqh;
+    width: 1.2cqh;
+    height: 1.2cqh;
+    background: #ffe59b;
+    clip-path: polygon(50% 0, 65% 34%, 100% 50%, 65% 66%, 50% 100%, 35% 66%, 0 50%, 35% 34%);
+}
+
+.game-container .minion .confusion-mark::before { left: 12%; }
+.game-container .minion .confusion-mark::after { right: 8%; transform: scale(0.72); }
+
+@media (prefers-reduced-motion: no-preference) {
+    .game-container .minion .confusion-mark {
+        animation: confusion-sway 2.3s ease-in-out infinite alternate;
+    }
+}
+
+@keyframes confusion-sway {
+    from { transform: translateX(-50%) rotate(-12deg); }
+    to { transform: translateX(-50%) rotate(12deg); }
+}
+
+.game-container .silence-burst {
+    position: absolute;
+    z-index: 1600;
+    pointer-events: none;
+    border: 0.23cqh solid #f3f8ff;
+    border-radius: 50%;
+    background: radial-gradient(ellipse, #fafcff38 20%, #dbebff85 54%, #9cb6cf12 72%);
+    box-shadow: 0 0 1.35cqh #c7e7fd99, inset 0 0 1.65cqh #cdddeb99;
+    will-change: transform, opacity;
+}
+
+.game-container .silence-burst::after {
+    content: "";
+    position: absolute;
+    inset: 12%;
+    border: 0.12cqh dashed #f3f8ffbf;
+    border-radius: inherit;
+}
+
+.game-container .minion.is-silenced::before {
+    background-color: #95869f;
+    background-blend-mode: soft-light;
+    filter: saturate(0.9);
+}
+
+.game-container .minion .silenced-mark {
+    position: absolute;
+    left: 50%;
+    top: 49%;
+    z-index: 3;
+    width: 68%;
+    height: 13%;
+    transform: translate(-50%, -50%) rotate(-24deg);
+    background: linear-gradient(90deg, transparent, #875ca670 20%, #a879c598 50%, #875ca670 80%, transparent);
+    pointer-events: none;
+}
+
+.game-container .minion .silenced-mark::after {
+    content: "";
+    position: absolute;
+    inset: -18% 0;
+    background:
+        radial-gradient(circle at 23% 55%, #f9eeffde 0.07cqh, #d6b9ef7a 0.13cqh, transparent 0.3cqh),
+        radial-gradient(circle at 43% 28%, #fff5ff 0.09cqh, #d6b9ef8c 0.18cqh, transparent 0.4cqh),
+        radial-gradient(circle at 60% 65%, #f3e5ffad 0.06cqh, transparent 0.23cqh),
+        radial-gradient(circle at 76% 40%, #fff5ffde 0.08cqh, #d6b9ef70 0.15cqh, transparent 0.34cqh);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .game-container .minion .silenced-mark::after {
+        animation: silence-twinkle 2.8s ease-in-out infinite;
+    }
+}
+
+@keyframes silence-twinkle {
+    0%, 100% { opacity: 0.6; }
+    50% { opacity: 1; }
+}
+
+.game-container .buff-indicator {
+    color: #ffe68a;
+    -webkit-text-stroke-color: #63400a;
+
+    text-shadow:
+        0 0 1cqh #ffb300,
+        0 0.3cqh 0.5cqh #000a;
+}
+
+.game-container .buff-indicator--stat-set {
+    color: #b5fff1;
+    -webkit-text-stroke-color: #22534e;
+    text-shadow: 0 0 0.85cqh #54d6bd, 0 0.3cqh 0.5cqh #000a;
+}
+
+.game-container .buff-indicator--mana {
+    color: #a8e7ff;
+    -webkit-text-stroke-color: #164275;
+    text-shadow: 0 0 0.85cqh #4ec7ff, 0 0.3cqh 0.5cqh #000a;
+}
+
+.game-container .buff-indicator--power-refresh {
+    color: #ffe4a0;
+}
+
+/* Life leech effects */
+
+.game-container .leech-particle {
+    position: absolute;
+    z-index: 1750;
+    pointer-events: none;
+    border-radius: 50%;
+
+    background: radial-gradient(
+        circle,
+        #ffe0f0 0%,
+        #ff6595 20%,
+        #e60046 40%,
+        #850040 60%,
+        transparent 80%
+    );
+
+    will-change: transform, opacity;
+}
+
+/* Board destruction effects */
+
+.game-container .destruction-aura {
+    position: absolute;
+    z-index: 1550;
+    pointer-events: none;
+    border-radius: 50%;
+
+    background: radial-gradient(
+        circle,
+        #e9d5ff99 0%,
+        #a855f799 20%,
+        #581c8799 45%,
+        #18052588 60%,
+        transparent 75%
+    );
+
+    will-change: transform, opacity;
+}
+
+.game-container .destruction-wave {
+    position: absolute;
+    z-index: 1600;
+    pointer-events: none;
+    border-radius: 50%;
+
+    border: 0.6cqh solid #d8b4fe;
+
+    box-shadow:
+        0 0 2cqh #a855f7,
+        0 0 5cqh #7e22ce,
+        inset 0 0 2cqh #a855f7;
+
+    will-change: transform, opacity;
+}
+
+.game-container .destruction-aura--fracture {
+    background: radial-gradient(
+        circle,
+        #fff4c8d9 0%,
+        #ffbc5ebf 18%,
+        #af461f88 42%,
+        transparent 71%
+    );
+}
+
+.game-container .destruction-wave--fracture {
+    border: 0.3cqh solid #ffe3a3;
+    box-shadow: 0 0 0.9cqh #ffc05bb3, inset 0 0 0.7cqh #d77734aa;
+}
+
+.game-container .destruction-wave--fracture::after {
+    content: "";
+    position: absolute;
+    inset: 0.5cqh;
+    border: 0.14cqh dashed #ffb764bf;
+    border-radius: inherit;
+}
+
+.game-container .fel-wave {
+    position: absolute;
+    z-index: 1550;
+    pointer-events: none;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    box-sizing: border-box;
+    border: 0.45cqh solid #b4f46d;
+    box-shadow:
+        0 0 1.3cqh #85e251cc,
+        0 0 2.5cqh #438a36aa,
+        inset 0 0 1.4cqh #68c447bb;
+}
+
+.game-container .destruction-particle {
+    position: absolute;
+    z-index: 1650;
+    pointer-events: none;
+
+    background: linear-gradient(
+        135deg,
+        #e9d5ff,
+        #a855f7 30%,
+        #581c87 65%,
+        #180525
+    );
+
+    clip-path: polygon(
+        50% 0%,
+        100% 35%,
+        70% 100%,
+        0% 65%
+    );
+
+    will-change: transform, opacity;
+}
+
+.game-container .destruction-particle--fracture {
+    background: linear-gradient(135deg, #fff0b0, #f5ae58 36%, #984223 78%, #401c16);
+    clip-path: polygon(39% 0%, 86% 25%, 64% 59%, 34% 100%, 10% 69%);
+}
