@@ -9,8 +9,11 @@ const GameAnimations = (() => {
     const pendingControlTransfers = new Set();
     const pendingCardDraws = { friendly: new Map(), enemy: new Map() };
     const activeSummons = new Map();
+    const pendingSignatureArrivals = new Set();
     const preparedDeathrattles = new Set();
     let lastObservedEnemyHeroAttack = null;
+    let terminalSacrificeQueued = false;
+    let felPowerPlayedWithoutEvent = false;
     const heroPowerThemes = new Map([
         ["Warrior", "warrior"], ["Priest", "paladin"], ["Hunter", "hunter"],
         ["Warlock", "warlock"], ["DemonHunter", "fel"], ["Rogue", "rogue"],
@@ -578,7 +581,7 @@ const GameAnimations = (() => {
             });
         }
 
-        if (targets.length === 0 && plan.heroes.length === 0) return;
+        if (targets.length === 0 && plan.heroes.length === 0) return false;
 
         const heroHits = plan.heroes.map(holdHeroChange);
 
@@ -608,10 +611,11 @@ const GameAnimations = (() => {
                 event.action.type === "PLAY" ? event.action.uid : null) : null;
         if (destruction) {
             queueBoardDestruction(event, destruction, current, previous);
-            return;
+            return true;
         }
         queueDeathrattleSummons(event, current, previous, deaths);
         queueCardDraws(AbilityInterpreter.deathrattleDrawAfterRemoval(event, previous, current, deaths));
+        return true;
     }
 
     async function playHealthBuff({
@@ -722,10 +726,11 @@ const GameAnimations = (() => {
     }
 
     function queueBoardDestruction(event, {
-        sourceUID, destroyedCards, spawnedUIDs, sourceBoardID, variant
+        sourceUID, destroyedCards, spawnedUIDs, sourceBoardID, targetBoardID, variant, selfDamage, signature, terminalWave
     }, current, previous) {
         const targets = [];
         const deathrattles = [];
+        const sacrifice = holdHeroChange(selfDamage);
 
         for (const card of destroyedCards) {
             const element = document.getElementById(card.uid);
@@ -762,11 +767,16 @@ const GameAnimations = (() => {
             sourceUID,
             sourceBoardID,
             variant,
+            targetBoardID,
+            signature,
+            destroyedCards,
+            terminalWave,
+            sacrifice,
             targets,
             deathrattles,
             spawnedUIDs: pendingUIDs
         });
-        queueCardDraws(AbilityInterpreter.deathrattleDrawAfterRemoval(
+        if (!terminalWave) queueCardDraws(AbilityInterpreter.deathrattleDrawAfterRemoval(
             event, previous, current, targets.map(element => element.id)
         ));
     }
@@ -774,11 +784,17 @@ const GameAnimations = (() => {
     async function playBoardDestruction({
         sourceUID,
         sourceBoardID,
+        targetBoardID,
         variant,
+        signature,
+        destroyedCards,
+        terminalWave,
+        sacrifice,
         targets,
         deathrattles,
         spawnedUIDs
     }) {
+        let signatureImpact;
         try {
             await Promise.resolve();
             if (variant === "fracture" || variant === "shadow-destruction") await activeSummons.get(String(sourceUID));
@@ -788,10 +804,20 @@ const GameAnimations = (() => {
 
             const sourceRect = origin?.getBoundingClientRect();
 
-            if (variant !== "shadow-destruction") await playDestructionWave(origin, variant);
+            const targetRow = targetBoardID ? document.getElementById(targetBoardID) : null;
+            if (signature?.destruction) {
+                try {
+                    signatureImpact = await signature.destruction(origin, targetRow, targets, destroyedCards, terminalWave);
+                } catch (error) {
+                    console.warn("Signature animation failed, using standard destruction", error);
+                }
+            }
+            if (!signatureImpact && variant !== "shadow-destruction" && (targets.length || !targetBoardID || terminalWave)) {
+                await playDestructionWave(origin, variant);
+            }
 
             const destructions = targets.map(async element => {
-                if (!element.isConnected) return;
+                if (!element.isConnected || signatureImpact?.reducedMotion || signatureImpact?.skipDisintegration) return;
 
                 if (variant === "shadow-destruction") {
                     if (source?.isConnected) await playBuffTransfer(source, element, "buff-particle buff-particle--shadow-destruction");
@@ -813,7 +839,7 @@ const GameAnimations = (() => {
                     )
                     : 0;
 
-                const delay = Math.min(distance * 0.5, 350);
+                const delay = signatureImpact ? 0 : Math.min(distance * 0.5, 350);
 
                 await new Promise(
                     resolve => setTimeout(resolve, delay)
@@ -831,10 +857,25 @@ const GameAnimations = (() => {
                 }
             }
 
+            if (sacrifice) {
+                try {
+                    const from = signatureImpact?.sacrificeOrigin ?? boardPoint(targetRow ?? origin);
+                    const hero = document.getElementById(`${sacrifice.side}-hero`);
+                    if (!signatureImpact?.reducedMotion && from && hero?.isConnected) await playFireball(from, hero);
+                } catch (error) {
+                    console.warn("Sacrifice projectile failed", error);
+                } finally {
+                    showHeroHealthChange(sacrifice);
+                }
+            }
+
+            await signatureImpact?.finish?.();
             // Resolve supported Deathrattles.
             await playDeathrattles(deathrattles);
 
         } finally {
+            signatureImpact?.cleanup?.();
+            applyHeroHealth(sacrifice);
             // Ensure destroyed minions cannot remain stuck.
             for (const element of targets) {
                 if (element.isConnected) {
@@ -860,6 +901,14 @@ const GameAnimations = (() => {
                 }
             }));
         }
+    }
+
+    function boardPoint(element) {
+        if (!element?.isConnected) return null;
+        const board = document.querySelector(".game-container")?.getBoundingClientRect();
+        if (!board) return null;
+        const rect = element.getBoundingClientRect();
+        return { x: rect.left - board.left + rect.width / 2, y: rect.top - board.top + rect.height / 2 };
     }
 
     function prepareTurnBuffs(event, current, previous) {
@@ -953,7 +1002,7 @@ const GameAnimations = (() => {
         if (health) {
             const latest = GameState.getCurrent();
             const hero = side === "friendly" ? latest : latest?.opponent;
-            health.textContent = getDisplayedHealth(hold.key, hero?.hp ?? hold.entry.after);
+            health.textContent = getDisplayedHealth(hold.key, change.terminal ? change.after : hero?.hp ?? hold.entry.after);
         }
     }
 
@@ -1132,38 +1181,129 @@ const GameAnimations = (() => {
         }
     }
 
+    function prepareTurnStartSummon(event, current, previous) {
+        if (typeof SignatureCards === "undefined") return;
+        const plan = AbilityInterpreter.turnStartSummon(event, previous, current);
+        const play = SignatureCards.get(plan?.source)?.turnSummon;
+        if (!play) return;
+        const uid = String(plan.guardian.uid);
+        if (pendingSummons.has(uid)) return;
+        pendingSummons.add(uid);
+        enqueue("SIGNATURE_TURN_SUMMON", { uid, sourceUID: plan.source.uid, play });
+    }
+
+    async function playSignatureTurnSummon({ uid, sourceUID, play }) {
+        let materialization;
+        const reveal = variant => materialization ??= materializeSummons([uid], variant);
+        try {
+            await Promise.resolve();
+            const source = document.getElementById(sourceUID);
+            const guardian = document.getElementById(uid);
+            if (source?.isConnected && !source.classList.contains("animation-pending-removal") && guardian?.isConnected) {
+                await play(source, BoardRenderer.getSummonDestination(guardian), reveal);
+            }
+        } catch (error) {
+            console.warn("Signature turn summon failed", error);
+        } finally {
+            await reveal();
+        }
+    }
+
     function prepareStatBuffs(event, current, previous) {
         return queueStatChange(AbilityInterpreter.statBuffs(event, previous, current));
     }
 
-    function queueStatChange(plan, setStats = false, powerVariant) {
-        if (!plan.length) return false;
-        const targets = plan.map(({ card, before, sourceUID }) => ({
+    function queueStatChange(plan, setStats = false, powerVariant, signatureArrival) {
+        if (!plan.length && !signatureArrival) return false;
+        const targets = plan.map(({ card, before, sourceUID, healthGain = card.baseHP - before.baseHP }) => ({
             card, sourceUID,
             attackHold: card.atk !== before.atk
                 ? AnimationOverrides.holdAttack(card.uid, before.atk, card.atk) : null,
             healthHold: card.hp !== before.hp
                 ? holdHealth(card.uid, before.hp, card.hp) : null,
             attackGain: card.atk - before.atk,
-            healthGain: card.baseHP - before.baseHP,
+            healthGain,
             hpChange: card.hp - before.hp
         }));
-        enqueue("STAT_CHANGE", { targets, setStats, powerVariant });
+        if (signatureArrival) pendingSignatureArrivals.add(String(signatureArrival.uid));
+        enqueue("STAT_CHANGE", { targets, setStats, powerVariant, signatureArrival });
         return true;
     }
 
-    async function playStatChange({ targets, setStats, powerVariant }) {
+    async function playStatChange({ targets, setStats, powerVariant, signatureArrival }) {
         const variant = powerVariant ?? (setStats ? "stat-set" : undefined);
         const particles = powerVariant ? `buff-particle ${powerVariant}` :
             setStats ? "buff-particle buff-particle--stat-set" : undefined;
+        const sourceUID = signatureArrival?.uid ?? targets[0]?.sourceUID;
+        const applied = new Set();
+
+        function release(targetPlan) {
+            if (applied.has(targetPlan)) return;
+            applied.add(targetPlan);
+            const { attackHold, healthHold } = targetPlan;
+            if (attackHold) AnimationOverrides.releaseAttack(attackHold);
+            if (healthHold) releaseHealth(healthHold);
+        }
+
+        function refresh({ card }) {
+            const element = document.getElementById(card.uid);
+            if (!element?.isConnected) return;
+            const latest = GameState.getCurrent();
+            const board = [...(latest?.board ?? []), ...(latest?.opponent.board ?? [])];
+            const current = board.find(minion => String(minion.uid) === String(card.uid)) ?? card;
+            BoardRenderer.updateStats(element, current);
+            const displayedHP = getDisplayedHealth(current.uid, current.hp);
+            element.querySelector(".card-hp")?.classList.toggle("is-damaged", displayedHP < current.baseHP);
+        }
+
+        function show({ card, attackGain, healthGain, hpChange }, pulse = true) {
+            const target = document.getElementById(card.uid);
+            if (!target?.isConnected) return;
+            const label = setStats ? `${card.atk}/${card.hp}` :
+                attackGain && healthGain ? `+${attackGain}/+${healthGain}` :
+                attackGain ? `+${attackGain} ATK` : `+${healthGain} HP`;
+            const amount = setStats
+                ? Math.max(Math.abs(attackGain), Math.abs(healthGain), Math.abs(hpChange))
+                : Math.max(attackGain, healthGain);
+            if (pulse) playBuffPulse(target, variant);
+            showDamage(target, amount, false, true, label, variant);
+        }
+
+        let remaining = targets;
+        let source;
+        function reveal() {
+            source?.classList.remove("signature-arrival-pending");
+        }
         try {
             await Promise.resolve();
-            const sourceUID = targets[0].sourceUID;
             await activeSummons.get(String(sourceUID));
-            const source = document.getElementById(sourceUID);
-            if (source?.isConnected) {
+            source = document.getElementById(sourceUID);
+            if (signatureArrival && source?.isConnected) {
+                try {
+                    await signatureArrival.play(source, reveal, targets.map(plan => ({
+                        element: document.getElementById(plan.card.uid),
+                        impact() {
+                            if (applied.has(plan)) return;
+                            release(plan);
+                            refresh(plan);
+                            show(plan, false);
+                        }
+                    })));
+                } catch (error) {
+                    console.warn("Signature blessing failed, using standard effects", error);
+                    if (source.classList.contains("signature-arrival-pending")) {
+                        reveal();
+                        pendingSignatureArrivals.delete(String(sourceUID));
+                        await playSummon(source);
+                    }
+                } finally {
+                    reveal();
+                }
+                remaining = targets.filter(target => !applied.has(target));
+            }
+            if (source?.isConnected && remaining.length) {
                 if (!powerVariant) playBuffPulse(source, variant);
-                await Promise.all(targets.map(({ card }) => {
+                await Promise.all(remaining.map(({ card }) => {
                     const target = document.getElementById(card.uid);
                     if (target?.isConnected && source !== target) {
                         return playBuffTransfer(source, target, particles);
@@ -1171,39 +1311,18 @@ const GameAnimations = (() => {
                 }));
             }
         } finally {
-            for (const { attackHold, healthHold } of targets) {
-                if (attackHold) AnimationOverrides.releaseAttack(attackHold);
-                if (healthHold) releaseHealth(healthHold);
-            }
-            const latest = GameState.getCurrent();
-            const board = [...(latest?.board ?? []), ...(latest?.opponent.board ?? [])];
-            for (const { card: planned } of targets) {
-                const target = document.getElementById(planned.uid);
-                if (!target?.isConnected) continue;
-                const card = board.find(card => String(card.uid) === String(planned.uid)) ?? planned;
-                BoardRenderer.updateStats(target, card);
-                const displayedHP = getDisplayedHealth(card.uid, card.hp);
-                target.querySelector(".card-hp")?.classList.toggle("is-damaged", displayedHP < card.baseHP);
-            }
+            pendingSignatureArrivals.delete(String(sourceUID));
+            if (signatureArrival) reveal();
+            const stillHeld = targets.filter(target => !applied.has(target));
+            stillHeld.forEach(release);
+            stillHeld.forEach(refresh);
         }
 
-        for (const { card, attackGain, healthGain, hpChange } of targets) {
-            const target = document.getElementById(card.uid);
-            if (!target?.isConnected) continue;
-
-            const label = setStats ? `${card.atk}/${card.hp}` :
-                attackGain && healthGain ? `+${attackGain}/+${healthGain}` :
-                attackGain ? `+${attackGain} ATK` : `+${healthGain} HP`;
-            const amount = setStats
-                ? Math.max(Math.abs(attackGain), Math.abs(healthGain), Math.abs(hpChange))
-                : Math.max(attackGain, healthGain);
-            playBuffPulse(target, variant);
-            showDamage(target, amount, false, true, label, variant);
-        }
-        await new Promise(resolve => setTimeout(resolve, 650));
+        remaining.forEach(target => show(target));
+        if (remaining.length) await new Promise(resolve => setTimeout(resolve, 650));
     }
 
-    function prepareMechanicGrant(event, source, current, previous) {
+    function prepareMechanicGrant(event, source, current, previous, signature) {
         const control = AbilityInterpreter.controlBattlecry(event, source, previous, current);
         const plan = control ? { mechanic: null, targets: [control] } :
             AbilityInterpreter.mechanicGrantBattlecry(event, source, previous, current) ??
@@ -1226,10 +1345,11 @@ const GameAnimations = (() => {
             const hold = mechanic ? AnimationOverrides.holdMechanic(uid, mechanic, before) : null;
             return { uid, destinationBoardID, proxy, hold, releaseSourceSlot };
         });
-        enqueue("MECHANIC_GRANT", { sourceUID: source.uid, mechanic, targets });
+        const custom = mechanic === "Confusion" ? signature?.confusion : null;
+        enqueue("MECHANIC_GRANT", { sourceUID: source.uid, mechanic, targets, custom });
     }
 
-    async function playMechanicGrant({ sourceUID, mechanic, targets }) {
+    async function playMechanicGrant({ sourceUID, mechanic, targets, custom }) {
         const visual = mechanic ? { Taunt: "taunt", Stealth: "stealth", Confusion: "confusion" }[mechanic] : "stat-set";
         const particles = visual ? `buff-particle buff-particle--${visual}` : undefined;
         const applyVisual = {
@@ -1238,18 +1358,48 @@ const GameAnimations = (() => {
             "Stealth": BoardRenderer.updateStealth,
             "Confusion": BoardRenderer.updateConfusion
         }[mechanic];
+        function refresh(uid) {
+            const latest = GameState.getCurrent();
+            const card = [...(latest?.board ?? []), ...(latest?.opponent.board ?? [])]
+                .find(minion => String(minion.uid) === String(uid));
+            const element = document.getElementById(uid);
+            if (card && element?.isConnected) applyVisual?.(element, card);
+        }
+
+        let customPlayed = false;
         try {
             await Promise.resolve();
             await activeSummons.get(String(sourceUID));
             const source = document.getElementById(sourceUID);
             if (source?.isConnected) {
-                playBuffPulse(source, visual);
-                await Promise.all(targets.map(({ uid, proxy }) => {
-                    const target = proxy ?? document.getElementById(uid);
+                if (custom && targets.length === 1) {
+                    const plan = targets[0];
+                    const target = plan.proxy ?? document.getElementById(plan.uid);
                     if (target?.isConnected && target !== source) {
-                        return playBuffTransfer(source, target, particles);
+                        try {
+                            await custom(source, target, () => {
+                                customPlayed = true;
+                                if (!plan.proxy && plan.hold) {
+                                    AnimationOverrides.releaseMechanic(plan.hold);
+                                    plan.hold = null;
+                                    refresh(plan.uid);
+                                }
+                            });
+                            customPlayed = true;
+                        } catch (error) {
+                            console.warn("Signature Confusion effect failed", error);
+                        }
                     }
-                }));
+                }
+                if (!customPlayed) {
+                    playBuffPulse(source, visual);
+                    await Promise.all(targets.map(({ uid, proxy }) => {
+                        const target = proxy ?? document.getElementById(uid);
+                        if (target?.isConnected && target !== source) {
+                            return playBuffTransfer(source, target, particles);
+                        }
+                    }));
+                }
             }
             for (const { uid, destinationBoardID, proxy } of targets) {
                 if (!proxy) continue;
@@ -1268,15 +1418,10 @@ const GameAnimations = (() => {
                     releaseSourceSlot();
                 }
             }
-            const latest = GameState.getCurrent();
-            const board = [...(latest?.board ?? []), ...(latest?.opponent.board ?? [])];
-            for (const { uid } of targets) {
-                const element = document.getElementById(uid);
-                const card = board.find(card => String(card.uid) === String(uid));
-                if (card && element?.isConnected) applyVisual?.(element, card);
-            }
+            for (const { uid } of targets) refresh(uid);
         }
 
+        if (customPlayed) return;
         for (const { uid } of targets) {
             const target = document.getElementById(uid);
             if (target?.isConnected) playBuffPulse(target, visual);
@@ -1352,7 +1497,10 @@ const GameAnimations = (() => {
     }
 
     function process(event, current, previous) {
-        if (event.action.type === "END_TURN") prepareHandCosts(event, current, previous);
+        if (event.action.type === "END_TURN") {
+            felPowerPlayedWithoutEvent = false;
+            prepareHandCosts(event, current, previous);
+        }
         if (prepareBoardDestruction(event, current, previous)) {
             return;
         }
@@ -1371,6 +1519,7 @@ const GameAnimations = (() => {
             if (!prepareStatBuffs(event, current, previous)) {
                 prepareTurnBuffs(event, current, previous);
             }
+            prepareTurnStartSummon(event, current, previous);
         }
         if (event.action.type === "PLAY") {
             const playedCard = [
@@ -1388,17 +1537,45 @@ const GameAnimations = (() => {
                 queueEnemySummon(card);
             }
 
+            const source = playedCard ?? previous?.hand.find(card => String(card.uid) === String(event.action.uid));
+            const signature = typeof SignatureCards === "undefined" ? null : SignatureCards.get(source);
             const wipe = AbilityInterpreter.destructionBattlecry(event, previous, current);
+            if ((signature?.blessing || signature?.entrance) && playedCard) {
+                const buffs = signature.shieldBuff
+                    ? AbilityInterpreter.divineShieldStatBuffs(event, previous, current, signature.shieldBuff) : [];
+                queueStatChange(buffs, false, undefined, {
+                    uid: playedCard.uid, play: signature.blessing ?? signature.entrance
+                });
+            }
             if (wipe) {
-                queueBoardDestruction(event, wipe, current, previous);
+                queueBoardDestruction(event, { ...wipe, signature,
+                    targetBoardID: wipe.targetBoardID ?? (signature?.destruction && wipe.variant === "fracture"
+                        ? (event.from === current.opponent.username ? "friendly-board" : "enemy-board") : undefined)
+                }, current, previous);
                 return;
+            }
+            if (signature?.terminalSacrifice && event.from !== current.opponent.username && current.hp <= 0 &&
+                AbilityInterpreter.isOnlyFreshAction(event, previous, current) &&
+                queueTerminalSacrifice(event, previous, current.hp)) return;
+            const enemy = event.from === current.opponent.username;
+            const previousBoard = enemy ? previous?.opponent.board : previous?.board;
+            if (signature?.destruction && !signature.entrance && playedCard &&
+                !previousBoard?.some(card => String(card.uid) === String(playedCard.uid)) &&
+                AbilityInterpreter.isOnlyFreshAction(event, previous, current)) {
+                queueBoardDestruction(event, {
+                    sourceUID: playedCard.uid, variant: "fracture", signature,
+                    targetBoardID: enemy ? "friendly-board" : "enemy-board",
+                    destroyedCards: [], spawnedUIDs: []
+                }, current, previous);
             }
 
             if (prepareSilence(event, current, previous)) return;
 
             const setStats = AbilityInterpreter.setStatsBattlecry(event, playedCard, previous, current);
-            if (!queueStatChange(setStats, true)) prepareStatBuffs(event, current, previous);
-            prepareMechanicGrant(event, playedCard, current, previous);
+            if (!signature?.blessing && !queueStatChange(setStats, true)) {
+                prepareStatBuffs(event, current, previous);
+            }
+            prepareMechanicGrant(event, playedCard, current, previous, signature);
             queueTransforms(AbilityInterpreter.battlecryTransforms(event, playedCard, previous, current), event.action.uid);
             prepareDiscard(event, playedCard, current, previous);
 
@@ -1437,7 +1614,7 @@ const GameAnimations = (() => {
         const defender = document.getElementById(targetuid);
         const destruction = AbilityInterpreter.combatDestructionDeathrattle(event, previous, current);
         if (destruction) {
-            prepareAttackEvent(event, destruction.intermediate, previous);
+            prepareAttackEvent(event, destruction.intermediate, previous, false);
             queueBoardDestruction(event, destruction, current, destruction.intermediate);
             return;
         }
@@ -1449,13 +1626,13 @@ const GameAnimations = (() => {
                 uid: sourceUID,
                 rect: document.getElementById(sourceUID)?.getBoundingClientRect()
             }));
-            prepareAttackEvent(event, blast.intermediate, previous);
+            prepareAttackEvent(event, blast.intermediate, previous, false);
             queueAreaDamage(event, blast.plan, current, blast.intermediate, blast.sourceUIDs[0], { waveOrigins });
         } else {
             const transform = attacker?.classList.contains("minion") && defender?.classList.contains("minion")
                 ? AbilityInterpreter.combatTransforms(event, previous, current) : null;
             if (transform) {
-                prepareAttackEvent(event, transform.intermediate, previous);
+                prepareAttackEvent(event, transform.intermediate, previous, false);
                 queueTransforms(transform.targets);
                 return;
             }
@@ -1466,10 +1643,17 @@ const GameAnimations = (() => {
     }
 
     function prepareHeroPower(event, current, previous) {
-        if (!previous || typeof event.from !== "string" || !event.from) return;
-        const side = event.from === current.opponent.username ? "enemy" : "friendly";
+        if (!previous || (!event.local && (typeof event.from !== "string" || !event.from))) return;
+        const side = !event.local && event.from === current.opponent.username ? "enemy" : "friendly";
         const buttonID = side === "enemy" ? "enemy-hero-power" : "hero-power";
         const caster = side === "enemy" ? current.opponent : current;
+        if (side === "friendly" && caster.heroClass === "DemonHunter") {
+            const lateEvent = felPowerPlayedWithoutEvent && !event.local &&
+                previous.heroPowerAlreadyUsed === true && current.heroPowerAlreadyUsed === true &&
+                !StateDiff.hasChanges(StateDiff.compare(previous, current));
+            felPowerPlayedWithoutEvent = Boolean(event.local);
+            if (lateEvent) return;
+        }
         const theme = heroPowerThemes.get(caster.heroClass) ?? "paladin";
         const summon = AbilityInterpreter.summoningHeroPower(event, previous, current, side, caster.heroClass);
         const spawnedUIDs = summon?.spawnedUID && !pendingSummons.has(summon.spawnedUID)
@@ -1508,9 +1692,10 @@ const GameAnimations = (() => {
                 }
                 return;
             }
-            if (power) queueAreaDamage(event, power, current, previous, buttonID);
-            if (!power && caster.heroClass === "Mage") {
-                enqueue("ARCANE_DISCHARGE", { buttonID, boardID: side === "friendly" ? "enemy-board" : "friendly-board" });
+            if (!power || !queueAreaDamage(event, power, current, previous, buttonID)) {
+                enqueue(caster.heroClass === "Mage" ? "ARCANE_DISCHARGE" : "FEL_DISCHARGE", {
+                    buttonID, boardID: side === "friendly" ? "enemy-board" : "friendly-board"
+                });
             }
             if (power?.leech) {
                 const { leech } = power;
@@ -1528,6 +1713,57 @@ const GameAnimations = (() => {
             queueAreaDamage(event, triggered.plan, current, areaBefore, sourceUID, {
                 precedingSummonUIDs: [...triggered.summonUIDs, ...otherSourceUIDs]
             });
+        }
+    }
+
+    function queueTerminalSacrifice(event, previous, hp = 0) {
+        if (terminalSacrificeQueued || previous?.yourTurn !== true || !(previous.hp > 0) ||
+            typeof SignatureCards === "undefined") return false;
+        const card = previous.hand.find(card => String(card.uid) === String(event.action.uid));
+        const signature = SignatureCards.get(card);
+        if (!signature?.terminalSacrifice || previous.hp > previous.opponent.board.length * signature.terminalSacrifice ||
+            (Number.isFinite(previous.mp) && previous.mp < card.cost)) return false;
+
+        terminalSacrificeQueued = true;
+        queueBoardDestruction(event, {
+            sourceUID: card.uid, sourceBoardID: "friendly-board", targetBoardID: "enemy-board",
+            destroyedCards: [], spawnedUIDs: [], variant: "fracture", signature, terminalWave: true,
+            selfDamage: { side: "friendly", before: previous.hp, after: hp, delta: hp - previous.hp, terminal: true }
+        }, previous, previous);
+        return true;
+    }
+
+    function prepareLocalResult(type, parameters, result, previous) {
+        if (!previous) return;
+        const latest = GameState.getCurrent();
+        const event = { local: true, action: { type, ...parameters } };
+        const played = type === "PLAY" && typeof SignatureCards !== "undefined"
+            ? previous.hand.find(card => String(card.uid) === String(parameters.uid)) : null;
+        const sacrifice = played && SignatureCards.get(played)?.terminalSacrifice;
+        if (sacrifice && result === "LAST_GAME_LOST" && (latest === previous || latest?.hp <= 0)) {
+            queueTerminalSacrifice(event, previous);
+            return;
+        }
+        if (!GameState.isValid(result) || result.stateCounter <= previous.stateCounter) return;
+
+        const lethalSacrifice = sacrifice && Number.isFinite(result.hp) && result.hp <= 0;
+        const spentFelCleave = type === "HERO_POWER" && previous.heroClass === "DemonHunter" &&
+            previous.yourTurn === true && previous.heroPowerAlreadyUsed !== true && result.heroPowerAlreadyUsed === true;
+        if (!lethalSacrifice && !spentFelCleave) return;
+
+        const oldIDs = new Set((previous.latestActions ?? []).map(action => String(action.id)));
+        if ((result.latestActions ?? []).some(action => !oldIDs.has(String(action.id)))) return;
+        event.id = `local-${type}-${result.stateCounter}`;
+        if (latest === previous) {
+            process(event, { ...result, latestActions: [event] }, previous);
+        } else if (latest?.stateCounter === result.stateCounter &&
+            !(latest.latestActions ?? []).some(action => !oldIDs.has(String(action.id)))) {
+            if (lethalSacrifice && latest.hp <= 0) queueTerminalSacrifice(event, previous, result.hp);
+            if (spentFelCleave) {
+                felPowerPlayedWithoutEvent = true;
+                enqueue("HERO_POWER", { buttonID: "hero-power", variant: "power-fel", spawnedUIDs: [] });
+                enqueue("FEL_DISCHARGE", { buttonID: "hero-power", boardID: "enemy-board" });
+            }
         }
     }
 
@@ -1847,6 +2083,11 @@ const GameAnimations = (() => {
     function playSummon(element, variant) {
         if (!element?.isConnected) return;
 
+        if (pendingSignatureArrivals.has(String(element.id))) {
+            element.classList.add("signature-arrival-pending");
+            return;
+        }
+
         playSummonEffects(element, variant);
 
         const animation = element.animate([
@@ -2063,6 +2304,11 @@ const GameAnimations = (() => {
         AnimationQueue.register("ARCANE_DISCHARGE", ({ buttonID, boardID }) =>
             playArcaneMissile(document.getElementById(buttonID), document.getElementById(boardID), 0, false)
         );
+        AnimationQueue.register("FEL_DISCHARGE", ({ buttonID, boardID }) => {
+            const source = document.getElementById(buttonID);
+            const row = document.getElementById(boardID);
+            return Promise.all([0, 1].map(index => playFelBlade(source, row, index, true, false)));
+        });
         AnimationQueue.register("TRANSFORM", playTransforms);
 
         AnimationQueue.register("AREA_DAMAGE", playAreaDamage);
@@ -2073,6 +2319,7 @@ const GameAnimations = (() => {
         AnimationQueue.register("SILENCE", playSilence);
 
         AnimationQueue.register("SPAWN_BATTLECRY", playSpawnBattlecry);
+        AnimationQueue.register("SIGNATURE_TURN_SUMMON", playSignatureTurnSummon);
         AnimationQueue.register("DEATHRATTLE_SUMMON", materializeSummons);
 
         AnimationQueue.register("HERO_BATTLECRY", playHeroBattlecry);
@@ -2084,6 +2331,7 @@ const GameAnimations = (() => {
         process,
         renderMana,
         prepareTurnDraws,
+        prepareLocalResult,
         isCardDrawPending: (side, key) => pendingCardDraws[side].has(key),
         queueOpponentFinisher,
         getDisplayedHealth,

@@ -329,8 +329,8 @@ const AnimationEffects = (() => {
         return playPowerProjectile(source, target, index, "arcane-missile", false, impact);
     }
 
-    async function playFelBlade(source, target, index, converging) {
-        return playPowerProjectile(source, target, index, "fel-blade", converging);
+    async function playFelBlade(source, target, index, converging, impact = true) {
+        return playPowerProjectile(source, target, index, "fel-blade", converging, impact);
     }
 
     async function playPowerProjectile(source, target, index, style, converging = false, impact = true) {

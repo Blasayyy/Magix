@@ -30,6 +30,7 @@
         <script src="javascript/mana-display.js"></script>
         <script src="javascript/animations/queue.js"></script>
         <script src="javascript/animations/effects.js"></script>
+        <script src="javascript/animations/signature-cards.js"></script>
         <script src="javascript/animations/combat.js"></script>
         <script src="javascript/animations.js"></script>
         <script src="javascript/hero-power-tooltip.js"></script>

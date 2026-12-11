@@ -24,7 +24,7 @@ function snapshot(changes = {}) {
     };
 }
 
-function loadClient({ failTransfer = false } = {}) {
+function loadClient({ failTransfer = false, blessing } = {}) {
     const targets = new Map();
     const indicators = [];
     const errors = [];
@@ -33,7 +33,8 @@ function loadClient({ failTransfer = false } = {}) {
     const context = vm.createContext({
         console: { log() {}, warn: message => errors.push(message), error: (...args) => errors.push(args) },
         setTimeout: setImmediate,
-        document: { getElementById: uid => targets.get(String(uid)) },
+        document: { getElementById: uid => targets.get(String(uid)), querySelector: () => null },
+        SignatureCards: { get: card => card?.id === 24 && blessing ? { blessing, shieldBuff: { attack: 3, health: 3 } } : null },
         BoardRenderer: {
             updateStats(_element, card) {
                 refreshed.push([
@@ -157,10 +158,14 @@ async function playSnapshots(previous, current, targetUID, options) {
         AnimationOverrides.getDisplayedHealth(card.uid, card.hp)
     ];
     let firstRenderStats;
-    targets.set(String(card.uid), { isConnected: true, querySelector: () => null });
+    const element = uid => ({
+        id: String(uid), isConnected: true, querySelector: () => null, closest: () => null,
+        classList: { contains: () => false, remove() {} }
+    });
+    targets.set(String(card.uid), element(card.uid));
     const playEvent = current.latestActions.find(event => event.action.type === "PLAY");
     if (playEvent && !targets.has(String(playEvent.action.uid))) {
-        targets.set(String(playEvent.action.uid), { isConnected: true, querySelector: () => null });
+        targets.set(String(playEvent.action.uid), element(playEvent.action.uid));
     }
 
     GameEvents.subscribe(GameAnimations.process);
@@ -171,7 +176,7 @@ async function playSnapshots(previous, current, targetUID, options) {
     assert.equal(GameState.update(previous), true);
     assert.equal(GameState.update(current), true);
     await GameAnimations.waitUntilIdle();
-    assert.equal(errors.length, options?.failTransfer ? 1 : 0);
+    assert.equal(errors.length, options?.failTransfer || options?.failBlessing ? 1 : 0);
     return { ...client, firstRenderStats, finalStats: displayedStats() };
 }
 
@@ -276,4 +281,72 @@ test("a failed set-stat transfer still refreshes the latest attack and HP", asyn
     assert.deepEqual(result.finalStats, [3, 3]);
     assert.deepEqual(result.refreshed, [[3, 3]]);
     assert.equal(result.indicators.length, 0);
+});
+
+function blessingSnapshots({ enemy = false, selfBuff = false, empty = false, batch = false, currentHealthOnly = false } = {}) {
+    const source = minion(1, { id: 24, mechanics: ["Divine Shield", "Battlecry: Give your Divine Shield minions +3/+3."] });
+    const shielded = minion(2, { hp: 1, mechanics: ["Divine Shield ×2"] });
+    const ordinary = minion(3);
+    const unrelatedChange = minion(4, { mechanics: ["Divine Shield"] });
+    const buff = card => ({ ...card, atk: card.atk + 3, hp: card.hp + 3, baseHP: card.baseHP + (currentHealthOnly ? 0 : 3) });
+    const event = enemy ? { ...play, from: "opponent" } : play;
+    const oldRow = empty ? [] : [shielded, ordinary, unrelatedChange];
+    const newRow = empty ? [] : [buff(shielded), buff(ordinary), { ...unrelatedChange, atk: 2 }];
+    newRow.push(selfBuff ? buff(source) : source);
+    const previous = snapshot(enemy ? { opponent: { username: "opponent", board: oldRow } } :
+        { board: oldRow, hand: [source] });
+    const current = snapshot({
+        stateCounter: 2, latestActions: batch ? [event, endTurn(2)] : [event],
+        ...(enemy ? { opponent: { username: "opponent", board: newRow } } : { board: newRow })
+    });
+    return [previous, current];
+}
+
+test("Lightbringer uses observed shielded +3/+3 and includes self only with a known before value", () => {
+    const { AbilityInterpreter } = loadClient();
+    for (const [options, expected] of [
+        [{}, [2]], [{ selfBuff: true }, [2, 1]], [{ enemy: true, selfBuff: true }, [2]],
+        [{ empty: true }, []], [{ batch: true, selfBuff: true }, []], [{ currentHealthOnly: true, selfBuff: true }, [2, 1]]
+    ]) {
+        const [previous, current] = blessingSnapshots(options);
+        const plan = AbilityInterpreter.divineShieldStatBuffs(current.latestActions[0], previous, current, { attack: 3, health: 3 });
+        assert.deepEqual(Array.from(plan, entry => entry.card.uid), expected);
+    }
+});
+
+test("Lightbringer keeps stats held until the custom impact and suppresses generic transfers", async () => {
+    let impacts;
+    const snapshots = blessingSnapshots({ enemy: true, currentHealthOnly: true });
+    snapshots[1].opponent.board.at(-1).mechanics = ["Divine Shield", "Battlecry: Give +3/+3 to your minions with a Divine Shield."];
+    const result = await playSnapshots(...snapshots, 2, {
+        async blessing(source, reveal, targets) {
+            reveal();
+            impacts = [source.id, ...targets.map(({ element }) => element.id)];
+            targets[0].impact();
+            targets[0].impact();
+        }
+    });
+    assert.deepEqual(impacts, ["1", "2"]);
+    assert.deepEqual(result.firstRenderStats, [1, 1]);
+    assert.deepEqual(result.finalStats, [4, 4]);
+    assert.deepEqual(result.transfers, []);
+    assert.deepEqual(result.indicators.map(indicator => indicator[4]), ["+3/+3"]);
+});
+
+test("Lightbringer still enters with zero targets and restores remaining stats after a visual failure", async () => {
+    let targetCount;
+    const empty = await playSnapshots(...blessingSnapshots({ empty: true }), 1, {
+        blessing(_source, reveal, targets) { reveal(); targetCount = targets.length; }
+    });
+    assert.equal(targetCount, 0);
+    assert.equal(empty.indicators.length, 0);
+
+    const failure = await playSnapshots(...blessingSnapshots(), 2, {
+        failBlessing: true,
+        blessing() { throw new Error("blessing failed"); }
+    });
+    assert.deepEqual(failure.firstRenderStats, [1, 1]);
+    assert.deepEqual(failure.finalStats, [4, 4]);
+    assert.deepEqual(failure.transfers, [undefined]);
+    assert.equal(failure.indicators.length, 1);
 });

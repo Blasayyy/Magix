@@ -2,6 +2,12 @@ const CardCatalog = (() => {
 
     // Unique card identities, indexed by definition ID
     const cards = {
+        24: { name: "Adrian the Lightbringer" },
+        40: { name: "Anthony the Devourer" },
+        41: { name: "Sheriff Bilie" },
+        49: { name: "Tonton Cristou" },
+        54: { name: "Daddy Ranch" },
+        97: { name: "Louis Cannabis" },
         // 1: { name: "Ironshield Vanguard" },
         // 79: { name: "Arcane Conjurer" }
     };

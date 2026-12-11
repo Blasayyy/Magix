@@ -28,7 +28,7 @@ function snapshots(before, after, { enemy = false, batch = false, mixed = false 
     return { event, previous, current };
 }
 
-function loadClient({ failFire = false, realCombat = false, failPowerTransfer = false, failArcane = false } = {}) {
+function loadClient({ failFire = false, realCombat = false, failPowerTransfer = false, failArcane = false, signature } = {}) {
     const elements = new Map(["friendly-hero", "enemy-hero", "friendly-hp", "enemy-hp", "hero-power", "enemy-hero-power", "friendly-board", "enemy-board"]
         .map(id => [id, { id, isConnected: true, getBoundingClientRect: () => ({ left: 0, top: 0, width: 10, height: 10 }) }]));
     const visuals = [];
@@ -88,6 +88,7 @@ function loadClient({ failFire = false, realCombat = false, failPowerTransfer = 
             })
         },
         AnimationCombat: { create: () => ({}) },
+        SignatureCards: { get: card => card?.id === 40 ? signature : null },
         CardRenderer: {
             create(card) {
                 const reveal = createMinion(card, "enemy");
@@ -164,9 +165,86 @@ function loadClient({ failFire = false, realCombat = false, failPowerTransfer = 
         const filename = path.join(__dirname, "..", "javascript", script);
         vm.runInContext(fs.readFileSync(filename, "utf8"), context, { filename });
     }
-    const modules = vm.runInContext("({ GameState, GameEvents, GameAnimations, AbilityInterpreter })", context);
+    const modules = vm.runInContext("({ GameState, GameEvents, GameAnimations, AbilityInterpreter, AnimationOverrides })", context);
     return { ...modules, addMinion, elements, visuals, areaEffects, errors, powerEffects };
 }
+
+function devourSnapshots({ enemy = false, noBuff = false, silenced = false, protectedTarget = false, mutualDeath = false,
+    heroTarget = false, batch = false, currentHPOnly = false } = {}) {
+    const anthony = { ...minion(1, 5, silenced ? [] : ["Charge", "After killing a minion, gain +1/+2"]), id: 40, atk: 4 };
+    const otherAnthony = { ...anthony, uid: 4 };
+    const victim = { ...minion(2, 3, protectedTarget ? [shield] : [summon]), atk: mutualDeath ? 5 : 2 };
+    const token = minion(3, 2);
+    const event = { id: 1, from: enemy ? "opponent" : "player",
+        action: { type: "ATTACK", uid: 1, targetuid: heroTarget ? 0 : 2 } };
+    const previousOwn = [anthony, otherAnthony];
+    const previousOther = heroTarget ? [] : [victim];
+    const after = { ...anthony, atk: noBuff ? 4 : 5, hp: noBuff ? 3 : 5, baseHP: noBuff || currentHPOnly ? 5 : 7 };
+    const currentOwn = mutualDeath ? [otherAnthony] : [after, otherAnthony];
+    const currentOther = heroTarget ? [] : protectedTarget ? [{ ...victim, mechanics: [] }] : [token];
+    const previous = {
+        stateCounter: 1, hp: 20, hand: [], board: enemy ? previousOther : previousOwn, latestActions: [],
+        opponent: { username: "opponent", hp: 20, board: enemy ? previousOwn : previousOther }
+    };
+    const current = {
+        ...previous, stateCounter: 2, board: enemy ? currentOther : currentOwn,
+        latestActions: batch ? [event, { id: 2, action: { type: "END_TURN" } }] : [event],
+        opponent: { ...previous.opponent, board: enemy ? currentOwn : currentOther }
+    };
+    return { event, previous, current, token };
+}
+
+const killBuff = { attack: 1, health: 2 };
+
+test("Soul Devour requires the attacking UID's confirmed kill and growth", () => {
+    const { AbilityInterpreter } = loadClient();
+    for (const options of [{}, { enemy: true }, { currentHPOnly: true }]) {
+        const { event, previous, current } = devourSnapshots(options);
+        const plan = AbilityInterpreter.killStatBuff(event, previous, current, killBuff);
+        assert.deepEqual([plan.after.uid, plan.impactHP, plan.attackGain, plan.healthGain], [1, 3, 1, 2]);
+    }
+    for (const condition of ["noBuff", "silenced", "protectedTarget", "mutualDeath", "heroTarget", "batch"]) {
+        const { event, previous, current } = devourSnapshots({ [condition]: true });
+        assert.equal(AbilityInterpreter.killStatBuff(event, previous, current, killBuff), null, condition);
+    }
+});
+
+test("Soul Devour holds Anthony's stats through the hit and releases them before Deathrattle summoning", async () => {
+    for (const fail of [false, true]) {
+        const { event, previous, current, token } = devourSnapshots({ enemy: fail });
+        const signature = {
+            killBuff,
+            attack() { return { impact() { client.visuals.push(["fel strike"]); }, cleanup() {} }; },
+            async consume(attacker, _origin, impact) {
+                client.visuals.push(["soul", attacker.id, stats(), client.elements.get("2").isConnected]);
+                if (fail) throw new Error("optional visual failed");
+                impact();
+            }
+        };
+        const client = loadClient({ realCombat: true, signature });
+        const { GameState, GameEvents, GameAnimations, AnimationOverrides, addMinion, visuals, errors } = client;
+        const stats = () => [AnimationOverrides.getDisplayedAttack(1, 5), AnimationOverrides.getDisplayedHealth(1, 5)];
+        previous.board.forEach(card => addMinion(card, "friendly"));
+        previous.opponent.board.forEach(card => addMinion(card, "enemy"));
+        let atRender;
+        GameEvents.subscribe(GameAnimations.process);
+        GameState.subscribe(GameEvents.process);
+        GameState.subscribe(state => {
+            if (state !== current) return;
+            atRender = [stats(), GameAnimations.isSummonPending(token.uid)];
+            addMinion(token, event.from === "opponent" ? "friendly" : "enemy");
+        });
+        GameState.update(previous);
+        GameState.update(current);
+        await GameAnimations.waitUntilIdle();
+        assert.deepEqual(atRender, [[4, 5], true]);
+        assert.deepEqual(visuals.filter(([type]) => ["fel strike", "removed", "soul", "label", "summoned"].includes(type)), [
+            ["fel strike"], ["removed", "2"], ["soul", "1", [4, 3], false], ["label", "1", "+1/+2"], ["summoned", "3"]
+        ]);
+        assert.deepEqual(stats(), [5, 5]);
+        assert.equal(errors.length, fail ? 1 : 0);
+    }
+});
 
 test("area damage attributes observed HP loss, shield loss and compatible lethal damage", () => {
     const { AbilityInterpreter } = loadClient();
@@ -1080,6 +1158,31 @@ test("Fel Cleave preserves a separate after-Hero-Power area trigger", async () =
     assert.deepEqual(visuals.slice(0, 2), [["damage", "3", 1], ["damage", "5", 1]]);
     assert.deepEqual(areaEffects, [["fire", "3"], ["fire", "4"], ["fire", "5"], ["fire", "enemy-hero"]]);
     assert.deepEqual(errors, []);
+});
+
+test("confirmed Fel Cleave still shows blades when a snapshot cannot identify their targets", async () => {
+    for (const omittedAction of [false, true]) {
+        const { GameState, GameEvents, GameAnimations, powerEffects, visuals, errors } = loadClient();
+        const { previous, current } = mageSnapshots({ before: [], after: [], heroHP: [20, 19] });
+        previous.heroClass = current.heroClass = "DemonHunter";
+        previous.yourTurn = current.yourTurn = true;
+        previous.heroPowerAlreadyUsed = false;
+        current.heroPowerAlreadyUsed = true;
+        if (omittedAction) current.latestActions = [];
+        GameEvents.subscribe(GameAnimations.process);
+        GameState.subscribe(GameEvents.process);
+        GameState.update(previous);
+        if (omittedAction) GameAnimations.prepareLocalResult("HERO_POWER", {}, current, previous);
+        GameState.update(current);
+        await GameAnimations.waitUntilIdle();
+        assert.deepEqual(powerEffects, [
+            ["charge", "hero-power", "power-fel"],
+            ["blade", "hero-power", "enemy-board", 0, true],
+            ["blade", "hero-power", "enemy-board", 1, true]
+        ]);
+        assert.deepEqual(visuals, []);
+        assert.deepEqual(errors, []);
+    }
 });
 
 test("a confused attacker plays its pull and attacks from the new slot even in one snapshot", async () => {

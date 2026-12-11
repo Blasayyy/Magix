@@ -58,6 +58,13 @@ const GameAPI = (() => {
             }
 
             const result = await response.json();
+            try {
+                if (typeof GameAnimations !== "undefined") {
+                    GameAnimations.prepareLocalResult?.(type, parameters, result, previousState);
+                }
+            } catch (error) {
+                console.warn("[GameAPI] Action presentation failed:", error);
+            }
 
             // Immediately synchronize the updated game state
             if (GameState.isValid(result)) {
@@ -110,6 +117,7 @@ const GameAPI = (() => {
     }
 
     return {
-        sendAction
+        sendAction,
+        waitForAction: () => actionInProgress
     };
 })();

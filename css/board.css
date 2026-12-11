@@ -962,7 +962,7 @@
 
     background-image: var(--card-portrait);
     background-size: cover;
-    background-position: center;
+    background-position: var(--card-portrait-position, center);
     background-repeat: no-repeat;
 
     clip-path: ellipse(47% 48% at 50% 50%);
@@ -976,6 +976,727 @@
 .game-container .card.minion.has-taunt::before {
     width: 69%;
     height: 77%;
+}
+
+.signature-portrait--phoenix {
+    position: absolute;
+    inset: 16% 23% 17%;
+    border-radius: 50%;
+    box-shadow: inset 0 0 1cqh #ff8c3066;
+    opacity: .58;
+    pointer-events: none;
+    animation: phoenix-portrait-glow 4.6s ease-in-out infinite alternate;
+}
+
+.signature-portrait--phoenix::before,
+.signature-portrait--phoenix::after {
+    content: "";
+    position: absolute;
+    left: 30%;
+    bottom: 13%;
+    width: .34cqh;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: #ffb660;
+    box-shadow: 0 0 .5cqh #ff7428;
+    opacity: 0;
+    animation: phoenix-portrait-ember 4.2s linear infinite;
+}
+
+.signature-portrait--phoenix::after {
+    left: 71%;
+    animation-delay: -2.3s;
+    animation-duration: 5.1s;
+}
+
+@keyframes phoenix-portrait-glow {
+    to { opacity: .26; }
+}
+
+@keyframes phoenix-portrait-ember {
+    0%, 68%, 100% { opacity: 0; }
+    70% { opacity: .65; transform: translate(0, 0); }
+    98%, 100% { transform: translate(.5cqh, -3cqh); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .signature-portrait--phoenix,
+    .signature-portrait--phoenix::before,
+    .signature-portrait--phoenix::after {
+        animation: none;
+    }
+}
+
+.signature-effects {
+    position: absolute;
+    inset: 0;
+    z-index: 1400;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.signature-effects > div {
+    position: absolute;
+}
+
+.phoenix-aura {
+    border-radius: 50%;
+    background: radial-gradient(ellipse, #ffdb80b0, #ff7a23b0 28%, #d4371677 46%, transparent 72%);
+}
+
+.phoenix-spark {
+    border-radius: 50%;
+    background: #ffe69d;
+    box-shadow: 0 0 .7cqh #ff923d;
+}
+
+.phoenix-wing {
+    position: absolute;
+    right: 50%;
+    width: 50%;
+    height: 100%;
+    background: radial-gradient(ellipse at 85% 62%, #fff1b4 3%, #ffc04d 26%, #ff7624 51%, #b92616 83%);
+    clip-path: polygon(100% 74%, 87% 47%, 70% 33%, 46% 22%, 23% 12%, 1% 0,
+        11% 23%, 25% 38%, 13% 33%, 25% 51%, 42% 62%, 29% 58%, 44% 74%,
+        61% 82%, 49% 80%, 65% 92%, 83% 96%, 94% 88%);
+}
+
+.phoenix-wing--right {
+    right: auto;
+    left: 50%;
+    transform: scaleX(-1);
+}
+
+.phoenix-wave {
+    border-radius: 50%;
+    background: radial-gradient(ellipse, #fff3b5 0%, #ffbe55e8 21%, #ff601fd9 44%, #a9211470 60%, transparent 73%);
+}
+
+.signature-arrival-pending {
+    visibility: hidden;
+}
+
+.signature-portrait--lightbringer {
+    position: absolute;
+    inset: 16% 25% 19%;
+    border-radius: 50%;
+    background: radial-gradient(ellipse at 50% 84%, #ffd6863d, transparent 75%);
+    pointer-events: none;
+}
+
+.signature-portrait--lightbringer::before,
+.signature-portrait--lightbringer::after {
+    content: "";
+    position: absolute;
+    left: 27%;
+    bottom: 27%;
+    width: .36cqh;
+    aspect-ratio: 1;
+    transform: rotate(45deg);
+    background: #b8edff;
+    box-shadow: 0 0 .64cqh #63b9ff;
+    opacity: 0;
+    animation: lightbringer-portrait-mote 4.7s ease-out infinite;
+}
+
+.signature-portrait--lightbringer::after {
+    left: 70%;
+    animation-duration: 5.3s;
+    animation-delay: -2.6s;
+}
+
+@keyframes lightbringer-portrait-mote {
+    0%, 69%, 100% { opacity: 0; }
+    73% { opacity: .85; translate: 0 0; }
+    98%, 100% { translate: .5cqh -1.7cqh; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .signature-portrait--lightbringer::before,
+    .signature-portrait--lightbringer::after {
+        animation: none;
+    }
+}
+
+.lightbringer-pillar {
+    transform: translate(-50%, -100%);
+    background:
+        linear-gradient(90deg, transparent, #87bbff63 20%, #ffcf76bc 40%, #fffbe6 50%, #ffd974b3 60%, #87bbff63 80%, transparent),
+        linear-gradient(180deg, transparent, #fff4c47a);
+    mask-image: linear-gradient(transparent, #000 28%, #000 83%, transparent);
+}
+
+.lightbringer-circle {
+    box-sizing: border-box;
+    border: .3cqh solid #ffe6a3;
+    border-radius: 50%;
+    box-shadow: 0 0 1.6cqh #ffb658af, inset 0 0 1.3cqh #ffc2828c;
+    color: #fff2b5;
+}
+
+.lightbringer-circle::before {
+    content: "";
+    position: absolute;
+    inset: 15%;
+    border: .22cqh double #ffdc8ccf;
+    border-radius: 50%;
+}
+
+.lightbringer-circle span {
+    position: absolute;
+    inset: 1%;
+    text-align: center;
+    font: 2.2cqh / 1 Georgia, serif;
+    text-shadow: 0 0 .6cqh #ffa745;
+    transform: rotate(var(--rune-angle));
+}
+
+.lightbringer-wave {
+    border-radius: 50%;
+    background: radial-gradient(ellipse, #fff1c9bf, #f9ca6590 22%, #6fb9fc72 36%, transparent 70%);
+}
+
+.lightbringer-rays {
+    transform: translate(-50%, -50%);
+    background: linear-gradient(0deg, transparent, #74baff66 28%, #fff3b7bf 54%, transparent);
+    clip-path: polygon(37% 100%, 12% 10%, 43% 36%, 49% 0, 57% 36%, 89% 13%, 63% 100%);
+}
+
+.lightbringer-mote {
+    border-radius: 50%;
+    background: #fff4ba;
+    box-shadow: 0 0 .7cqh #ffca63;
+}
+
+.lightbringer-mote--blue {
+    background: #c6edff;
+    box-shadow: 0 0 .7cqh #6abdff;
+}
+
+.signature-portrait--devourer {
+    position: absolute;
+    inset: 22% 26% 19%;
+    border-radius: 50%;
+    background: radial-gradient(ellipse at 54% 82%, #a4ff5d22, #0c0c1644 52%, transparent 74%);
+    pointer-events: none;
+}
+
+.signature-portrait--devourer::before,
+.signature-portrait--devourer::after {
+    content: "";
+    position: absolute;
+    bottom: 9%;
+    left: 25%;
+    width: .38cqh;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: #c1ff62;
+    box-shadow: 0 0 .6cqh #61f637;
+    opacity: 0;
+    animation: devourer-mote 4.8s ease-out infinite;
+}
+
+.signature-portrait--devourer::after {
+    left: 64%;
+    width: 1.45cqh;
+    background: radial-gradient(circle, #26182cba, #14101fab 43%, transparent 72%);
+    box-shadow: none;
+    animation-delay: -1.8s;
+    animation-duration: 5.9s;
+}
+
+@keyframes devourer-mote {
+    0%, 64%, 100% { opacity: 0; }
+    72% { opacity: .75; translate: 0 0; }
+    100% { translate: -.7cqh -2.6cqh; scale: 1.5; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .signature-portrait--devourer::before,
+    .signature-portrait--devourer::after { animation: none; }
+}
+
+.devourer-portal {
+    border-radius: 50%;
+    background: radial-gradient(ellipse, #140d28 22%, #19142d 38%, #597522 61%, #d7ff62 69%, transparent 74%);
+    box-shadow: 0 0 1.7cqh #69ff52b0;
+}
+
+.devourer-portal::before,
+.devourer-portal::after {
+    content: "";
+    position: absolute;
+    inset: 4%;
+    border-radius: 50%;
+    background: repeating-conic-gradient(from 14deg, #e6ff8b 0deg 2deg, transparent 2deg 19deg);
+    mask-image: radial-gradient(transparent 61%, black 63% 69%, transparent 71%);
+}
+
+.devourer-portal::after {
+    inset: 16%;
+    rotate: 19deg;
+    opacity: .7;
+}
+
+.devourer-flame {
+    background: linear-gradient(0deg, #efffa8, #88ff3bd9 28%, #19bb5377 63%, transparent);
+    clip-path: polygon(7% 100%, 13% 63%, 26% 73%, 20% 31%, 37% 50%, 43% 10%, 52% 43%,
+        67% 0, 63% 48%, 81% 29%, 76% 68%, 92% 53%, 97% 100%);
+}
+
+.devourer-smoke {
+    border-radius: 50%;
+    background: radial-gradient(ellipse at 55% 60%, #100d18, #241632d6 41%, #1a142866 58%, transparent 71%);
+}
+
+.devourer-spark {
+    border-radius: 50%;
+    background: #e4ff8c;
+    box-shadow: 0 0 .75cqh #6cff42;
+}
+
+.devourer-blade {
+    background: url("../images/fel-blade.webp") center / contain no-repeat;
+}
+
+.devourer-trail {
+    border-radius: 70% 25% 55% 40%;
+    background: linear-gradient(90deg, transparent, #2b1b47a8 23%, #52e069c9 68%, #d7ff95);
+    mask-image: radial-gradient(ellipse, black 20%, transparent 73%);
+}
+
+.devourer-soul,
+.devourer-wisp {
+    border-radius: 50%;
+    background: radial-gradient(ellipse, #ecffd3 7%, #b9ff54 20%, #24e466b0 42%, #4b248a92 58%, transparent 72%);
+}
+
+.devourer-soul::before {
+    content: "";
+    position: absolute;
+    inset: 8%;
+    border-radius: 45% 70%;
+    border-left: .3cqh solid #d2ff83;
+    border-bottom: .2cqh solid #53f36599;
+    transform: rotate(35deg);
+}
+
+.devourer-absorb {
+    border-radius: 50%;
+    background: radial-gradient(ellipse, #f1ffbf80 8%, #82ff4877 26%, transparent 48%, #70ff45d9 52%, transparent 61%);
+}
+
+.game-container .buff-indicator--soul-devour {
+    color: #cdff9b;
+    -webkit-text-stroke-color: #23482b;
+    text-shadow: 0 0 .9cqh #60f461, 0 .3cqh .5cqh #170c24;
+}
+
+.herbal-leaf,
+.signature-portrait--herbalist::after {
+    background: linear-gradient(145deg, #efff9c, #98e35c 42%, #51894d 75%, #7b5697);
+    clip-path: polygon(49% 0, 57% 23%, 54% 42%, 73% 14%, 81% 10%, 77% 31%, 63% 53%,
+        89% 37%, 98% 36%, 88% 53%, 64% 67%, 91% 63%, 97% 67%, 76% 77%, 55% 78%,
+        51% 100%, 45% 100%, 47% 78%, 24% 77%, 3% 67%, 9% 63%, 36% 67%, 12% 53%,
+        2% 36%, 11% 37%, 37% 53%, 23% 31%, 19% 10%, 27% 14%, 46% 42%, 42% 23%);
+}
+
+.signature-portrait--herbalist {
+    position: absolute;
+    inset: 18% 23% 15%;
+    pointer-events: none;
+}
+
+.signature-portrait--herbalist::before,
+.signature-portrait--herbalist::after {
+    content: "";
+    position: absolute;
+    left: 32%;
+    bottom: 6%;
+    width: 30%;
+    aspect-ratio: 1;
+    opacity: 0;
+    animation: herbal-portrait-drift 6.7s ease-out infinite;
+}
+
+.signature-portrait--herbalist::before {
+    background:
+        radial-gradient(circle at 31% 42%, #e7ff9eb0 2%, transparent 8%),
+        radial-gradient(circle at 67% 30%, #cfff81a0 2%, transparent 7%),
+        radial-gradient(ellipse, #f6ffe498 7%, #b0cd9c60 39%, transparent 72%);
+}
+
+.signature-portrait--herbalist::after {
+    left: 69%;
+    width: 11%;
+    animation-delay: -2.1s;
+    animation-duration: 8.1s;
+}
+
+@keyframes herbal-portrait-drift {
+    0%, 70%, 100% { opacity: 0; }
+    76% { opacity: .67; transform: translate(0, 0) rotate(-12deg) scale(.8); }
+    100% { transform: translate(.8cqh, -3.3cqh) rotate(26deg) scale(1.26); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .signature-portrait--herbalist::before,
+    .signature-portrait--herbalist::after { animation: none; }
+}
+
+.herbal-runes {
+    box-sizing: border-box;
+    border: .25cqh double #ddf0ac;
+    border-radius: 50%;
+    outline: .13cqh solid #9274a7;
+    outline-offset: .48cqh;
+    box-shadow: 0 0 1.1cqh #c1f587a3;
+    color: #efffc4;
+}
+
+.herbal-runes span {
+    position: absolute;
+    inset: 3%;
+    text-align: center;
+    font: bold 2.7cqh / 1 Georgia, serif;
+    transform: rotate(var(--rune-angle));
+}
+
+.herbal-smoke {
+    border-radius: 50%;
+    background:
+        radial-gradient(ellipse at 31% 51%, #efffe4da, #d6edb694 29%, transparent 54%),
+        radial-gradient(ellipse at 65% 39%, #f7ffe7ed, #cbe9a8a3 26%, transparent 58%),
+        radial-gradient(ellipse at 52% 67%, #dfe8d7c2, #b29acb72 36%, transparent 63%);
+}
+
+.herbal-rolling-cloud::before,
+.herbal-rolling-cloud::after {
+    content: "";
+    position: absolute;
+    inset: 2% 13%;
+    border-radius: 50%;
+    background: radial-gradient(ellipse at 62% 36%, #ffffecaa, #c4efaa82 32%, transparent 65%);
+    animation: herbal-roll .85s ease-in-out infinite alternate;
+}
+
+.herbal-rolling-cloud::after {
+    inset: 10% 0;
+    animation-delay: -.4s;
+    animation-direction: alternate-reverse;
+}
+
+.herbal-rolling-cloud > .herbal-leaf {
+    position: absolute;
+    left: calc(27% + var(--leaf-index) * 21%);
+    top: calc(30% + var(--leaf-index) * 8%);
+    width: 10%;
+    aspect-ratio: 1;
+    animation: herbal-roll .68s ease-in-out calc(var(--leaf-index) * -.14s) infinite alternate;
+}
+
+@keyframes herbal-roll {
+    from { transform: translate(-18%, 10%) rotate(-24deg) scale(.85); }
+    to { transform: translate(16%, -14%) rotate(47deg) scale(1.13); }
+}
+
+.herbal-confusion-haze {
+    transform: translate(-50%, -50%);
+    border-radius: 53% 47% 61% 39%;
+    background:
+        radial-gradient(ellipse at 20% 60%, #c8ff8db5, transparent 64%),
+        radial-gradient(ellipse at 70% 42%, #bc7de0c4, transparent 65%);
+}
+
+.herbal-dizzy {
+    color: #fff1a5;
+    font: bold 3.4cqh / 1 Georgia, serif;
+    text-align: center;
+    text-shadow: 0 .12cqh #653d7b, 0 0 .7cqh #f9d05f;
+}
+
+.signature-portrait--grove {
+    position: absolute;
+    inset: 19% 25% 15%;
+    border-radius: 45%;
+    background:
+        radial-gradient(ellipse at 24% 94%, transparent 25%, #6a832c87 28% 32%, transparent 36%) left bottom / 52% 29% no-repeat,
+        radial-gradient(ellipse at 65% 94%, transparent 25%, #41654299 28% 33%, transparent 37%) right bottom / 55% 33% no-repeat;
+    pointer-events: none;
+}
+
+.signature-portrait--grove::before,
+.signature-portrait--grove::after {
+    content: "";
+    position: absolute;
+    bottom: 8%;
+    left: 29%;
+    width: .58cqh;
+    aspect-ratio: 1;
+    border-radius: 85% 5% 85% 5%;
+    background: #bfed7e;
+    opacity: 0;
+    animation: grove-portrait-drift 6.1s ease-out infinite;
+}
+
+.signature-portrait--grove::after {
+    left: 70%;
+    width: .48cqh;
+    border-radius: 50%;
+    background: #ffec9f;
+    box-shadow: .65cqh -.5cqh .24cqh -.05cqh #a9d9ff, 0 0 .5cqh #ffdd73;
+    animation-duration: 5.3s;
+    animation-delay: -3s;
+}
+
+@keyframes grove-portrait-drift {
+    0%, 64%, 100% { opacity: 0; }
+    71% { opacity: .8; transform: translate(0, 0) rotate(-20deg); }
+    100% { transform: translate(.8cqh, -2.8cqh) rotate(65deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .signature-portrait--grove::before,
+    .signature-portrait--grove::after { animation: none; }
+}
+
+.grove-ring {
+    box-sizing: border-box;
+    border: .22cqh dashed #b9df84;
+    border-radius: 50%;
+    box-shadow: inset 0 0 1.25cqh #74be7fa3, 0 0 1.1cqh #8eceff66;
+    background: radial-gradient(circle, #72aeba30, #5f8c4080 60%, transparent 73%);
+}
+
+.grove-roots,
+.grove-spirit {
+    transform: translate(-50%, -50%);
+}
+
+.grove-roots svg,
+.grove-spirit svg {
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+.grove-roots path {
+    fill: none;
+    stroke: #acb465;
+    stroke-width: 2.7;
+    stroke-linecap: round;
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+}
+
+.grove-roots path:nth-child(2) { stroke: #81974c; }
+.grove-roots path:nth-child(3) { stroke: #8bd6a2; }
+
+.grove-spirit path {
+    fill: #a4dcff5c;
+    stroke: #c9ebff;
+    stroke-width: 1.4;
+}
+
+.grove-moon {
+    border-radius: 50%;
+    box-shadow: inset -.8cqh -.47cqh #bcf2ff, .27cqh .37cqh .9cqh #65b6fc94;
+}
+
+.grove-leaf {
+    border-radius: 80% 8% 80% 8%;
+    background: linear-gradient(135deg, #edffa7 5%, #86ce69 48%, #316a38);
+}
+
+.grove-firefly {
+    border-radius: 50%;
+    background: #fff0a3;
+    box-shadow: 0 0 .72cqh #f5c955;
+}
+
+.grove-stream,
+.grove-bloom {
+    border-radius: 50%;
+    background: radial-gradient(ellipse, #f3ffb8d6, #7cdc82ab 27%, #75bbef90 44%, transparent 72%);
+}
+
+.grove-bloom {
+    background: radial-gradient(ellipse, #caef9cc9, #82da8e80 37%, transparent 58%, #9ddbf3a1 65%, transparent 72%);
+}
+
+.signature-portrait--sheriff {
+    position: absolute;
+    inset: 21% 22% 17%;
+    pointer-events: none;
+}
+
+.sheriff-star,
+.signature-portrait--sheriff::before,
+.sheriff-muzzle {
+    background: linear-gradient(130deg, #82521b 5%, #e8a844 28%, #fff5c4 48%, #e0a74d 60%, #8b551e 83%);
+    clip-path: polygon(50% 0, 63% 28%, 95% 24%, 77% 50%, 95% 76%, 63% 72%,
+        50% 100%, 37% 72%, 5% 76%, 23% 50%, 5% 24%, 37% 28%);
+}
+
+.signature-portrait--sheriff::before,
+.signature-portrait--sheriff::after {
+    content: "";
+    position: absolute;
+    aspect-ratio: 1;
+}
+
+.signature-portrait--sheriff::before {
+    right: 4%;
+    bottom: 28%;
+    width: 1.35cqh;
+    background-size: 200% 100%;
+    animation: sheriff-badge-glint 6s ease-in-out infinite;
+}
+
+.signature-portrait--sheriff::after {
+    left: 26%;
+    bottom: 1%;
+    width: 18%;
+    background: radial-gradient(ellipse, #eed1a675, transparent 70%);
+    opacity: 0;
+    animation: sheriff-portrait-dust 5.7s ease-out infinite;
+}
+
+@keyframes sheriff-badge-glint {
+    0%, 68%, 100% { background-position: 100% 50%; }
+    81% { background-position: 0 50%; }
+}
+
+@keyframes sheriff-portrait-dust {
+    0%, 71%, 100% { opacity: 0; }
+    77% { opacity: .64; transform: translate(0, 0) scale(.6); }
+    100% { transform: translate(1.2cqh, -.68cqh) scale(1.4); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .signature-portrait--sheriff::before,
+    .signature-portrait--sheriff::after { animation: none; }
+}
+
+.sheriff-dust,
+.sheriff-wind {
+    border-radius: 47% 53% 41% 59%;
+    background:
+        radial-gradient(ellipse at 34% 55%, #eacb9da3, transparent 58%),
+        radial-gradient(ellipse at 62% 54%, #d4ab7d9e, transparent 67%),
+        radial-gradient(ellipse at 55% 37%, #f9e3b597, transparent 62%);
+}
+
+.sheriff-wind {
+    background: repeating-linear-gradient(174deg, transparent 0 10%, #ffdea97d 15%, transparent 17% 28%);
+    mask-image: radial-gradient(ellipse, black 10%, transparent 72%);
+}
+
+.sheriff-spark {
+    border-radius: 50%;
+    background: #ffedae;
+    box-shadow: 0 0 .65cqh #eebb55;
+}
+
+.sheriff-tumbleweed {
+    box-sizing: border-box;
+    border: .21cqh dashed #e8bc7d;
+    border-radius: 44% 52% 47% 51%;
+    background: repeating-conic-gradient(transparent 0 12deg, #ab784a 16deg 20deg, transparent 22deg 37deg);
+    box-shadow: inset 0 0 1cqh #6a412ea8;
+}
+
+.sheriff-tumbleweed::before,
+.sheriff-tumbleweed::after {
+    content: "";
+    position: absolute;
+    inset: 15% 27%;
+    border: .14cqh solid #f0cd8b;
+    border-radius: 55% 41%;
+    transform: rotate(36deg);
+}
+
+.sheriff-tumbleweed::after {
+    inset: 27% 11%;
+    transform: rotate(-34deg);
+}
+
+.sheriff-spotlights {
+    background: #24160ed1;
+    mask-image:
+        radial-gradient(circle at var(--sheriff-x) var(--sheriff-y), transparent var(--spot-radius), black calc(var(--spot-radius) * 1.9)),
+        radial-gradient(circle at var(--outlaw-x) var(--outlaw-y), transparent var(--spot-radius), black calc(var(--spot-radius) * 1.9));
+    mask-composite: intersect;
+}
+
+.sheriff-poster {
+    box-sizing: border-box;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    gap: .38cqh;
+    padding: 1.05cqh .9cqh;
+    border: .27cqh double #78552f;
+    color: #432b1d;
+    text-align: center;
+    background:
+        radial-gradient(ellipse at center, #f6e7be, transparent 77%),
+        repeating-linear-gradient(109deg, #ba986e1f 0 .15cqh, transparent .18cqh .6cqh),
+        #dcbc8c;
+    box-shadow: inset 0 0 1.5cqh #97654172, .53cqh .75cqh 1.5cqh #21100b9c;
+}
+
+.sheriff-poster-title {
+    font: 900 3.4cqh / 1 Georgia, serif;
+    letter-spacing: .05em;
+}
+
+.sheriff-poster img {
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    border: .16cqh solid #6d4a29;
+    object-fit: cover;
+    filter: sepia(.22);
+}
+
+.sheriff-outlaw-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font: bold 1.55cqh / 1.1 Georgia, serif;
+}
+
+.sheriff-stamp {
+    justify-self: center;
+    padding: .17cqh .38cqh;
+    border: .2cqh double #9b321e;
+    color: #9b321e;
+    font: bold 1.45cqh / 1 Georgia, serif;
+    white-space: nowrap;
+}
+
+.sheriff-stamp--claimed { background: #ecd2a5; }
+
+.sheriff-crosshair {
+    box-sizing: border-box;
+    border: .24cqh dashed #ffd985;
+    border-radius: 50%;
+    background:
+        linear-gradient(to right, #ffe1a1 17%, transparent 17% 83%, #ffe1a1 83%) center / 100% .2cqh no-repeat,
+        linear-gradient(to bottom, #ffe1a1 17%, transparent 17% 83%, #ffe1a1 83%) center / .2cqh 100% no-repeat;
+}
+
+.sheriff-shot {
+    transform-origin: left center;
+    border-radius: 80%;
+    background: linear-gradient(90deg, #e9ad551e, #ffee9f 76%, #fff6d5);
+    box-shadow: 0 0 .75cqh #efbb63;
+}
+
+.sheriff-muzzle {
+    margin: -3cqh 0 0 -3cqh;
+    background: radial-gradient(#fffae5 13%, #ffdf86 31%, #e38a32 66%);
 }
 
 /* Minion hover */
@@ -1105,7 +1826,7 @@
 
     background-image: var(--card-portrait);
     background-size: cover;
-    background-position: center;
+    background-position: var(--card-portrait-position, center);
     background-repeat: no-repeat;
 
     clip-path: ellipse(47% 49% at 50% 50%);
@@ -1636,6 +2357,15 @@
     background: linear-gradient(135deg, #d2f690, #2f9e52);
     rotate: -30deg;
     scale: 1.6;
+}
+
+.game-container .summon-glow.signature-grove {
+    background: radial-gradient(ellipse, #eaf9b8, #8cca859c 34%, #79b8d687 48%, transparent 69%);
+}
+
+.game-container .summon-particle.signature-grove {
+    background: #f3e3a1;
+    box-shadow: 0 0 .7cqh #c8bd61;
 }
 
 .game-container :is(.arcane-missile, .arcane-missile-spark, .arcane-missile-flash, .fel-blade, .fel-blade-spark, .fel-blade-flash) {

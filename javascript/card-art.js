@@ -4,8 +4,13 @@ const CardArt = (() => {
 
     // Unique artwork assigned to card definition IDs
     const uniqueArtwork = {
-        // 1: "portraits/1.webp",
-        // 79: "portraits/79.webp",
+        24: "images/AdrienPally.PNG",
+        40: "images/anthonyDH.jpg",
+        41: "images/BilieCowgirl.png",
+        49: "images/zalezdruid.jpg",
+        54: "images/daddyranch.jpg",
+        97: "images/louiscannabis.jpg",
+        // 1: "images/cards/portraits/1.webp",
     };
 
     // Generic artwork in order of priority
@@ -26,7 +31,7 @@ const CardArt = (() => {
 
         // Priority 1: Unique card artwork
         if (Object.hasOwn(uniqueArtwork, card.id)) {
-            return BASE_PATH + uniqueArtwork[card.id];
+            return uniqueArtwork[card.id];
         }
 
         const definition = CardDefinitions.get(card);
@@ -54,6 +59,7 @@ const CardArt = (() => {
     }
 
     function updateMinionFrame(element, card) {
+        if (typeof SignatureCards !== "undefined") SignatureCards.updatePortrait(element, card);
         const hasTaunt = AnimationOverrides.getDisplayedMechanic(
             card.uid, "Taunt",
             (card.mechanics ?? []).some(mechanic => mechanic.toLowerCase().startsWith("taunt"))
@@ -76,6 +82,8 @@ const CardArt = (() => {
             "--card-portrait",
             `url("${portraitURL}")`
         );
+        const signature = typeof SignatureCards === "undefined" ? null : SignatureCards.get(card);
+        element.style.setProperty("--card-portrait-position", signature?.portraitPosition ?? "center");
 
         if (element.classList.contains("minion")) {
             updateMinionFrame(element, card);

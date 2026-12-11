@@ -17,7 +17,8 @@ async function playDefeat({
     ownBoard = [],
     yourTurn = false,
     result = "LAST_GAME_LOST",
-    failFinisher = false
+    failFinisher = false,
+    waitForAction
 } = {}) {
     const playback = [];
     const errors = [];
@@ -33,6 +34,7 @@ async function playDefeat({
         console: { log() {}, error: (...args) => errors.push(args) },
         setTimeout: setImmediate,
         window,
+        GameAPI: { waitForAction },
         fetch: async () => ({ ok: true, json: async () => result }),
         document: {
             getElementById: uid => uid === "friendly-hero"
@@ -126,4 +128,20 @@ test("victory and failed finisher preparation both keep hero destruction", async
     const defeat = await playDefeat({ failFinisher: true });
     assert.deepEqual(defeat.playback, [[1, 5, 2], ["destruction", true]]);
     assert.equal(defeat.errors.length, 1);
+});
+
+test("the endgame waits for a pending action to prepare its final effect", async () => {
+    const order = [];
+    let finishAction;
+    const pending = new Promise(resolve => { finishAction = resolve; });
+    const defeat = playDefeat({
+        yourTurn: true, observeAttack: false, latestActions: [],
+        waitForAction: () => { order.push("waiting"); return pending; }
+    }).then(result => { order.push(...result.playback); });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(order, ["waiting"]);
+    order.push("action prepared");
+    finishAction();
+    await defeat;
+    assert.deepEqual(order, ["waiting", "action prepared", ["destruction", true]]);
 });

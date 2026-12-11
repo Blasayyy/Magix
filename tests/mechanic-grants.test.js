@@ -35,7 +35,7 @@ function fixture({ enemy = false, text = randomGrant, self = false, secondTarget
     return { event, played, previous, current };
 }
 
-function loadClient({ failTransfer = false, failSilence = false, failPull = false } = {}) {
+function loadClient({ failTransfer = false, failSilence = false, failPull = false, signature } = {}) {
     const elements = new Map();
     const events = [];
     const visualStyles = [];
@@ -98,7 +98,7 @@ function loadClient({ failTransfer = false, failSilence = false, failPull = fals
         return node;
     }
     const context = vm.createContext({
-        console: { log() {}, error: (...args) => errors.push(args) },
+        console: { log() {}, warn: (...args) => errors.push(args), error: (...args) => errors.push(args) },
         setTimeout: setImmediate,
         enemyHasTaunt: true,
         document: {
@@ -107,6 +107,7 @@ function loadClient({ failTransfer = false, failSilence = false, failPull = fals
         },
         CardPreview: { update() {} },
         AnimationCombat: { create: () => ({}) },
+        SignatureCards: { get: card => card?.id === 97 ? signature : null, updatePortrait() {} },
         AnimationEffects: {
             playSummonEffects: element => events.push(["summon", element.id]),
             playBuffPulse(element, variant) {
@@ -470,6 +471,104 @@ test("Confusion stars and text appear at impact and clear with the status", asyn
     assert.equal(marker(), null);
     assert.deepEqual(labels(), []);
     assert.deepEqual(errors, []);
+});
+
+test("Louis's Hotbox reveals the authoritative Confusion marker at impact without generic playback", async () => {
+    const order = [];
+    let marker;
+    const { GameState, GameEvents, GameAnimations, BoardRenderer, addMinion, events, errors } = loadClient({
+        signature: {
+            entrance(source, reveal) {
+                assert.equal(source.classList.contains("signature-arrival-pending"), true);
+                order.push("entrance");
+                reveal();
+            },
+            confusion(_source, target, impact) {
+                assert.equal(target.id, "4");
+                assert.equal(marker(), null);
+                impact();
+                assert.equal(marker()?.title, "Confused");
+                order.push("hotbox");
+            }
+        }
+    });
+    const { played, previous, current } = confusionFixture();
+    played.id = 97;
+    played.mechanics = ["Battlecry : Confuse a random enemy minion"];
+    const target = addMinion(4);
+    marker = () => target.querySelector(".confusion-mark");
+    GameEvents.subscribe(GameAnimations.process);
+    GameState.subscribe(GameEvents.process);
+    GameState.subscribe(state => {
+        if (state !== current) return;
+        BoardRenderer.updateBoardCard(target, current.opponent.board[0], false);
+        assert.equal(marker(), null);
+        GameAnimations.playSummon(addMinion(1));
+    });
+    GameState.update(previous);
+    GameState.update(current);
+    await GameAnimations.waitUntilIdle();
+    assert.deepEqual(order, ["entrance", "hotbox"]);
+    assert.deepEqual(events, [["confusion-mark", "4"]]);
+    assert.deepEqual(errors, []);
+});
+
+test("Louis still enters when Confusion has no identifiable target", async () => {
+    for (const condition of ["empty", "already", "batch"]) {
+        let entrances = 0;
+        let hotboxes = 0;
+        const { GameState, GameEvents, GameAnimations, addMinion, events, errors } = loadClient({
+            signature: {
+                entrance(_source, reveal) { reveal(); entrances++; },
+                confusion() { hotboxes++; }
+            }
+        });
+        const { played, previous, current } = confusionFixture({ batch: condition === "batch" });
+        played.id = 97;
+        if (condition === "empty") {
+            previous.opponent.board = [];
+            current.opponent.board = [];
+        } else if (condition === "already") {
+            previous.opponent.board[0] = { ...previous.opponent.board[0], state: "CONFUSED" };
+        }
+        GameEvents.subscribe(GameAnimations.process);
+        GameState.subscribe(GameEvents.process);
+        GameState.subscribe(state => {
+            if (state === current) GameAnimations.playSummon(addMinion(1));
+        });
+        GameState.update(previous);
+        GameState.update(current);
+        await GameAnimations.waitUntilIdle();
+        assert.deepEqual([entrances, hotboxes], [1, 0], condition);
+        assert.deepEqual(events, []);
+        assert.deepEqual(errors, []);
+    }
+});
+
+test("a Hotbox failure before impact falls back and releases the Confusion hold", async () => {
+    const { GameState, GameEvents, GameAnimations, BoardRenderer, addMinion, finishTransfer, events, errors } = loadClient({
+        signature: {
+            entrance(_source, reveal) { reveal(); },
+            confusion() { throw new Error("optional smoke failed"); }
+        }
+    });
+    const { played, previous, current } = confusionFixture();
+    played.id = 97;
+    const target = addMinion(4);
+    GameEvents.subscribe(GameAnimations.process);
+    GameState.subscribe(GameEvents.process);
+    GameState.subscribe(state => {
+        if (state !== current) return;
+        BoardRenderer.updateBoardCard(target, current.opponent.board[0], false);
+        GameAnimations.playSummon(addMinion(1));
+    });
+    GameState.update(previous);
+    GameState.update(current);
+    finishTransfer();
+    await GameAnimations.waitUntilIdle();
+    assert.equal(events.filter(([type]) => type === "transfer").length, 1);
+    assert.equal(target.querySelector(".confusion-mark")?.title, "Confused");
+    assert.equal(errors.length, 1);
 });
 
 function movedConfusion({ enemy = false } = {}) {

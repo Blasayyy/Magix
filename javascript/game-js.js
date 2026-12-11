@@ -474,6 +474,8 @@ const endGame = async (result) => {
 
     const won = result === "LAST_GAME_WON";
 
+    if (typeof GameAPI !== "undefined") await GameAPI.waitForAction?.();
+
     if (!won) {
         try {
             GameAnimations.queueOpponentFinisher(GameState.getCurrent());

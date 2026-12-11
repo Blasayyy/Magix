@@ -11,7 +11,7 @@
 - **Step 22.15, lantern and candle lighting:** the user confirmed the localized flicker on the lanterns and candles, including both window lanterns. Pushed as `fadd2d8`.
 - **Step 22.16, additional atmosphere:** the user confirmed the staggered twinkles on five painted window stars. Pushed as `e3b2094`.
 - **Step 22.17, final polish:** the user confirmed the final tavern pass in the browser. The menu skips gameplay-only assets, the Play idle glow pauses with the scene, and keyboard focus is clearer. The tavern polish phase is complete.
-- **Local checks:** `node --test tests` passes all 143 tests. Changed JavaScript passed `node --check` and `game.php` and `partials/header.php` passed PHP lint during implementation. The local checks did not send live actions.
+- **Local checks:** `node --test tests` passes all 164 tests. Changed JavaScript passed `node --check` and `game.php` and `partials/header.php` passed PHP lint during implementation. The local checks did not send live actions.
 - **Assets to preserve:** the legacy End Turn WebPs remain in `images/ui`. The tavern scene uses the tracked `images/magix_tavern.png`. The other source PNGs remain local under `images/`.
 
 ## Shipped milestones
@@ -31,6 +31,20 @@
 The user closed the planned work after Step 22.17 and moved to individual tweaks. Step 22.10, targeting and readiness, was retired from the plan at the user’s direction.
 
 The user confirmed the first follow-up tweak in the browser. The full-card frame now sits over the portrait so the name ribbon covers the artwork edge.
+
+**Step 23.1, Daddy Ranch signature card:** local ID 54 identity and portrait, a registry-backed phoenix entrance, and observed enemy destruction and self-damage through the existing queue. The user confirmed browser validation. Fixtures cover both players, an empty board, lethal self-damage, Deathrattle sequencing, batched snapshots, and cosmetic fallback.
+
+**Step 23.2, Adrian the Lightbringer:** the user confirmed the entrance and reported missing per-minion blessings. Buff attribution now accepts matching current-HP changes when maximum HP stays unchanged and uses the registered Battlecry rather than matching text. The user confirmed browser validation. Fixtures cover both sides, stacked shields, a provable friendly self-buff, an empty board, batched snapshots, and visual fallback.
+
+**Step 23.3, Anthony the Devourer:** card 40 uses the local portrait, a Fel Awakening entrance, Fel Strike at the existing combat impact, and Soul Devour for an observed kill-triggered buff. Fixtures cover both sides, shield, silence, missing growth, mutual death, hero attacks, batch ambiguity, failed visuals, and Deathrattle summon order. The user confirmed browser validation.
+
+**Step 23.4, Louis Cannabis:** card 97 has Herbal Awakening and an observed-target Hotbox through the existing Confusion queue. Fixtures cover impact timing, duplicate suppression, empty and ambiguous boards, unchanged Confusion, and fallback. The user confirmed browser validation.
+
+**Step 23.5, Tonton Cristou:** card 49 has a grove entrance and a themed summon for an attributable 2/2 Taunt arrival. Fixtures cover both sides, a nearly full and full row, multiple sources, a removed source, simultaneous buffs, batched actions, and visual fallback. The user confirmed browser validation.
+
+**Step 23.6, Sheriff Bilie:** card 41 has a High Noon entrance and a dynamically illustrated wanted poster for a confirmed random destruction. Fixtures cover enemy reveal order, a shielded victim, removal before Deathrattle summons, missing or ambiguous victims, and standard-effect fallback. The user confirmed browser validation.
+
+**Follow-up, Fel Cleave and lethal Daddy Ranch:** confirmed Fel Cleave activations have an untargeted fallback. Lethal Daddy Ranch plays use the catalogue’s actual sacrifice wording, and the endgame gives pending action effects time to queue before hero destruction. Fixtures cover omitted history, terminal-only results, and the endgame ordering. The user confirmed browser validation.
 
 ## Regression pointers
 

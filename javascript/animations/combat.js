@@ -48,7 +48,7 @@ const AnimationCombat = (() => {
             };
         }
 
-        function captureCombatHealth(uid, targetuid, friendly, previous, current) {
+        function captureCombatHealth(uid, targetuid, friendly, previous, current, reaction) {
             const holds = [];
 
             if (!previous) return holds;
@@ -74,12 +74,13 @@ const AnimationCombat = (() => {
 
                 if (!before) return;
 
-                const afterHP = after?.hp ?? 0;
+                const consumesSoul = reaction && String(cardUID) === String(uid);
+                const afterHP = consumesSoul ? reaction.impactHP : after?.hp ?? 0;
 
                 if (before.hp !== afterHP) {
                     holds.push({
                         ...holdHealth(cardUID, before.hp, afterHP),
-                        baseHP: after?.baseHP ?? before.baseHP
+                        baseHP: consumesSoul ? before.baseHP : after?.baseHP ?? before.baseHP
                     });
                 }
             }
@@ -107,7 +108,7 @@ const AnimationCombat = (() => {
             return holds;
         }
 
-        function prepareAttackEvent(event, current, previous) {
+        function prepareAttackEvent(event, current, previous, allowReaction = true) {
             const { uid, targetuid } = event.action;
 
             const attacker = document.getElementById(uid);
@@ -122,7 +123,7 @@ const AnimationCombat = (() => {
                 : document.getElementById(targetuid);
 
             if (attacker?.classList.contains("minion") && target) {
-                const attack = prepareAttack(event, current, previous);
+                const attack = prepareAttack(event, current, previous, allowReaction);
 
                 if (attack) {
                     enqueue("ATTACK", attack);
@@ -147,13 +148,13 @@ const AnimationCombat = (() => {
             }
 
             const preparation = Promise.resolve().then(() => {
-                return prepareAttack(event, current, previous);
+                return prepareAttack(event, current, previous, allowReaction);
             });
 
             enqueue("DEFERRED_ATTACK", preparation);
         }
 
-        function prepareAttack(event, current, previous) {
+        function prepareAttack(event, current, previous, allowReaction) {
             const { uid, targetuid } = event.action;
 
             const damage = calculateCombatDamage(
@@ -258,13 +259,25 @@ const AnimationCombat = (() => {
                 attacker.classList.add("animation-pending-removal");
             }
 
+            const before = [...(previous?.board ?? []), ...(previous?.opponent.board ?? [])]
+                .find(card => String(card.uid) === String(uid));
+            const signature = typeof SignatureCards === "undefined" ? null : SignatureCards.get(before);
+            const reaction = allowReaction && signature?.killBuff
+                ? AbilityInterpreter.killStatBuff(event, previous, current, signature.killBuff) : null;
             const healthHolds = captureCombatHealth(
                 uid,
                 targetuid,
                 friendly,
                 previous,
-                current
+                current,
+                reaction
             );
+            if (reaction) {
+                reaction.attackHold = AnimationOverrides.holdAttack(uid, reaction.before.atk, reaction.after.atk);
+                if (reaction.impactHP !== reaction.after.hp) {
+                    reaction.healthHold = holdHealth(uid, reaction.impactHP, reaction.after.hp);
+                }
+            }
 
             const deathrattles = [];
 
@@ -319,6 +332,8 @@ const AnimationCombat = (() => {
                 target,
                 targetClone,
                 damage,
+                signature,
+                reaction,
                 healthHolds,
                 shieldHolds,
                 deathrattles,
@@ -382,7 +397,35 @@ const AnimationCombat = (() => {
             clone.style.height = `${rect.height}px`;
         }
 
-        async function playAttack({
+        function releaseReaction(reaction, show = false) {
+            if (!reaction?.attackHold) return;
+            AnimationOverrides.releaseAttack(reaction.attackHold);
+            reaction.attackHold = null;
+            if (reaction.healthHold) releaseHealth(reaction.healthHold);
+            const uid = String(reaction.after.uid);
+            const element = document.getElementById(uid);
+            const state = GameState.getCurrent();
+            const card = [...(state?.board ?? []), ...(state?.opponent.board ?? [])]
+                .find(minion => String(minion.uid) === uid);
+            if (!element?.isConnected || !card) return;
+            BoardRenderer.updateStats(element, card);
+            const hp = AnimationOverrides.getDisplayedHealth(uid, card.hp);
+            element.querySelector(".card-hp")?.classList.toggle("is-damaged", hp < card.baseHP);
+            if (show) {
+                const { attackGain, healthGain } = reaction;
+                showDamage(element, Math.max(attackGain, healthGain), false, true, `+${attackGain}/+${healthGain}`, "soul-devour");
+            }
+        }
+
+        async function playAttack(data) {
+            try {
+                await animateAttack(data);
+            } finally {
+                releaseReaction(data.reaction);
+            }
+        }
+
+        async function animateAttack({
             container,
             attacker,
             attackerDied,
@@ -390,6 +433,8 @@ const AnimationCombat = (() => {
             target,
             targetClone,
             damage,
+            signature,
+            reaction,
             healthHolds,
             shieldHolds,
             deathrattles = [],
@@ -473,10 +518,15 @@ const AnimationCombat = (() => {
                 }
             }
 
-            let impactTimer;
+            let impactTimer, felStrike;
             try {
                 for (const { copy, before } of shieldHolds) {
                     if (copy) BoardRenderer.updateShield(copy, before);
+                }
+                try {
+                    felStrike = signature?.attack?.(container, clone, target, dx, dy);
+                } catch (error) {
+                    console.warn("Signature attack effect failed", error);
                 }
                 const animation = clone.animate([
                     {
@@ -554,6 +604,11 @@ const AnimationCombat = (() => {
                     applyHealth();
                     applyShields(true);
                     playImpact(targetClone ?? target, dx, dy);
+                    try {
+                        felStrike?.impact();
+                    } catch (error) {
+                        console.warn("Signature impact effect failed", error);
+                    }
 
                     if (damage) {
                         showDamage(
@@ -572,6 +627,7 @@ const AnimationCombat = (() => {
 
             } finally {
                 clearTimeout(impactTimer);
+                felStrike?.cleanup();
                 applyHealth();
                 applyShields();
                 clone.remove();
@@ -585,6 +641,18 @@ const AnimationCombat = (() => {
 
                 if (targetClone) {
                     removeAndRecenter(target);
+                }
+            }
+            if (reaction) {
+                try {
+                    await signature.consume(attacker, {
+                        x: targetX - boardRect.left,
+                        y: targetY - boardRect.top
+                    }, () => releaseReaction(reaction, true));
+                } catch (error) {
+                    console.warn("Signature reaction failed", error);
+                } finally {
+                    releaseReaction(reaction, true);
                 }
             }
             await playDeathrattles(deathrattles);
